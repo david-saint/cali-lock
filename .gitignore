@@ -10,3 +10,7 @@ DerivedData/
 *.xcuserstate
 *.xcodeproj/xcuserdata/
 *.xcworkspace/xcuserdata/
+
+# Parallel worker git worktrees
+.worktrees/
+
