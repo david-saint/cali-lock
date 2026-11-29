@@ -62,6 +62,7 @@ public struct PreferencesView: View {
             .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
         .frame(minWidth: 600, idealWidth: 640, minHeight: 580, idealHeight: 620)
+        .background(Color(nsColor: .windowBackgroundColor))
     }
 }
 
@@ -78,7 +79,7 @@ private struct PreferencesToolbarStrip: View {
                     VStack(spacing: 4) {
                         Image(systemName: tab.systemImage)
                             .font(.system(size: 16, weight: isSelected ? .medium : .regular))
-                            .foregroundStyle(isSelected ? CaliLockPalette.adaptiveVerified : .secondary)
+                            .foregroundStyle(isSelected ? DirectionCTheme.adaptiveAccent : .secondary)
 
                         Text(tab.title)
                             .font(.system(size: 11, weight: isSelected ? .semibold : .regular))
@@ -91,6 +92,14 @@ private struct PreferencesToolbarStrip: View {
                         isSelected ? AnyShapeStyle(.quaternary.opacity(0.65)) : AnyShapeStyle(Color.clear),
                         in: RoundedRectangle(cornerRadius: 8)
                     )
+                    .overlay(alignment: .bottom) {
+                        if isSelected {
+                            Rectangle()
+                                .fill(DirectionCTheme.adaptiveAccent)
+                                .frame(width: 32, height: 2)
+                                .clipShape(.rect(cornerRadius: 1))
+                        }
+                    }
                     .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
@@ -99,6 +108,7 @@ private struct PreferencesToolbarStrip: View {
         .padding(.horizontal, 18)
         .padding(.vertical, 10)
         .frame(maxWidth: .infinity)
+        .background(Color(nsColor: .windowBackgroundColor))
     }
 }
 
@@ -249,8 +259,8 @@ private struct SchedulePreferencesTab: View {
 
     private var callStatusAccent: Color {
         coordinator.activeCallStatus.shouldDeferLock(at: Date())
-            ? CaliLockPalette.adaptiveCaution
-            : CaliLockPalette.adaptiveVerified
+            ? DirectionCTheme.adaptiveCaution
+            : DirectionCTheme.adaptiveAccent
     }
 
     private func minuteBinding(
@@ -287,7 +297,7 @@ private struct EquipmentPreferencesTab: View {
                         Text(tendonPrepHeadline)
                             .font(.subheadline.weight(.medium))
                             .foregroundStyle(
-                                coordinator.isTier4GearUnlocked ? CaliLockPalette.adaptiveVerified : .primary
+                                coordinator.isTier4GearUnlocked ? DirectionCTheme.adaptiveAccent : .primary
                             )
                         Spacer()
                         Text("Week \(coordinator.weeksTendonPrepElapsed) of \(ProgressionEngine.minTendonPrepWeeksForTier4)")
@@ -295,8 +305,20 @@ private struct EquipmentPreferencesTab: View {
                             .foregroundStyle(.secondary)
                     }
 
-                    ProgressView(value: coordinator.tendonPrepProgressFraction)
-                        .tint(coordinator.isTier4GearUnlocked ? CaliLockPalette.adaptiveVerified : CaliLockPalette.adaptiveCaution)
+                    GeometryReader { geo in
+                        ZStack(alignment: .leading) {
+                            Capsule()
+                                .fill(DirectionCTheme.adaptiveTrack)
+                            Capsule()
+                                .fill(
+                                    coordinator.isTier4GearUnlocked
+                                        ? DirectionCTheme.adaptiveAccent
+                                        : DirectionCTheme.adaptiveCaution
+                                )
+                                .frame(width: max(4, geo.size.width * coordinator.tendonPrepProgressFraction))
+                        }
+                    }
+                    .frame(height: 5)
 
                     Text(tendonPrepFootnote)
                         .font(.caption)
@@ -318,7 +340,7 @@ private struct EquipmentPreferencesTab: View {
                         Text("Pull-Up Bar")
                         Text(optionalGearCaption(for: "Negative Pull-Ups & Strict Pull-Ups"))
                             .font(.caption)
-                            .foregroundStyle(coordinator.isTier4GearUnlocked ? .secondary : CaliLockPalette.adaptiveCaution)
+                            .foregroundStyle(coordinator.isTier4GearUnlocked ? .secondary : DirectionCTheme.adaptiveCaution)
                     }
                 }
 
@@ -334,7 +356,7 @@ private struct EquipmentPreferencesTab: View {
                         Text("Parallettes")
                         Text(optionalGearCaption(for: "Parallette Dips & L-Sit Holds"))
                             .font(.caption)
-                            .foregroundStyle(coordinator.isTier4GearUnlocked ? .secondary : CaliLockPalette.adaptiveCaution)
+                            .foregroundStyle(coordinator.isTier4GearUnlocked ? .secondary : DirectionCTheme.adaptiveCaution)
                     }
                 }
             } header: {
@@ -514,7 +536,7 @@ private struct SensorsAndAudioPreferencesTab: View {
                 LabeledContent("Apple Watch LAN receiver") {
                     Text(coordinator.watchConnectionState.statusLabel)
                         .foregroundStyle(
-                            coordinator.watchConnectionState.isConnected ? CaliLockPalette.adaptiveVerified : .secondary
+                            coordinator.watchConnectionState.isConnected ? DirectionCTheme.adaptiveAccent : .secondary
                         )
                 }
             }
@@ -531,7 +553,7 @@ private struct SensorsAndAudioPreferencesTab: View {
                 LabeledContent("Agent status") {
                     Text(launchAgentStatusDescription)
                         .foregroundStyle(
-                            coordinator.launchAgentStatus.isInstalled ? CaliLockPalette.adaptiveVerified : .secondary
+                            coordinator.launchAgentStatus.isInstalled ? DirectionCTheme.adaptiveAccent : .secondary
                         )
                 }
 
@@ -546,7 +568,7 @@ private struct SensorsAndAudioPreferencesTab: View {
                 if let error = coordinator.launchAgentStatus.lastError, !error.isEmpty {
                     Text(error)
                         .font(.caption)
-                        .foregroundStyle(CaliLockPalette.adaptiveCaution)
+                        .foregroundStyle(DirectionCTheme.adaptiveCaution)
                 }
             }
         }
@@ -665,11 +687,11 @@ private struct SessionHistoryRow: View {
                     let formPct = Int((entry.averageFormScore * 100.0).rounded())
                     Text("\(AppSessionCoordinator.formatDuration(entry.durationSeconds)) · \(formPct)%")
                         .font(.caption.monospacedDigit())
-                        .foregroundStyle(CaliLockPalette.adaptiveVerified)
+                        .foregroundStyle(DirectionCTheme.adaptiveAccent)
                 } else if let reason = entry.overrideReason, !reason.isEmpty {
                     Text(reason)
                         .font(.caption)
-                        .foregroundStyle(CaliLockPalette.adaptiveCaution)
+                        .foregroundStyle(DirectionCTheme.adaptiveCaution)
                         .lineLimit(1)
                 }
             }
@@ -692,7 +714,7 @@ private struct SessionHistoryRow: View {
 
     private var titleColor: Color {
         if entry.usedEmergencyOverride || !entry.completed {
-            return CaliLockPalette.adaptiveCaution
+            return DirectionCTheme.adaptiveCaution
         }
         return .primary
     }

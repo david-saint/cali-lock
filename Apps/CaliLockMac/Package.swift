@@ -42,6 +42,9 @@ let package = Package(
                 "Telemetry",
                 "UI",
                 "Vision"
+            ],
+            resources: [
+                .copy("Resources")
             ]
         ),
         .executableTarget(
