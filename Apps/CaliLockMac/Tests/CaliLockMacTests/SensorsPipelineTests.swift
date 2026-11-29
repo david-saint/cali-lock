@@ -372,6 +372,34 @@ struct SensorsPipelineTests {
         receiver.stop()
     }
 
+    @Test("WatchLANReceiver fails closed when unpaired and requires TLS-PSK pairing credential")
+    func watchLANReceiverFailsClosedWhenUnpaired() async throws {
+        final class StateBox: @unchecked Sendable {
+            private let lock = NSLock()
+            var states: [WatchConnectionState] = []
+            func append(_ state: WatchConnectionState) { lock.withLock { states.append(state) } }
+            var last: WatchConnectionState? { lock.withLock { states.last } }
+        }
+
+        let box = StateBox()
+        let receiver = WatchLANReceiver(
+            pairingCredential: nil,
+            pairingProvider: InMemoryWatchLANPairingStore(credential: nil)
+        )
+        receiver.start(
+            onSample: { _ in },
+            onStateChange: { state in box.append(state) }
+        )
+        defer { receiver.stop() }
+
+        let deadline = Date().addingTimeInterval(1.0)
+        while Date() < deadline {
+            if case .failed = box.last { break }
+            try await Task.sleep(for: .milliseconds(15))
+        }
+        #expect(box.last == .failed(WatchLANReceiver.pairingRequiredMessage))
+    }
+
     // MARK: - AudioCoach Tests
 
     @Test("AudioCoach debounces repeated form faults per ID and enforces global form-cue spacing")

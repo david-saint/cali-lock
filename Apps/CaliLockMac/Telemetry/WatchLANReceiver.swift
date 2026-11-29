@@ -153,19 +153,25 @@ public struct WatchPacketLineParser: Sendable, Equatable {
 
 /// Discovers Apple Watch `_calilock._tcp` Bonjour endpoints (`includePeerToPeer = true`)
 /// via `NWBrowser`, streams newline-delimited JSON `WatchTelemetrySample` packets over
-/// direct LAN TCP, and automatically reconnects if the Watch disconnects while running.
+/// mutually authenticated TLS-PSK TCP, and automatically reconnects if the Watch disconnects while running.
+///
+/// Fails closed if no `WatchLANPairingCredential` is configured so biometric packets are never
+/// accepted over unencrypted or unauthenticated local connections.
 public final class WatchLANReceiver: WatchTelemetryReceiving, @unchecked Sendable {
     public static let bonjourServiceType = "_calilock._tcp"
+    public static let pairingRequiredMessage = "Watch LAN pairing key required"
 
     private let serviceType: String
     private let reconnectDelaySeconds: TimeInterval
     private let maxLineBytes: Int
+    private let pairingProvider: any WatchLANPairingProviding
     private let queue = DispatchQueue(
         label: "com.saint.calilock.watch.lan",
         qos: .userInitiated
     )
 
     // All properties below are accessed exclusively on `queue`.
+    private var explicitPairingCredential: WatchLANPairingCredential?
     private var isRunning: Bool = false
     private var generation: UInt64 = 0
     private var browser: NWBrowser?
@@ -181,18 +187,49 @@ public final class WatchLANReceiver: WatchTelemetryReceiving, @unchecked Sendabl
         self.serviceType = Self.bonjourServiceType
         self.reconnectDelaySeconds = 2.0
         self.maxLineBytes = WatchPacketLineParser.defaultMaxLineBytes
+        self.pairingProvider = KeychainWatchLANPairingStore()
+        self.explicitPairingCredential = nil
         self.parser = WatchPacketLineParser(maxLineBytes: WatchPacketLineParser.defaultMaxLineBytes)
     }
 
     public init(
-        serviceType: String,
+        serviceType: String = WatchLANReceiver.bonjourServiceType,
         reconnectDelaySeconds: TimeInterval = 2.0,
-        maxLineBytes: Int = WatchPacketLineParser.defaultMaxLineBytes
+        maxLineBytes: Int = WatchPacketLineParser.defaultMaxLineBytes,
+        pairingCredential: WatchLANPairingCredential? = nil,
+        pairingProvider: (any WatchLANPairingProviding)? = nil
     ) {
         self.serviceType = serviceType
         self.reconnectDelaySeconds = max(0.25, reconnectDelaySeconds)
         self.maxLineBytes = max(64, maxLineBytes)
+        self.pairingProvider = pairingProvider ?? KeychainWatchLANPairingStore()
+        self.explicitPairingCredential = pairingCredential
         self.parser = WatchPacketLineParser(maxLineBytes: self.maxLineBytes)
+    }
+
+    /// Updates the active TLS-PSK pairing credential. If already running, restarts discovery/connection
+    /// using the new credential (or disconnects cleanly if cleared).
+    public func updatePairingCredential(_ credential: WatchLANPairingCredential?) {
+        queue.async { [weak self] in
+            guard let self else { return }
+            self.explicitPairingCredential = credential
+            guard self.isRunning else { return }
+
+            self.generation &+= 1
+            let activeGeneration = self.generation
+            self.reconnectWorkItem?.cancel()
+            self.reconnectWorkItem = nil
+            self.cancelActiveConnectionLocked()
+            self.cancelBrowserLocked()
+            self.discoveredEndpoints.removeAll()
+
+            if let resolved = self.resolvePairingCredentialLocked() {
+                self.emitStateLocked(.searching)
+                self.startBrowserLocked(credential: resolved, generation: activeGeneration)
+            } else {
+                self.emitStateLocked(.failed(Self.pairingRequiredMessage))
+            }
+        }
     }
 
     deinit {
@@ -220,8 +257,14 @@ public final class WatchLANReceiver: WatchTelemetryReceiving, @unchecked Sendabl
             self.lastReportedState = nil
             self.parser = WatchPacketLineParser(maxLineBytes: self.maxLineBytes)
 
+            guard let credential = self.resolvePairingCredentialLocked() else {
+                // Fail closed: never open an unauthenticated/plaintext Watch LAN connection.
+                self.emitStateLocked(.failed(Self.pairingRequiredMessage))
+                return
+            }
+
             self.emitStateLocked(.searching)
-            self.startBrowserLocked(generation: currentGeneration)
+            self.startBrowserLocked(credential: credential, generation: currentGeneration)
         }
     }
 
@@ -235,29 +278,30 @@ public final class WatchLANReceiver: WatchTelemetryReceiving, @unchecked Sendabl
 
     // MARK: - Internal Networking State Machine (`queue`-isolated)
 
-    private func makeNetworkParameters() -> NWParameters {
-        let tcpOptions = NWProtocolTCP.Options()
-        tcpOptions.noDelay = true
-        tcpOptions.enableKeepalive = true
-        tcpOptions.keepaliveIdle = 10
-        tcpOptions.keepaliveInterval = 5
-        tcpOptions.keepaliveCount = 3
-
-        let parameters = NWParameters(tls: nil, tcp: tcpOptions)
-        parameters.includePeerToPeer = true
-        return parameters
+    private func resolvePairingCredentialLocked() -> WatchLANPairingCredential? {
+        explicitPairingCredential ?? pairingProvider.loadCredential()
     }
 
-    private func startBrowserLocked(generation: UInt64) {
+    private func makeNetworkParameters(credential: WatchLANPairingCredential) -> NWParameters {
+        WatchLANSecurity.makeTLSNetworkParameters(credential: credential)
+    }
+
+    private func cancelBrowserLocked() {
+        if let activeBrowser = browser {
+            activeBrowser.stateUpdateHandler = nil
+            activeBrowser.browseResultsChangedHandler = nil
+            activeBrowser.cancel()
+        }
+        browser = nil
+    }
+
+    private func startBrowserLocked(credential: WatchLANPairingCredential, generation: UInt64) {
         guard isRunning, generation == self.generation else { return }
 
-        browser?.stateUpdateHandler = nil
-        browser?.browseResultsChangedHandler = nil
-        browser?.cancel()
-        browser = nil
+        cancelBrowserLocked()
 
         let descriptor = NWBrowser.Descriptor.bonjour(type: serviceType, domain: nil)
-        let newBrowser = NWBrowser(for: descriptor, using: makeNetworkParameters())
+        let newBrowser = NWBrowser(for: descriptor, using: makeNetworkParameters(credential: credential))
 
         newBrowser.stateUpdateHandler = { [weak self] state in
             guard let self, self.isRunning, generation == self.generation else { return }
@@ -267,10 +311,7 @@ public final class WatchLANReceiver: WatchTelemetryReceiving, @unchecked Sendabl
                     self.emitStateLocked(.searching)
                 }
             case .failed(let error):
-                self.browser?.stateUpdateHandler = nil
-                self.browser?.browseResultsChangedHandler = nil
-                self.browser?.cancel()
-                self.browser = nil
+                self.cancelBrowserLocked()
                 self.emitStateLocked(.failed(error.localizedDescription))
                 self.scheduleReconnectLocked(generation: generation, restartBrowser: true)
             case .waiting:
@@ -293,8 +334,9 @@ public final class WatchLANReceiver: WatchTelemetryReceiving, @unchecked Sendabl
 
             if self.activeConnection == nil,
                self.reconnectWorkItem == nil,
-               let nextEndpoint = sortedEndpoints.first {
-                self.connectLocked(to: nextEndpoint, generation: generation)
+               let nextEndpoint = sortedEndpoints.first,
+               let activeCredential = self.resolvePairingCredentialLocked() {
+                self.connectLocked(to: nextEndpoint, credential: activeCredential, generation: generation)
             }
         }
 
@@ -302,7 +344,11 @@ public final class WatchLANReceiver: WatchTelemetryReceiving, @unchecked Sendabl
         newBrowser.start(queue: queue)
     }
 
-    private func connectLocked(to endpoint: NWEndpoint, generation: UInt64) {
+    private func connectLocked(
+        to endpoint: NWEndpoint,
+        credential: WatchLANPairingCredential,
+        generation: UInt64
+    ) {
         guard isRunning, generation == self.generation else { return }
 
         cancelActiveConnectionLocked()
@@ -310,7 +356,7 @@ public final class WatchLANReceiver: WatchTelemetryReceiving, @unchecked Sendabl
         reconnectWorkItem = nil
 
         let peerName = Self.peerName(for: endpoint)
-        let connection = NWConnection(to: endpoint, using: makeNetworkParameters())
+        let connection = NWConnection(to: endpoint, using: makeNetworkParameters(credential: credential))
         activeConnection = connection
         parser.reset()
 
@@ -407,16 +453,21 @@ public final class WatchLANReceiver: WatchTelemetryReceiving, @unchecked Sendabl
             guard let self, self.isRunning, generation == self.generation else { return }
             self.reconnectWorkItem = nil
 
+            guard let credential = self.resolvePairingCredentialLocked() else {
+                self.emitStateLocked(.failed(Self.pairingRequiredMessage))
+                return
+            }
+
             if restartBrowser || self.browser == nil {
                 self.emitStateLocked(.searching)
-                self.startBrowserLocked(generation: generation)
+                self.startBrowserLocked(credential: credential, generation: generation)
                 return
             }
 
             if self.activeConnection == nil {
                 self.emitStateLocked(.searching)
                 if let endpoint = self.discoveredEndpoints.first {
-                    self.connectLocked(to: endpoint, generation: generation)
+                    self.connectLocked(to: endpoint, credential: credential, generation: generation)
                 }
             }
         }

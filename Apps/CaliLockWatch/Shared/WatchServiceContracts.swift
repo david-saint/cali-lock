@@ -343,8 +343,19 @@ public protocol WatchTelemetryStreaming: Sendable {
     /// Publishes a 1 Hz `WatchTelemetrySample` over direct LAN (preferred) or mirroring fallback.
     func publish(_ sample: WatchTelemetrySample)
 
+    /// Clears any cached most-recent sample so paused or stale readings are never replayed to new peers.
+    func clearLatestSample()
+
+    /// Updates the TLS-PSK pairing credential used to authenticate direct LAN connections.
+    func updatePairingCredential(_ credential: WatchLANPairingCredential?)
+
     /// Stops advertising, closes connected peers, and tears down fallback state.
     func stop()
+}
+
+public extension WatchTelemetryStreaming {
+    func clearLatestSample() {}
+    func updatePairingCredential(_ credential: WatchLANPairingCredential?) {}
 }
 
 /// Haptic cues played on Apple Watch (e.g., workout start, wrist-placement nudge, workout end).

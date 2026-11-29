@@ -1,5 +1,5 @@
 import CaliLockCore
-import CaliLockWatchKit
+@testable import CaliLockWatchKit
 import Foundation
 import Testing
 
@@ -11,6 +11,8 @@ private final class FakeWorkoutSessionBackend: WorkoutSessionBackend, @unchecked
     var authorizationError: (any Error)?
     var startSessionError: (any Error)?
     var restingHRToReturn: Double? = 60.0
+    var suspendNextAuthorization: Bool = false
+    var suspendNextStartSession: Bool = false
 
     private(set) var authorizationRequestCount: Int = 0
     private(set) var startSessionCount: Int = 0
@@ -21,8 +23,49 @@ private final class FakeWorkoutSessionBackend: WorkoutSessionBackend, @unchecked
     private(set) var mirroredPayloads: [Data] = []
     private var eventCallback: (@Sendable (RawWorkoutMetricEvent) -> Void)?
 
+    private var authContinuation: CheckedContinuation<Void, Never>?
+    private var startContinuation: CheckedContinuation<Void, Never>?
+
+    var hasSuspendedAuth: Bool {
+        lock.withLock { authContinuation != nil }
+    }
+
+    var hasSuspendedStart: Bool {
+        lock.withLock { startContinuation != nil }
+    }
+
+    func resumeSuspendedAuth() {
+        let cont = lock.withLock { () -> CheckedContinuation<Void, Never>? in
+            let existing = authContinuation
+            authContinuation = nil
+            return existing
+        }
+        cont?.resume()
+    }
+
+    func resumeSuspendedStart() {
+        let cont = lock.withLock { () -> CheckedContinuation<Void, Never>? in
+            let existing = startContinuation
+            startContinuation = nil
+            return existing
+        }
+        cont?.resume()
+    }
+
     func requestAuthorization() async throws {
-        lock.withLock { authorizationRequestCount += 1 }
+        let shouldSuspend: Bool = lock.withLock {
+            authorizationRequestCount += 1
+            if suspendNextAuthorization {
+                suspendNextAuthorization = false
+                return true
+            }
+            return false
+        }
+        if shouldSuspend {
+            await withCheckedContinuation { continuation in
+                lock.withLock { authContinuation = continuation }
+            }
+        }
         if let error = authorizationError {
             throw error
         }
@@ -35,6 +78,18 @@ private final class FakeWorkoutSessionBackend: WorkoutSessionBackend, @unchecked
     func startWorkoutSession(
         onEvent: @escaping @Sendable (RawWorkoutMetricEvent) -> Void
     ) async throws {
+        let shouldSuspend: Bool = lock.withLock {
+            if suspendNextStartSession {
+                suspendNextStartSession = false
+                return true
+            }
+            return false
+        }
+        if shouldSuspend {
+            await withCheckedContinuation { continuation in
+                lock.withLock { startContinuation = continuation }
+            }
+        }
         if let error = startSessionError {
             throw error
         }
@@ -78,6 +133,7 @@ private final class FakeWorkoutSessionBackend: WorkoutSessionBackend, @unchecked
 private final class FakeWristMotionSampler: WristMotionSampling, @unchecked Sendable {
     private let lock = NSLock()
     private(set) var isSampling: Bool = false
+    private(set) var stopCount: Int = 0
     private(set) var requestedInterval: TimeInterval?
     private var callback: (@Sendable (AccelerationVector) -> Void)?
 
@@ -95,6 +151,7 @@ private final class FakeWristMotionSampler: WristMotionSampling, @unchecked Send
     func stopSampling() {
         lock.withLock {
             isSampling = false
+            stopCount += 1
             callback = nil
         }
     }
@@ -109,6 +166,8 @@ private final class FakeTelemetryStreamer: WatchTelemetryStreaming, @unchecked S
     private let lock = NSLock()
     private(set) var isStarted: Bool = false
     private(set) var stopCount: Int = 0
+    private(set) var clearLatestSampleCount: Int = 0
+    private(set) var lastUpdatedCredential: WatchLANPairingCredential?
     private(set) var hasMirroringFallback: Bool = false
     private(set) var publishedSamples: [WatchTelemetrySample] = []
     private var routeCallback: (@Sendable (WatchTransportRoute) -> Void)?
@@ -128,6 +187,18 @@ private final class FakeTelemetryStreamer: WatchTelemetryStreaming, @unchecked S
     func publish(_ sample: WatchTelemetrySample) {
         lock.withLock {
             publishedSamples.append(sample)
+        }
+    }
+
+    func clearLatestSample() {
+        lock.withLock {
+            clearLatestSampleCount += 1
+        }
+    }
+
+    func updatePairingCredential(_ credential: WatchLANPairingCredential?) {
+        lock.withLock {
+            lastUpdatedCredential = credential
         }
     }
 
@@ -199,6 +270,14 @@ struct CalisthenicsWorkoutManagerTests {
 
         // Simulate Mac connecting over direct LAN.
         streamer.simulateRoute(.directLAN(peerCount: 1))
+        let routeDeadline = Date().addingTimeInterval(1.0)
+        while Date() < routeDeadline {
+            if manager.currentState.transportRoute == .directLAN(peerCount: 1) &&
+               haptics.events.contains(.macConnected) {
+                break
+            }
+            try await Task.sleep(for: .milliseconds(15))
+        }
         #expect(manager.currentState.transportRoute == .directLAN(peerCount: 1))
         #expect(haptics.events.contains(.macConnected))
 
@@ -217,7 +296,6 @@ struct CalisthenicsWorkoutManagerTests {
             backend.emit(.activeEnergy(totalKcal: Double(sec) * 0.6, timestamp: t))
             motion.emit(AccelerationVector(x: 0.30, y: 0.15, z: 0.05, timestamp: t))
 
-            // Drain async queue ingestion via synchronous state read, then step 1 Hz tick.
             _ = manager.currentState
             let update = try #require(manager.emitTelemetryTick(at: t))
             #expect(update.sample.restingHeartRateBPM == 60.0)
@@ -240,10 +318,10 @@ struct CalisthenicsWorkoutManagerTests {
         #expect(manager.currentState.phase == .ended)
     }
 
-    @Test("Flags optical wrist-flexion spikes during high-risk plank so HybridFusionEngine dampens credit")
+    @Test("Flags optical wrist-flexion spikes during high-risk exercise so HybridFusionEngine dampens credit")
     func wristFlexionSpikeDampensFusionAndTriggersReminder() async throws {
         let catalog = try CalisthenicsCatalog.loadBundled()
-        let plank = try #require(
+        let highRisk = try #require(
             catalog.exercises.first(where: { $0.watchSpec.wristFlexionArtifactRisk == .high })
         )
 
@@ -260,13 +338,11 @@ struct CalisthenicsWorkoutManagerTests {
             haptics: haptics
         )
 
-        try await manager.startSession(exercise: plank, autoStartTicker: false)
+        try await manager.startSession(exercise: highRisk, autoStartTicker: false)
 
-        // Starting a high-risk exercise proactively sets the wrist-placement reminder and plays haptic.
         #expect(manager.currentState.activeReminder?.reason == .highRiskExercise)
         #expect(haptics.events.contains(.wristPlacementWarning))
 
-        // Establish steady 92 BPM baseline with minimal isometric wrist motion.
         backend.emit(.heartRate(bpm: 92.0, timestamp: 100.0))
         motion.emit(AccelerationVector(x: 0.04, y: 0.01, z: 0.0, timestamp: 100.0))
         _ = manager.currentState
@@ -274,16 +350,14 @@ struct CalisthenicsWorkoutManagerTests {
         #expect(baseline.sample.heartRateBPM == 92.0)
         #expect(baseline.sample.isWristArtifactSuspected == false)
 
-        // Sudden wrist-flexion optical spike to 168 BPM (+76 BPM jump) must be rejected & flagged.
         backend.emit(.heartRate(bpm: 168.0, timestamp: 101.0))
         motion.emit(AccelerationVector(x: 0.04, y: 0.01, z: 0.0, timestamp: 101.0))
         _ = manager.currentState
         let spiked = try #require(manager.emitTelemetryTick(at: 101.0))
-        #expect(spiked.sample.heartRateBPM == 92.0) // Held stable baseline, NOT 168!
+        #expect(spiked.sample.heartRateBPM == 92.0)
         #expect(spiked.sample.isWristArtifactSuspected == true)
 
-        // Feed into HybridFusionEngine (watch-only) and verify conservative dampening (<= 0.50).
-        var fusion = HybridFusionEngine(exercise: plank, targetDurationSeconds: 30.0)
+        var fusion = HybridFusionEngine(exercise: highRisk, targetDurationSeconds: 30.0)
         let snap = fusion.ingest(pose: nil, watch: spiked.sample, at: 101.0)
         #expect(snap.biometricEffortScore <= 0.50)
     }
@@ -327,8 +401,9 @@ struct CalisthenicsWorkoutManagerTests {
         #expect(lastSnap?.isUnlockThresholdMet == false)
     }
 
-    @Test("Prolonged HR dropout flags artifact then halts emission so Mac degrades gracefully to poseOnly")
-    func heartRateDropoutFlagAndHardStaleCutoff() async throws {
+    @Test("Hard-stale HR cutoff clears latestSample, notifies Watch UI to '-- BPM', and keeps motion/kcal live")
+    @MainActor
+    func heartRateDropoutFlagHardStaleClearsStaleUISample() async throws {
         let backend = FakeWorkoutSessionBackend()
         let motion = FakeWristMotionSampler()
         let streamer = FakeTelemetryStreamer()
@@ -342,21 +417,266 @@ struct CalisthenicsWorkoutManagerTests {
             motionSampler: motion,
             streamer: streamer
         )
+        let viewModel = WatchSessionViewModel(
+            manager: manager,
+            exercises: [],
+            pairingStore: InMemoryWatchLANPairingStore()
+        )
 
-        try await manager.startSession(autoStartTicker: false)
+        await viewModel.startWorkout(autoStartTicker: false)
         backend.emit(.heartRate(bpm: 110.0, timestamp: 10.0))
+        backend.emit(.activeEnergy(totalKcal: 5.0, timestamp: 10.0))
+        motion.emit(AccelerationVector(x: 0.25, y: 0.0, z: 0.0, timestamp: 12.0))
         _ = manager.currentState
 
-        // Fresh at t=12s -> no artifact.
+        // Fresh at t=12s -> emits clean sample and populates Watch UI BPM.
         let fresh = try #require(manager.emitTelemetryTick(at: 12.0))
         #expect(fresh.sample.isWristArtifactSuspected == false)
+        try await Task.sleep(for: .milliseconds(30))
+        #expect(viewModel.filteredHeartRateBPM == 110.0)
 
         // Silent for 9s (t=19s >= 8s dropout threshold) -> still emits, flagged as artifact.
         let dropout = try #require(manager.emitTelemetryTick(at: 19.0))
         #expect(dropout.sample.isWristArtifactSuspected == true)
 
-        // Silent for 16s (t=26s > 15s hard stale cutoff) -> emission halts cleanly.
+        // Silent for 16s (t=26s > 15s hard stale cutoff) while motion & kcal keep updating:
+        backend.emit(.activeEnergy(totalKcal: 12.0, timestamp: 26.0))
+        motion.emit(AccelerationVector(x: 0.42, y: 0.0, z: 0.0, timestamp: 26.0))
+        _ = manager.currentState
+
         #expect(manager.emitTelemetryTick(at: 26.0) == nil)
+        #expect(manager.currentState.latestSample == nil)
+        #expect(streamer.clearLatestSampleCount >= 1)
+
+        try await Task.sleep(for: .milliseconds(40))
+        #expect(viewModel.filteredHeartRateBPM == nil)
+        #expect(abs(viewModel.wristAccelRMS - 0.42) < 0.02)
+        #expect(abs(viewModel.activeKcal - 12.0) < 0.1)
+    }
+
+    @Test("External HealthKit pause->resume restarts 1 Hz timer and external termination tears down sensors")
+    func externalHealthKitTransitionsRestartTimerAndCleanUpResources() async throws {
+        let backend = FakeWorkoutSessionBackend()
+        let motion = FakeWristMotionSampler()
+        let streamer = FakeTelemetryStreamer()
+
+        let manager = CalisthenicsWorkoutManager(
+            workoutBackend: backend,
+            motionSampler: motion,
+            streamer: streamer
+        )
+
+        try await manager.startSession(autoStartTicker: true)
+        #expect(manager.isTelemetryTimerRunning == true)
+
+        // External pause stops timer and clears replay cache.
+        backend.emit(.sessionPhaseChanged(.paused))
+        _ = manager.currentState
+        #expect(manager.currentState.phase == .paused)
+        #expect(manager.isTelemetryTimerRunning == false)
+
+        let clearDeadline = Date().addingTimeInterval(1.0)
+        while Date() < clearDeadline {
+            if streamer.clearLatestSampleCount >= 1 { break }
+            try await Task.sleep(for: .milliseconds(15))
+        }
+        #expect(streamer.clearLatestSampleCount >= 1)
+
+        // External HealthKit resume MUST restart the 1 Hz telemetry timer.
+        backend.emit(.sessionPhaseChanged(.running))
+        _ = manager.currentState
+        #expect(manager.currentState.phase == .running)
+        #expect(manager.isTelemetryTimerRunning == true)
+
+        // External terminal transition (.ended) must stop motion, streamer, timer, and reset transportRoute.
+        streamer.simulateRoute(.directLAN(peerCount: 1))
+        _ = manager.currentState
+        backend.emit(.sessionPhaseChanged(.ended))
+        _ = manager.currentState
+
+        let cleanupDeadline = Date().addingTimeInterval(1.0)
+        while Date() < cleanupDeadline {
+            if !motion.isSampling && !streamer.isStarted && manager.currentState.transportRoute == .idle {
+                break
+            }
+            try await Task.sleep(for: .milliseconds(15))
+        }
+        #expect(manager.currentState.phase == .ended)
+        #expect(manager.currentState.transportRoute == .idle)
+        #expect(manager.isTelemetryTimerRunning == false)
+        #expect(motion.isSampling == false)
+        #expect(streamer.isStarted == false)
+
+        // A stale late `.running` delegate callback after termination MUST be ignored.
+        backend.emit(.sessionPhaseChanged(.running))
+        _ = manager.currentState
+        #expect(manager.currentState.phase == .ended)
+        #expect(manager.isTelemetryTimerRunning == false)
+    }
+
+    @Test("Concurrent startSession throws sessionAlreadyRunning and mid-start stopSession rolls back cleanly")
+    func startSessionTOCTOUAndMidStartCancellationGuard() async throws {
+        let backend = FakeWorkoutSessionBackend()
+        backend.suspendNextAuthorization = true
+        let motion = FakeWristMotionSampler()
+        let streamer = FakeTelemetryStreamer()
+
+        let manager = CalisthenicsWorkoutManager(
+            workoutBackend: backend,
+            motionSampler: motion,
+            streamer: streamer
+        )
+
+        let firstStart = Task {
+            try await manager.startSession(autoStartTicker: false)
+        }
+
+        let authWait = Date().addingTimeInterval(1.0)
+        while Date() < authWait {
+            if backend.hasSuspendedAuth { break }
+            try await Task.sleep(for: .milliseconds(15))
+        }
+        #expect(backend.hasSuspendedAuth == true)
+
+        // Concurrent second start while first is authorizing MUST throw sessionAlreadyRunning immediately.
+        await #expect(throws: WatchWorkoutError.sessionAlreadyRunning) {
+            try await manager.startSession(autoStartTicker: false)
+        }
+
+        // Now suspend inside startWorkoutSession() and cancel via stopSession() mid-flight.
+        backend.suspendNextStartSession = true
+        backend.resumeSuspendedAuth()
+
+        let startWait = Date().addingTimeInterval(1.0)
+        while Date() < startWait {
+            if backend.hasSuspendedStart { break }
+            try await Task.sleep(for: .milliseconds(15))
+        }
+        #expect(backend.hasSuspendedStart == true)
+
+        try await manager.stopSession()
+        backend.resumeSuspendedStart()
+        try await firstStart.value
+
+        // Cancelled start MUST NOT leave CoreMotion/Bonjour running or flip phase back to `.running`.
+        #expect(manager.currentState.phase == .ended)
+        #expect(motion.isSampling == false)
+        #expect(streamer.isStarted == false)
+        #expect(backend.endSessionCount >= 2) // 1 from stopSession + 1 rollback of late-started session
+    }
+
+    @Test("Observer callbacks run off-queue so re-entrant manager API calls never deadlock")
+    func reentrantManagerObserversDoNotDeadlock() async throws {
+        let backend = FakeWorkoutSessionBackend()
+        let motion = FakeWristMotionSampler()
+        let streamer = FakeTelemetryStreamer()
+
+        let manager = CalisthenicsWorkoutManager(
+            workoutBackend: backend,
+            motionSampler: motion,
+            streamer: streamer
+        )
+
+        final class FlagBox: @unchecked Sendable {
+            private let lock = NSLock()
+            var stateSawTick = false
+            var telemetrySawTick = false
+            func markState() { lock.withLock { stateSawTick = true } }
+            func markTelemetry() { lock.withLock { telemetrySawTick = true } }
+            var bothSeen: Bool { lock.withLock { stateSawTick && telemetrySawTick } }
+        }
+        let flags = FlagBox()
+
+        manager.setObservers(
+            onStateChange: { _ in
+                // Re-entrant synchronous queue.sync calls MUST NOT deadlock.
+                _ = manager.currentState
+                flags.markState()
+            },
+            onTelemetryUpdate: { _ in
+                _ = manager.currentState
+                manager.dismissWristPlacementReminder()
+                flags.markTelemetry()
+            }
+        )
+
+        try await manager.startSession(autoStartTicker: false)
+        backend.emit(.heartRate(bpm: 112.0, timestamp: 10.0))
+        _ = manager.currentState
+        _ = manager.emitTelemetryTick(at: 10.0)
+
+        let deadline = Date().addingTimeInterval(1.0)
+        while Date() < deadline {
+            if flags.bothSeen { break }
+            try await Task.sleep(for: .milliseconds(15))
+        }
+        #expect(flags.bothSeen == true)
+    }
+
+    @Test("Idle preview exercise selection and reminder dismissal never revert to ended workout's exercise")
+    @MainActor
+    func idlePreviewExerciseAndReminderNotRevertedByInactiveSnapshots() async throws {
+        let catalog = try CalisthenicsCatalog.loadBundled()
+        let lowRiskSquat = try #require(catalog.exercise(withID: "squat_bodyweight_t2"))
+        let highRiskPushup = try #require(
+            catalog.exercise(withID: "pushup_incline_t2")
+                ?? catalog.exercises.first(where: { $0.watchSpec.wristFlexionArtifactRisk == .high })
+        )
+
+        let backend = FakeWorkoutSessionBackend()
+        let motion = FakeWristMotionSampler()
+        let streamer = FakeTelemetryStreamer()
+        let pairingStore = InMemoryWatchLANPairingStore()
+        let manager = CalisthenicsWorkoutManager(
+            workoutBackend: backend,
+            motionSampler: motion,
+            streamer: streamer
+        )
+
+        let viewModel = WatchSessionViewModel(
+            manager: manager,
+            exercises: catalog.exercises,
+            pairingStore: pairingStore
+        )
+
+        // Complete a workout on lowRiskSquat so manager.activeExercise retains lowRiskSquat.
+        viewModel.selectExercise(lowRiskSquat)
+        await viewModel.startWorkout(autoStartTicker: false)
+        try await Task.sleep(for: .milliseconds(30))
+        await viewModel.endWorkout()
+        try await Task.sleep(for: .milliseconds(30))
+        #expect(viewModel.phase == .ended)
+
+        // While idle/ended, pick highRiskPushup -> shows preview reminder.
+        viewModel.selectExercise(highRiskPushup)
+        #expect(viewModel.activeExercise?.id == highRiskPushup.id)
+        #expect(viewModel.activeReminder != nil)
+
+        // Dismiss preview reminder -> MUST NOT call manager or revert activeExercise to lowRiskSquat!
+        viewModel.dismissReminder()
+        try await Task.sleep(for: .milliseconds(40))
+        #expect(viewModel.activeReminder == nil)
+        #expect(viewModel.activeExercise?.id == highRiskPushup.id)
+
+        // Re-select highRiskPushup and force an idle manager snapshot (e.g. resting HR update).
+        viewModel.selectExercise(highRiskPushup)
+        #expect(viewModel.activeReminder != nil)
+        manager.handleRawWorkoutEvent(.restingHeartRate(bpm: 58.0))
+        try await Task.sleep(for: .milliseconds(40))
+        #expect(viewModel.activeExercise?.id == highRiskPushup.id)
+        #expect(viewModel.activeReminder != nil)
+        #expect(viewModel.restingHeartRateBPM == 58.0)
+
+        // Verify pairing passcode save/clear wiring on WatchSessionViewModel.
+        #expect(viewModel.isLANPaired == false)
+        #expect(viewModel.savePairingPasscode("123") == false) // too short
+        #expect(viewModel.pairingErrorMessage != nil)
+        #expect(viewModel.savePairingPasscode("cali-9988") == true)
+        #expect(viewModel.isLANPaired == true)
+        #expect(streamer.lastUpdatedCredential != nil)
+        viewModel.clearPairingPasscode()
+        #expect(viewModel.isLANPaired == false)
+        #expect(streamer.lastUpdatedCredential == nil)
     }
 
     @Test("WatchSessionViewModel coordinates start, pause, resume, reminder dismissal, and auth failures")
@@ -376,13 +696,16 @@ struct CalisthenicsWorkoutManagerTests {
             streamer: streamer
         )
 
-        let viewModel = WatchSessionViewModel(manager: manager, exercises: catalog.exercises)
+        let viewModel = WatchSessionViewModel(
+            manager: manager,
+            exercises: catalog.exercises,
+            pairingStore: InMemoryWatchLANPairingStore()
+        )
         viewModel.selectExercise(highRisk)
         #expect(viewModel.activeExercise?.id == highRisk.id)
         #expect(viewModel.activeReminder != nil)
 
         await viewModel.startWorkout(autoStartTicker: false)
-        // Allow MainActor state-sync task to flush.
         try await Task.sleep(for: .milliseconds(30))
         #expect(viewModel.phase == .running)
         #expect(viewModel.isWorkoutRunning == true)
@@ -412,7 +735,11 @@ struct CalisthenicsWorkoutManagerTests {
             motionSampler: FakeWristMotionSampler(),
             streamer: FakeTelemetryStreamer()
         )
-        let deniedVM = WatchSessionViewModel(manager: deniedManager, exercises: [])
+        let deniedVM = WatchSessionViewModel(
+            manager: deniedManager,
+            exercises: [],
+            pairingStore: InMemoryWatchLANPairingStore()
+        )
         await deniedVM.startWorkout(autoStartTicker: false)
         try await Task.sleep(for: .milliseconds(20))
         #expect(deniedVM.phase == .failed)

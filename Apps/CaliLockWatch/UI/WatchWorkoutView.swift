@@ -23,6 +23,7 @@ private enum WatchPalette {
 public struct WatchWorkoutView: View {
     @Bindable private var viewModel: WatchSessionViewModel
     @State private var isShowingExercisePicker = false
+    @State private var isShowingPairingSheet = false
 
     public init(viewModel: WatchSessionViewModel) {
         self.viewModel = viewModel
@@ -58,6 +59,11 @@ public struct WatchWorkoutView: View {
                         onTap: openExercisePicker
                     )
 
+                    PairingStatusRow(
+                        isPaired: viewModel.isLANPaired,
+                        onTap: openPairingSheet
+                    )
+
                     if let errorMessage = viewModel.errorMessage {
                         Text(errorMessage)
                             .font(.caption2)
@@ -86,6 +92,14 @@ public struct WatchWorkoutView: View {
                     onSelect: selectExercise
                 )
             }
+            .sheet(isPresented: $isShowingPairingSheet) {
+                WatchPairingSheet(
+                    isPaired: viewModel.isLANPaired,
+                    errorMessage: viewModel.pairingErrorMessage,
+                    onSave: savePairingCode,
+                    onClear: clearPairingCode
+                )
+            }
         }
     }
 
@@ -93,8 +107,20 @@ public struct WatchWorkoutView: View {
         isShowingExercisePicker = true
     }
 
+    private func openPairingSheet() {
+        isShowingPairingSheet = true
+    }
+
     private func selectExercise(_ exercise: ExerciseSpec) {
         viewModel.selectExercise(exercise)
+    }
+
+    private func savePairingCode(_ code: String) -> Bool {
+        viewModel.savePairingPasscode(code)
+    }
+
+    private func clearPairingCode() {
+        viewModel.clearPairingPasscode()
     }
 
     private func startSession() {
@@ -447,6 +473,98 @@ private struct WatchExercisePickerSheet: View {
                 }
             }
             .navigationTitle("Movement")
+        }
+    }
+}
+
+private struct PairingStatusRow: View {
+    let isPaired: Bool
+    let onTap: () -> Void
+
+    var body: some View {
+        Button(action: onTap) {
+            HStack(spacing: 6) {
+                Image(systemName: isPaired ? "lock.shield.fill" : "lock.open.fill")
+                    .font(.caption2)
+                    .foregroundStyle(isPaired ? WatchPalette.linkGreen : WatchPalette.accentWarm)
+
+                Text(isPaired ? "Mac LAN Paired" : "Pair Mac LAN Code")
+                    .font(.caption2)
+                    .foregroundStyle(WatchPalette.inkPrimary)
+
+                Spacer(minLength: 4)
+
+                Image(systemName: "chevron.right")
+                    .font(.caption2)
+                    .foregroundStyle(WatchPalette.inkSecondary)
+            }
+            .padding(.horizontal, 8)
+            .padding(.vertical, 6)
+            .background(WatchPalette.surface, in: .rect(cornerRadius: 10))
+        }
+        .buttonStyle(.plain)
+    }
+}
+
+private struct WatchPairingSheet: View {
+    let isPaired: Bool
+    let errorMessage: String?
+    let onSave: (String) -> Bool
+    let onClear: () -> Void
+
+    @State private var passcode = ""
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        NavigationStack {
+            ScrollView {
+                VStack(alignment: .leading, spacing: 8) {
+                    Text("Enter the 6+ character pairing code shared with CaliLock on Mac for encrypted TLS-PSK LAN streaming.")
+                        .font(.caption2)
+                        .foregroundStyle(WatchPalette.inkSecondary)
+                        .fixedSize(horizontal: false, vertical: true)
+
+                    SecureField("Pairing code", text: $passcode)
+                        .font(.caption)
+
+                    if let errorMessage {
+                        Text(errorMessage)
+                            .font(.caption2)
+                            .foregroundStyle(WatchPalette.cautionRed)
+                    }
+
+                    Button {
+                        if onSave(passcode) {
+                            dismiss()
+                        }
+                    } label: {
+                        Text("Save Pairing Code")
+                            .font(.caption2)
+                            .bold()
+                            .frame(maxWidth: .infinity)
+                            .padding(.vertical, 8)
+                            .background(WatchPalette.accentWarm, in: .rect(cornerRadius: 10))
+                            .foregroundStyle(WatchPalette.canvas)
+                    }
+                    .buttonStyle(.plain)
+
+                    if isPaired {
+                        Button {
+                            onClear()
+                            dismiss()
+                        } label: {
+                            Text("Remove Pairing")
+                                .font(.caption2)
+                                .frame(maxWidth: .infinity)
+                                .padding(.vertical, 6)
+                                .foregroundStyle(WatchPalette.cautionRed)
+                        }
+                        .buttonStyle(.plain)
+                    }
+                }
+                .padding(.horizontal, 6)
+            }
+            .navigationTitle("Mac Pairing")
         }
     }
 }

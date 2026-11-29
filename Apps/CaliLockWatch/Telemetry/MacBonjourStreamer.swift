@@ -63,7 +63,7 @@ public struct WatchTransportRouteStateMachine: Sendable, Equatable {
         guard isRunning else { return .idle }
         readyLANPeerCount = max(0, count)
         if readyLANPeerCount > 0 {
-            // Direct LAN takes priority immediately when a Mac connects.
+            // Direct LAN takes priority immediately when an authenticated Mac connects.
             isMirroringFallbackActive = false
             mirroringFallbackReason = nil
             lastListenerError = nil
@@ -131,19 +131,35 @@ private final class NWConnectionPeerChannel: LANPeerChannel, @unchecked Sendable
     }
 }
 
-// MARK: - Bonjour Direct LAN Streamer with HealthKit Mirroring Fallback
+// MARK: - Bonjour Direct LAN Streamer with TLS-PSK & HealthKit Mirroring Fallback
 
-/// Advertises `_calilock._tcp` (`includePeerToPeer = true`) via `NWListener` so `CaliLockMac`'s
-/// `WatchLANReceiver` can connect directly over Wi-Fi / AWDL for sub-100ms 1 Hz biometric streaming.
+/// Advertises `_calilock._tcp` (`includePeerToPeer = true`) via `NWListener` using mutually
+/// authenticated TLS-PSK encryption (`WatchLANSecurity`) so only a paired `CaliLockMac` instance
+/// can connect and receive 1 Hz biometric telemetry.
 ///
-/// Automatically falls back to Apple Watch HealthKit Workout Mirroring (`WorkoutMirroringTransport`)
-/// when no Mac peer connects within `lanFallbackDelaySeconds` or when the local network listener
-/// fails/waits (for example, while exercising away from Wi-Fi), and seamlessly promotes back to
-/// direct LAN as soon as a Mac reconnects.
+/// Security & reliability invariants:
+/// - **Fail-closed when unpaired:** Never opens a plaintext/unauthenticated TCP listener. When no
+///   `WatchLANPairingCredential` is available, automatically routes over encrypted Apple Watch
+///   HealthKit Workout Mirroring fallback instead.
+/// - **Bounded peers & handshake eviction:** Caps active/pending peers via `maxConcurrentPeers`
+///   and `NWListener.newConnectionLimit`, and evicts connections that stall before completing the
+///   TLS-PSK handshake within `peerHandshakeTimeoutSeconds`.
+/// - **Epoch-safe mirroring fallback:** Tracks both session `generation` and `mirroringEpoch` so
+///   stale async mirroring tasks can never clobber in-flight guards or overlap sends across
+///   `start()`/`stop()` or LAN disconnect/reconnect cycles.
+/// - **Fresh-only sample replay:** Caches the latest sample with a monotonic timestamp and only
+///   replays it within `latestSampleMaxAgeSeconds` (`4.0 s` default); cleared explicitly on pause
+///   or hard-stale HR cutoffs.
+/// - **Non-deadlocking callbacks:** Delivers `onRouteChange` exclusively on a dedicated callback
+///   queue so observers may safely query synchronous diagnostics without re-entrancy deadlocks.
 public final class MacBonjourStreamer: WatchTelemetryStreaming, @unchecked Sendable {
     public static let bonjourServiceType = WatchTelemetryPacketEncoder.bonjourServiceType
+    public static let pairingRequiredMessage = "Pair Mac code to enable direct LAN"
     public static let defaultFallbackDelaySeconds: TimeInterval = 5.0
     public static let defaultListenerRetrySeconds: TimeInterval = 10.0
+    public static let defaultMaxConcurrentPeers = 2
+    public static let defaultPeerHandshakeTimeoutSeconds: TimeInterval = 5.0
+    public static let defaultLatestSampleMaxAgeSeconds: TimeInterval = 4.0
     public static let maxInFlightWritesPerPeer = 4
 
     private struct PeerSession {
@@ -151,6 +167,12 @@ public final class MacBonjourStreamer: WatchTelemetryStreaming, @unchecked Senda
         let channel: any LANPeerChannel
         var isReady: Bool = false
         var inFlightWrites: Int = 0
+        var handshakeTimeoutItem: DispatchWorkItem?
+    }
+
+    private struct CachedSample {
+        let sample: WatchTelemetrySample
+        let monotonicTimestamp: TimeInterval
     }
 
     private let serviceType: String
@@ -158,14 +180,25 @@ public final class MacBonjourStreamer: WatchTelemetryStreaming, @unchecked Senda
     private let fixedPort: NWEndpoint.Port?
     private let lanFallbackDelaySeconds: TimeInterval
     private let listenerRetrySeconds: TimeInterval
+    private let maxConcurrentPeers: Int
+    private let peerHandshakeTimeoutSeconds: TimeInterval
+    private let latestSampleMaxAgeSeconds: TimeInterval
+    private let pairingProvider: any WatchLANPairingProviding
+    private let monotonicNow: @Sendable () -> TimeInterval
 
     private let queue = DispatchQueue(
         label: "com.saint.calilock.watch.bonjour.streamer",
         qos: .userInitiated
     )
+    private let callbackQueue = DispatchQueue(
+        label: "com.saint.calilock.watch.bonjour.callbacks",
+        qos: .userInitiated
+    )
 
     // All mutable properties below are accessed exclusively on `queue`.
+    private var explicitPairingCredential: WatchLANPairingCredential?
     private var generation: UInt64 = 0
+    private var mirroringEpoch: UInt64 = 0
     private var routeMachine = WatchTransportRouteStateMachine()
     private var lastEmittedRoute: WatchTransportRoute?
     private var onRouteChange: (@Sendable (WatchTransportRoute) -> Void)?
@@ -178,25 +211,39 @@ public final class MacBonjourStreamer: WatchTelemetryStreaming, @unchecked Senda
     private var peers: [UUID: PeerSession] = [:]
     private var fallbackTimer: DispatchWorkItem?
     private var listenerRetryTimer: DispatchWorkItem?
-    private var latestSample: WatchTelemetrySample?
+    private var latestSample: CachedSample?
 
     private var currentListeningPort: UInt16?
     private var lanPacketsSent: Int = 0
     private var mirroredPacketsSent: Int = 0
     private var droppedPackets: Int = 0
+    private var rejectedOverflowPeerCount: Int = 0
+    private var timedOutHandshakePeerCount: Int = 0
 
     public init(
         serviceName: String? = nil,
         serviceType: String = MacBonjourStreamer.bonjourServiceType,
         port: UInt16? = nil,
         lanFallbackDelaySeconds: TimeInterval = MacBonjourStreamer.defaultFallbackDelaySeconds,
-        listenerRetrySeconds: TimeInterval = MacBonjourStreamer.defaultListenerRetrySeconds
+        listenerRetrySeconds: TimeInterval = MacBonjourStreamer.defaultListenerRetrySeconds,
+        maxConcurrentPeers: Int = MacBonjourStreamer.defaultMaxConcurrentPeers,
+        peerHandshakeTimeoutSeconds: TimeInterval = MacBonjourStreamer.defaultPeerHandshakeTimeoutSeconds,
+        latestSampleMaxAgeSeconds: TimeInterval = MacBonjourStreamer.defaultLatestSampleMaxAgeSeconds,
+        pairingCredential: WatchLANPairingCredential? = nil,
+        pairingProvider: (any WatchLANPairingProviding)? = nil,
+        monotonicNow: @escaping @Sendable () -> TimeInterval = { ProcessInfo.processInfo.systemUptime }
     ) {
         self.serviceName = serviceName ?? Self.defaultDeviceServiceName()
         self.serviceType = serviceType
         self.fixedPort = port.flatMap { NWEndpoint.Port(rawValue: $0) }
         self.lanFallbackDelaySeconds = max(0.05, lanFallbackDelaySeconds)
         self.listenerRetrySeconds = max(0.5, listenerRetrySeconds)
+        self.maxConcurrentPeers = max(1, maxConcurrentPeers)
+        self.peerHandshakeTimeoutSeconds = max(0.05, peerHandshakeTimeoutSeconds)
+        self.latestSampleMaxAgeSeconds = max(0.25, latestSampleMaxAgeSeconds)
+        self.explicitPairingCredential = pairingCredential
+        self.pairingProvider = pairingProvider ?? KeychainWatchLANPairingStore()
+        self.monotonicNow = monotonicNow
     }
 
     deinit {
@@ -206,29 +253,8 @@ public final class MacBonjourStreamer: WatchTelemetryStreaming, @unchecked Senda
         listener?.newConnectionHandler = nil
         listener?.cancel()
         for peer in peers.values {
+            peer.handshakeTimeoutItem?.cancel()
             peer.channel.cancelChannel()
-        }
-    }
-
-    // MARK: - Internal Test Injection Seams
-
-    /// Registers a synthetic ready peer channel on the streamer's serial queue for deterministic unit tests.
-    internal func attachSyntheticPeerForTesting(_ channel: any LANPeerChannel) -> UUID {
-        let peerID = UUID()
-        queue.sync {
-            guard routeMachine.isRunning else { return }
-            let activeGeneration = generation
-            peers[peerID] = PeerSession(id: peerID, channel: channel, isReady: false)
-            markPeerReadyLocked(peerID: peerID, generation: activeGeneration)
-        }
-        return peerID
-    }
-
-    /// Simulates closure/drop of a synthetic peer channel on the streamer's serial queue.
-    internal func detachSyntheticPeerForTesting(_ peerID: UUID) {
-        queue.sync {
-            guard routeMachine.isRunning else { return }
-            removePeerLocked(peerID: peerID, generation: generation)
         }
     }
 
@@ -244,9 +270,65 @@ public final class MacBonjourStreamer: WatchTelemetryStreaming, @unchecked Senda
         queue.sync { (lanPacketsSent, mirroredPacketsSent, droppedPackets) }
     }
 
+    /// Snapshot of security eviction counters (overflow peer rejections & stalled handshake evictions).
+    public var securityStats: (rejectedOverflowPeers: Int, timedOutHandshakes: Int, trackedPeers: Int) {
+        queue.sync { (rejectedOverflowPeerCount, timedOutHandshakePeerCount, peers.count) }
+    }
+
     /// Current transport route snapshot.
     public var currentRoute: WatchTransportRoute {
         queue.sync { routeMachine.currentRoute }
+    }
+
+    /// Returns `true` when a TLS-PSK pairing credential is available for direct LAN streaming.
+    public var hasPairingCredential: Bool {
+        queue.sync { resolvePairingCredentialLocked() != nil }
+    }
+
+    // MARK: - Internal Test Injection Seams
+
+    /// Registers a synthetic peer channel through the same capacity limit and handshake timeout path
+    /// as live `NWConnection` peers. Returns `nil` if rejected due to `maxConcurrentPeers`.
+    internal func attachPendingSyntheticPeerForTesting(_ channel: any LANPeerChannel) -> UUID? {
+        queue.sync {
+            guard routeMachine.isRunning else {
+                channel.cancelChannel()
+                return nil
+            }
+            return registerPeerChannelLocked(channel, generation: generation)
+        }
+    }
+
+    /// Promotes a previously registered pending synthetic peer to `.ready`.
+    internal func markSyntheticPeerReadyForTesting(_ peerID: UUID) {
+        queue.sync {
+            guard routeMachine.isRunning else { return }
+            markPeerReadyLocked(peerID: peerID, generation: generation)
+        }
+    }
+
+    /// Registers a synthetic peer and immediately transitions it to `.ready` if admitted by `maxConcurrentPeers`.
+    @discardableResult
+    internal func attachSyntheticPeerForTesting(_ channel: any LANPeerChannel) -> UUID? {
+        queue.sync {
+            guard routeMachine.isRunning else {
+                channel.cancelChannel()
+                return nil
+            }
+            guard let peerID = registerPeerChannelLocked(channel, generation: generation) else {
+                return nil
+            }
+            markPeerReadyLocked(peerID: peerID, generation: generation)
+            return peerID
+        }
+    }
+
+    /// Simulates closure/drop of a synthetic peer channel on the streamer's serial queue.
+    internal func detachSyntheticPeerForTesting(_ peerID: UUID) {
+        queue.sync {
+            guard routeMachine.isRunning else { return }
+            removePeerLocked(peerID: peerID, generation: generation)
+        }
     }
 
     // MARK: - WatchTelemetryStreaming
@@ -260,6 +342,7 @@ public final class MacBonjourStreamer: WatchTelemetryStreaming, @unchecked Senda
             self.teardownLocked(emitIdle: false)
 
             self.generation &+= 1
+            self.mirroringEpoch &+= 1
             let activeGeneration = self.generation
             self.mirroringFallback = mirroringFallback
             self.onRouteChange = onRouteChange
@@ -268,11 +351,27 @@ public final class MacBonjourStreamer: WatchTelemetryStreaming, @unchecked Senda
             self.lanPacketsSent = 0
             self.mirroredPacketsSent = 0
             self.droppedPackets = 0
+            self.rejectedOverflowPeerCount = 0
+            self.timedOutHandshakePeerCount = 0
 
             let route = self.routeMachine.start()
             self.emitRouteIfChangedLocked(route)
 
-            self.startListenerLocked(generation: activeGeneration)
+            guard let credential = self.resolvePairingCredentialLocked() else {
+                // Fail closed: never expose biometrics over an unauthenticated plaintext listener.
+                if self.mirroringFallback != nil {
+                    self.activateMirroringFallbackNowLocked(
+                        generation: activeGeneration,
+                        reason: Self.pairingRequiredMessage
+                    )
+                } else {
+                    let failedRoute = self.routeMachine.markListenerFailed(Self.pairingRequiredMessage)
+                    self.emitRouteIfChangedLocked(failedRoute)
+                }
+                return
+            }
+
+            self.startListenerLocked(credential: credential, generation: activeGeneration)
             self.scheduleFallbackTimerLocked(
                 generation: activeGeneration,
                 reason: "Mac not found on local network"
@@ -294,7 +393,10 @@ public final class MacBonjourStreamer: WatchTelemetryStreaming, @unchecked Senda
                 return
             }
 
-            self.latestSample = sample
+            self.latestSample = CachedSample(
+                sample: sample,
+                monotonicTimestamp: self.monotonicNow()
+            )
             let activeGeneration = self.generation
 
             let readyPeers = self.peers.values.filter(\.isReady)
@@ -311,6 +413,50 @@ public final class MacBonjourStreamer: WatchTelemetryStreaming, @unchecked Senda
         }
     }
 
+    public func clearLatestSample() {
+        queue.async { [weak self] in
+            self?.latestSample = nil
+        }
+    }
+
+    public func updatePairingCredential(_ credential: WatchLANPairingCredential?) {
+        queue.async { [weak self] in
+            guard let self else { return }
+            self.explicitPairingCredential = credential
+            guard self.routeMachine.isRunning else { return }
+
+            let activeGeneration = self.generation
+            self.fallbackTimer?.cancel()
+            self.fallbackTimer = nil
+            self.listenerRetryTimer?.cancel()
+            self.listenerRetryTimer = nil
+            self.cancelListenerLocked()
+            self.cancelAllPeersLocked()
+
+            let updatedRoute = self.routeMachine.updateReadyLANPeerCount(0)
+            self.emitRouteIfChangedLocked(updatedRoute)
+
+            guard let resolved = self.resolvePairingCredentialLocked() else {
+                if self.mirroringFallback != nil {
+                    self.activateMirroringFallbackNowLocked(
+                        generation: activeGeneration,
+                        reason: Self.pairingRequiredMessage
+                    )
+                } else {
+                    let failedRoute = self.routeMachine.markListenerFailed(Self.pairingRequiredMessage)
+                    self.emitRouteIfChangedLocked(failedRoute)
+                }
+                return
+            }
+
+            self.startListenerLocked(credential: resolved, generation: activeGeneration)
+            self.scheduleFallbackTimerLocked(
+                generation: activeGeneration,
+                reason: "Mac not found on local network"
+            )
+        }
+    }
+
     public func stop() {
         queue.async { [weak self] in
             guard let self else { return }
@@ -319,33 +465,32 @@ public final class MacBonjourStreamer: WatchTelemetryStreaming, @unchecked Senda
         }
     }
 
-    // MARK: - Network Parameters Matching WatchLANReceiver
+    // MARK: - Network Parameters Matching WatchLANReceiver (TLS-PSK)
 
-    /// Builds `NWParameters` matching `CaliLockMac`'s `WatchLANReceiver`: plaintext low-latency TCP
-    /// with keepalive probes and peer-to-peer AWDL enabled.
-    public static func makeNetworkParameters() -> NWParameters {
-        let tcpOptions = NWProtocolTCP.Options()
-        tcpOptions.noDelay = true
-        tcpOptions.enableKeepalive = true
-        tcpOptions.keepaliveIdle = 10
-        tcpOptions.keepaliveInterval = 5
-        tcpOptions.keepaliveCount = 3
-
-        let parameters = NWParameters(tls: nil, tcp: tcpOptions)
-        parameters.includePeerToPeer = true
-        return parameters
+    /// Builds mutually authenticated TLS-PSK `NWParameters` matching `CaliLockMac`'s `WatchLANReceiver`.
+    public static func makeNetworkParameters(
+        credential: WatchLANPairingCredential
+    ) -> NWParameters {
+        WatchLANSecurity.makeTLSNetworkParameters(credential: credential)
     }
 
     // MARK: - Listener Lifecycle (`queue`-isolated)
 
-    private func startListenerLocked(generation: UInt64) {
+    private func resolvePairingCredentialLocked() -> WatchLANPairingCredential? {
+        explicitPairingCredential ?? pairingProvider.loadCredential()
+    }
+
+    private func startListenerLocked(
+        credential: WatchLANPairingCredential,
+        generation: UInt64
+    ) {
         guard routeMachine.isRunning, generation == self.generation else { return }
 
         cancelListenerLocked()
 
         let newListener: NWListener
         do {
-            let parameters = Self.makeNetworkParameters()
+            let parameters = Self.makeNetworkParameters(credential: credential)
             if let fixedPort {
                 newListener = try NWListener(using: parameters, on: fixedPort)
             } else {
@@ -363,6 +508,8 @@ public final class MacBonjourStreamer: WatchTelemetryStreaming, @unchecked Senda
             return
         }
 
+        // Enforce strict inbound connection ceiling at the Network.framework layer as well.
+        newListener.newConnectionLimit = maxConcurrentPeers
         newListener.service = NWListener.Service(
             name: serviceName,
             type: serviceType,
@@ -425,10 +572,45 @@ public final class MacBonjourStreamer: WatchTelemetryStreaming, @unchecked Senda
         newListener.start(queue: queue)
     }
 
-    private func acceptPeerLocked(_ connection: NWConnection, generation: UInt64) {
+    private func registerPeerChannelLocked(
+        _ channel: any LANPeerChannel,
+        generation: UInt64
+    ) -> UUID? {
+        guard peers.count < maxConcurrentPeers else {
+            rejectedOverflowPeerCount += 1
+            channel.cancelChannel()
+            return nil
+        }
+
         let peerID = UUID()
+        let timeoutItem = DispatchWorkItem { [weak self] in
+            guard let self,
+                  self.routeMachine.isRunning,
+                  generation == self.generation,
+                  let peer = self.peers[peerID],
+                  !peer.isReady else {
+                return
+            }
+            self.timedOutHandshakePeerCount += 1
+            self.removePeerLocked(peerID: peerID, generation: generation)
+        }
+
+        peers[peerID] = PeerSession(
+            id: peerID,
+            channel: channel,
+            isReady: false,
+            inFlightWrites: 0,
+            handshakeTimeoutItem: timeoutItem
+        )
+        queue.asyncAfter(deadline: .now() + peerHandshakeTimeoutSeconds, execute: timeoutItem)
+        return peerID
+    }
+
+    private func acceptPeerLocked(_ connection: NWConnection, generation: UInt64) {
         let channel = NWConnectionPeerChannel(connection: connection)
-        peers[peerID] = PeerSession(id: peerID, channel: channel)
+        guard let peerID = registerPeerChannelLocked(channel, generation: generation) else {
+            return
+        }
 
         connection.stateUpdateHandler = { [weak self, weak channel] state in
             guard let self,
@@ -441,18 +623,16 @@ public final class MacBonjourStreamer: WatchTelemetryStreaming, @unchecked Senda
 
             switch state {
             case .ready:
+                // Only reached after mutual TLS-PSK handshake succeeds.
                 self.markPeerReadyLocked(peerID: peerID, generation: generation)
-                // Drain/monitor inbound FIN so peer closure is noticed promptly.
                 self.monitorPeerClosureLocked(peerID: peerID, channel: channel, generation: generation)
 
             case .failed, .cancelled:
                 self.removePeerLocked(peerID: peerID, generation: generation)
 
             case .waiting:
-                // If an established LAN peer stalls, drop it and let WatchLANReceiver reconnect cleanly.
-                if self.peers[peerID]?.isReady == true {
-                    self.removePeerLocked(peerID: peerID, generation: generation)
-                }
+                // Drop stalled connections (either post-ready stalls or failed TLS routes).
+                self.removePeerLocked(peerID: peerID, generation: generation)
 
             case .setup, .preparing:
                 break
@@ -466,12 +646,16 @@ public final class MacBonjourStreamer: WatchTelemetryStreaming, @unchecked Senda
     }
 
     private func markPeerReadyLocked(peerID: UUID, generation: UInt64) {
-        guard peers[peerID] != nil else { return }
-        peers[peerID]?.isReady = true
+        guard var peer = peers[peerID] else { return }
+        peer.handshakeTimeoutItem?.cancel()
+        peer.handshakeTimeoutItem = nil
+        peer.isReady = true
+        peers[peerID] = peer
+
         fallbackTimer?.cancel()
         fallbackTimer = nil
 
-        let wasMirroring = routeMachine.isMirroringFallbackActive
+        let wasMirroring = routeMachine.isMirroringFallbackActive || isMirroringStartInFlight
         let route = routeMachine.updateReadyLANPeerCount(readyPeerCountLocked())
         emitRouteIfChangedLocked(route)
 
@@ -479,8 +663,8 @@ public final class MacBonjourStreamer: WatchTelemetryStreaming, @unchecked Senda
             stopMirroringFallbackLocked()
         }
 
-        // Immediately push the freshest sample so Mac sees live BPM without a 1-second lag.
-        if let latest = latestSample,
+        // Immediately push the freshest sample only if still within the freshness window.
+        if let latest = freshLatestSampleLocked(),
            let lineData = try? WatchTelemetryPacketEncoder.encodeNDJSONLine(latest) {
             sendLineLocked(lineData, to: peerID, generation: generation)
         }
@@ -549,6 +733,7 @@ public final class MacBonjourStreamer: WatchTelemetryStreaming, @unchecked Senda
 
     private func removePeerLocked(peerID: UUID, generation: UInt64) {
         guard let removed = peers.removeValue(forKey: peerID) else { return }
+        removed.handshakeTimeoutItem?.cancel()
         removed.channel.cancelChannel()
 
         let remainingReady = readyPeerCountLocked()
@@ -561,6 +746,14 @@ public final class MacBonjourStreamer: WatchTelemetryStreaming, @unchecked Senda
                 reason: "Mac disconnected from local network"
             )
         }
+    }
+
+    private func cancelAllPeersLocked() {
+        for peer in peers.values {
+            peer.handshakeTimeoutItem?.cancel()
+            peer.channel.cancelChannel()
+        }
+        peers.removeAll()
     }
 
     // MARK: - HealthKit Workout Mirroring Fallback (`queue`-isolated)
@@ -603,25 +796,31 @@ public final class MacBonjourStreamer: WatchTelemetryStreaming, @unchecked Senda
         fallbackTimer?.cancel()
         fallbackTimer = nil
         isMirroringStartInFlight = true
+        let activeEpoch = mirroringEpoch
 
         Task { [weak self] in
             do {
                 try await fallback.startMirroring()
                 self?.queue.async { [weak self] in
                     guard let self else { return }
-                    self.isMirroringStartInFlight = false
-                    guard self.routeMachine.isRunning, generation == self.generation else {
+                    // Guard generation & epoch BEFORE mutating in-flight flags.
+                    guard self.routeMachine.isRunning,
+                          generation == self.generation,
+                          activeEpoch == self.mirroringEpoch else {
                         Task { await fallback.stopMirroring() }
                         return
                     }
+
+                    self.isMirroringStartInFlight = false
                     guard self.readyPeerCountLocked() == 0 else {
                         Task { await fallback.stopMirroring() }
                         return
                     }
+
                     let route = self.routeMachine.activateMirroringFallback(reason: reason)
                     self.emitRouteIfChangedLocked(route)
 
-                    if let latest = self.latestSample,
+                    if let latest = self.freshLatestSampleLocked(),
                        let payload = try? WatchTelemetryPacketEncoder.encodeMirrorPayload(latest) {
                         self.enqueueMirrorSendLocked(payload: payload, generation: generation)
                     }
@@ -629,11 +828,15 @@ public final class MacBonjourStreamer: WatchTelemetryStreaming, @unchecked Senda
             } catch {
                 self?.queue.async { [weak self] in
                     guard let self else { return }
+                    // Never let a stale generation/epoch failure clobber the active generation's guard.
+                    guard self.routeMachine.isRunning,
+                          generation == self.generation,
+                          activeEpoch == self.mirroringEpoch else {
+                        return
+                    }
                     self.isMirroringStartInFlight = false
-                    // Keep advertising LAN cleanly; mirroring failed (e.g. companion iPhone unreachable).
-                    if self.routeMachine.isRunning,
-                       generation == self.generation,
-                       !self.routeMachine.isListenerReady {
+
+                    if !self.routeMachine.isListenerReady {
                         let route = self.routeMachine.markListenerFailed(error.localizedDescription)
                         self.emitRouteIfChangedLocked(route)
                     }
@@ -662,29 +865,37 @@ public final class MacBonjourStreamer: WatchTelemetryStreaming, @unchecked Senda
 
         pendingMirrorPayload = nil
         isMirrorSendInFlight = true
+        let activeEpoch = mirroringEpoch
 
         Task { [weak self] in
             do {
                 try await fallback.sendMirroredTelemetry(nextPayload)
                 self?.queue.async { [weak self] in
                     guard let self else { return }
+                    // Guard generation & mirroringEpoch BEFORE resetting in-flight flag or draining.
+                    guard self.routeMachine.isRunning,
+                          generation == self.generation,
+                          activeEpoch == self.mirroringEpoch else {
+                        return
+                    }
                     self.isMirrorSendInFlight = false
-                    if self.routeMachine.isRunning && generation == self.generation {
-                        self.mirroredPacketsSent += 1
-                        if self.pendingMirrorPayload != nil {
-                            self.drainNextMirrorSendLocked(generation: generation)
-                        }
+                    self.mirroredPacketsSent += 1
+                    if self.pendingMirrorPayload != nil {
+                        self.drainNextMirrorSendLocked(generation: generation)
                     }
                 }
             } catch {
                 self?.queue.async { [weak self] in
                     guard let self else { return }
+                    guard self.routeMachine.isRunning,
+                          generation == self.generation,
+                          activeEpoch == self.mirroringEpoch else {
+                        return
+                    }
                     self.isMirrorSendInFlight = false
-                    if self.routeMachine.isRunning && generation == self.generation {
-                        self.droppedPackets += 1
-                        if self.pendingMirrorPayload != nil {
-                            self.drainNextMirrorSendLocked(generation: generation)
-                        }
+                    self.droppedPackets += 1
+                    if self.pendingMirrorPayload != nil {
+                        self.drainNextMirrorSendLocked(generation: generation)
                     }
                 }
             }
@@ -692,8 +903,10 @@ public final class MacBonjourStreamer: WatchTelemetryStreaming, @unchecked Senda
     }
 
     private func stopMirroringFallbackLocked() {
+        mirroringEpoch &+= 1
         pendingMirrorPayload = nil
         isMirrorSendInFlight = false
+        isMirroringStartInFlight = false
         let fallback = mirroringFallback
         if let fallback {
             Task {
@@ -713,8 +926,8 @@ public final class MacBonjourStreamer: WatchTelemetryStreaming, @unchecked Senda
                 return
             }
             self.listenerRetryTimer = nil
-            if self.listener == nil {
-                self.startListenerLocked(generation: generation)
+            if self.listener == nil, let credential = self.resolvePairingCredentialLocked() {
+                self.startListenerLocked(credential: credential, generation: generation)
             }
         }
         listenerRetryTimer = workItem
@@ -722,6 +935,16 @@ public final class MacBonjourStreamer: WatchTelemetryStreaming, @unchecked Senda
     }
 
     // MARK: - Teardown & Helpers (`queue`-isolated)
+
+    private func freshLatestSampleLocked() -> WatchTelemetrySample? {
+        guard let cached = latestSample else { return nil }
+        let age = monotonicNow() - cached.monotonicTimestamp
+        guard age >= 0 && age <= latestSampleMaxAgeSeconds else {
+            latestSample = nil
+            return nil
+        }
+        return cached.sample
+    }
 
     private func cancelListenerLocked() {
         if let existing = listener {
@@ -739,16 +962,13 @@ public final class MacBonjourStreamer: WatchTelemetryStreaming, @unchecked Senda
         let wasMirroring = routeMachine.isMirroringFallbackActive || isMirroringStartInFlight
         let activeFallback = mirroringFallback
 
+        mirroringEpoch &+= 1
         fallbackTimer?.cancel()
         fallbackTimer = nil
         listenerRetryTimer?.cancel()
         listenerRetryTimer = nil
         cancelListenerLocked()
-
-        for peer in peers.values {
-            peer.channel.cancelChannel()
-        }
-        peers.removeAll()
+        cancelAllPeersLocked()
 
         pendingMirrorPayload = nil
         isMirrorSendInFlight = false
@@ -767,7 +987,11 @@ public final class MacBonjourStreamer: WatchTelemetryStreaming, @unchecked Senda
 
         if emitIdle && wasRunning && lastEmittedRoute != idleRoute {
             lastEmittedRoute = idleRoute
-            previousRouteCallback?(idleRoute)
+            if let previousRouteCallback {
+                callbackQueue.async {
+                    previousRouteCallback(idleRoute)
+                }
+            }
         } else {
             lastEmittedRoute = nil
         }
@@ -784,7 +1008,10 @@ public final class MacBonjourStreamer: WatchTelemetryStreaming, @unchecked Senda
     private func emitRouteIfChangedLocked(_ route: WatchTransportRoute) {
         guard route != lastEmittedRoute else { return }
         lastEmittedRoute = route
-        onRouteChange?(route)
+        guard let callback = onRouteChange else { return }
+        callbackQueue.async {
+            callback(route)
+        }
     }
 
     private static func defaultDeviceServiceName() -> String {

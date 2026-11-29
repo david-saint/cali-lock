@@ -16,7 +16,7 @@ import WatchKit
 ///    rolling median smoothing, `40...210 BPM` physiological bounds) and triggers wrist-placement
 ///    reminders on high-risk exercises or sustained wrist-flexion artifacts.
 /// 4. Publishes 1 Hz `WatchTelemetrySample` packets to `MacBonjourStreamer` (`_calilock._tcp`),
-///    with automatic HealthKit Workout Mirroring fallback when away from Wi-Fi.
+///    with automatic HealthKit Workout Mirroring fallback when away from Wi-Fi or unpaired.
 public final class CalisthenicsWorkoutManager: @unchecked Sendable {
     public struct Configuration: Sendable, Equatable {
         /// Telemetry publication cadence in seconds (`1.0 s` = 1 Hz).
@@ -117,9 +117,17 @@ public final class CalisthenicsWorkoutManager: @unchecked Sendable {
         label: "com.saint.calilock.watch.workout.manager",
         qos: .userInitiated
     )
+    /// Dedicated serial delivery queue so observers and side-effect calls never execute inside `queue`,
+    /// preventing re-entrant `dispatch_sync` deadlocks and cross-queue lock inversion.
+    private let callbackQueue = DispatchQueue(
+        label: "com.saint.calilock.watch.workout.callbacks",
+        qos: .userInitiated
+    )
 
-    // State below is accessed exclusively on `queue`.
+    // All mutable properties below are accessed exclusively on `queue`.
+    private var sessionGeneration: UInt64 = 0
     private var phase: WatchWorkoutPhase = .idle
+    private var isAutoTickerEnabled: Bool = false
     private var transportRoute: WatchTransportRoute = .idle
     private var heartRateFilter: HeartRateArtifactFilter
     private var motionCalculator: WristMotionRMSCalculator
@@ -184,7 +192,13 @@ public final class CalisthenicsWorkoutManager: @unchecked Sendable {
         queue.sync { buildSnapshotLocked() }
     }
 
-    /// Registers callbacks invoked whenever workout state changes or a 1 Hz sample is emitted.
+    /// Returns `true` when the internal 1 Hz telemetry ticker is currently armed.
+    internal var isTelemetryTimerRunning: Bool {
+        queue.sync { telemetryTimer != nil }
+    }
+
+    /// Registers callbacks invoked asynchronously on `callbackQueue` whenever workout state changes
+    /// or a 1 Hz telemetry sample is emitted.
     public func setObservers(
         onStateChange: (@Sendable (StateSnapshot) -> Void)? = nil,
         onTelemetryUpdate: (@Sendable (WatchLiveTelemetryUpdate) -> Void)? = nil
@@ -193,24 +207,36 @@ public final class CalisthenicsWorkoutManager: @unchecked Sendable {
             guard let self else { return }
             self.onStateChange = onStateChange
             self.onTelemetryUpdate = onTelemetryUpdate
-            onStateChange?(self.buildSnapshotLocked())
+            if let onStateChange {
+                let snapshot = self.buildSnapshotLocked()
+                self.callbackQueue.async {
+                    onStateChange(snapshot)
+                }
+            }
         }
+    }
+
+    /// Updates the TLS-PSK pairing credential forwarded to the underlying Bonjour streamer.
+    public func updatePairingCredential(_ credential: WatchLANPairingCredential?) {
+        streamer.updatePairingCredential(credential)
     }
 
     // MARK: - Session Lifecycle
 
     /// Requests HealthKit permission, starts `.functionalStrengthTraining` collection, begins
-    /// 25 Hz wrist motion sampling, and advertises `_calilock._tcp` with HealthKit mirroring fallback.
+    /// 25 Hz wrist motion sampling, and advertises `_calilock._tcp` (TLS-PSK) with HealthKit mirroring fallback.
     public func startSession(
         exercise: ExerciseSpec? = nil,
         autoStartTicker: Bool = true
     ) async throws {
-        let alreadyActive: Bool = queue.sync { phase.isActive }
-        guard !alreadyActive else {
-            throw WatchWorkoutError.sessionAlreadyRunning
-        }
+        // Atomic TOCTOU-free active check + generation bump + transition to `.authorizing`.
+        let activeGeneration: UInt64 = try queue.sync {
+            guard !phase.isActive else {
+                throw WatchWorkoutError.sessionAlreadyRunning
+            }
+            sessionGeneration &+= 1
+            let nextGen = sessionGeneration
 
-        queue.sync {
             heartRateFilter.reset()
             motionCalculator.reset()
             latestRawHeartRateBPM = nil
@@ -219,18 +245,21 @@ public final class CalisthenicsWorkoutManager: @unchecked Sendable {
             totalActiveKcal = 0.0
             latestSample = nil
             lastErrorMessage = nil
+            transportRoute = .idle
             activeExercise = exercise
+            isAutoTickerEnabled = autoStartTicker
             phase = .authorizing
-            if let reminder = heartRateFilter.setActiveExercise(exercise) {
-                _ = reminder
-            }
+            _ = heartRateFilter.setActiveExercise(exercise)
             notifyStateLocked()
+            return nextGen
         }
 
         do {
             try await workoutBackend.requestAuthorization()
         } catch {
             queue.sync {
+                guard sessionGeneration == activeGeneration, phase == .authorizing else { return }
+                isAutoTickerEnabled = false
                 phase = .failed
                 lastErrorMessage = error.localizedDescription
                 notifyStateLocked()
@@ -238,14 +267,24 @@ public final class CalisthenicsWorkoutManager: @unchecked Sendable {
             throw error
         }
 
+        let stillAuthorizing: Bool = queue.sync {
+            sessionGeneration == activeGeneration && phase == .authorizing
+        }
+        guard stillAuthorizing else { return }
+
         let restingHR = await workoutBackend.fetchLatestRestingHeartRateBPM()
-        queue.sync {
+        let proceedToStarting: Bool = queue.sync {
+            guard sessionGeneration == activeGeneration, phase == .authorizing else {
+                return false
+            }
             if let restingHR, restingHR.isFinite, restingHR >= 30.0 && restingHR <= 130.0 {
                 restingHeartRateBPM = restingHR
             }
             phase = .starting
             notifyStateLocked()
+            return true
         }
+        guard proceedToStarting else { return }
 
         do {
             try await workoutBackend.startWorkoutSession { [weak self] event in
@@ -253,11 +292,33 @@ public final class CalisthenicsWorkoutManager: @unchecked Sendable {
             }
         } catch {
             queue.sync {
+                guard sessionGeneration == activeGeneration, phase == .starting else { return }
+                isAutoTickerEnabled = false
                 phase = .failed
                 lastErrorMessage = error.localizedDescription
                 notifyStateLocked()
             }
             throw error
+        }
+
+        // Verify we were not stopped or superseded while awaiting startWorkoutSession().
+        let startTransition: (proceed: Bool, shouldPlayWristWarning: Bool) = queue.sync {
+            guard sessionGeneration == activeGeneration,
+                  phase == .starting || phase == .running else {
+                return (false, false)
+            }
+            phase = .running
+            if isAutoTickerEnabled && telemetryTimer == nil {
+                startTelemetryTimerLocked()
+            }
+            notifyStateLocked()
+            return (true, heartRateFilter.activeReminder != nil)
+        }
+
+        guard startTransition.proceed else {
+            // Session was cancelled/stopped mid-start; cleanly end the backend session we just started.
+            try? await workoutBackend.endWorkoutSession()
+            return
         }
 
         motionSampler.startSampling(
@@ -267,46 +328,67 @@ public final class CalisthenicsWorkoutManager: @unchecked Sendable {
         }
 
         streamer.start(mirroringFallback: workoutBackend) { [weak self] route in
-            self?.handleTransportRouteChange(route)
+            self?.handleTransportRouteChange(route, generation: activeGeneration)
         }
 
-        let shouldPlayWristWarning: Bool = queue.sync {
-            phase = .running
-            if autoStartTicker {
-                startTelemetryTimerLocked()
-            }
-            notifyStateLocked()
-            return heartRateFilter.activeReminder != nil
+        // Guard against a concurrent stopSession() racing between setting `.running` and starting sensors.
+        let stillActive: Bool = queue.sync {
+            sessionGeneration == activeGeneration && phase.isActive
+        }
+        guard stillActive else {
+            motionSampler.stopSampling()
+            streamer.clearLatestSample()
+            streamer.stop()
+            return
         }
 
         haptics.play(.workoutStarted)
-        if shouldPlayWristWarning {
+        if startTransition.shouldPlayWristWarning {
             haptics.play(.wristPlacementWarning)
         }
     }
 
-    /// Pauses workout collection and suspends 1 Hz telemetry transmission.
+    /// Pauses workout collection, clears stale telemetry replay cache, and suspends 1 Hz transmission.
     public func pauseSession() async {
-        let canPause: Bool = queue.sync { phase == .running }
-        guard canPause else { return }
+        let activeGeneration: UInt64? = queue.sync {
+            guard phase == .running else { return nil }
+            return sessionGeneration
+        }
+        guard let activeGeneration else { return }
 
         await workoutBackend.pauseWorkoutSession()
-        queue.sync {
+
+        let didPause: Bool = queue.sync {
+            guard sessionGeneration == activeGeneration, phase == .running else {
+                return false
+            }
             phase = .paused
+            latestSample = nil
             stopTelemetryTimerLocked()
             notifyStateLocked()
+            return true
+        }
+
+        if didPause {
+            streamer.clearLatestSample()
         }
     }
 
     /// Resumes a paused workout session and restarts 1 Hz telemetry transmission.
     public func resumeSession(autoStartTicker: Bool = true) async {
-        let canResume: Bool = queue.sync { phase == .paused }
-        guard canResume else { return }
+        let activeGeneration: UInt64? = queue.sync {
+            guard phase == .paused else { return nil }
+            return sessionGeneration
+        }
+        guard let activeGeneration else { return }
 
         await workoutBackend.resumeWorkoutSession()
+
         queue.sync {
+            guard sessionGeneration == activeGeneration, phase == .paused else { return }
             phase = .running
-            if autoStartTicker {
+            isAutoTickerEnabled = autoStartTicker
+            if isAutoTickerEnabled && telemetryTimer == nil {
                 startTelemetryTimerLocked()
             }
             notifyStateLocked()
@@ -315,28 +397,38 @@ public final class CalisthenicsWorkoutManager: @unchecked Sendable {
 
     /// Ends the workout session, stops CoreMotion and Bonjour streaming, and finalizes HealthKit data.
     public func stopSession() async throws {
-        let shouldStop: Bool = queue.sync {
-            guard phase.isActive else { return false }
+        let stopGeneration: UInt64? = queue.sync {
+            guard phase.isActive else { return nil }
+            sessionGeneration &+= 1
+            let gen = sessionGeneration
+            isAutoTickerEnabled = false
             phase = .stopping
+            latestSample = nil
             stopTelemetryTimerLocked()
             notifyStateLocked()
-            return true
+            return gen
         }
-        guard shouldStop else { return }
+        guard let stopGeneration else { return }
 
         motionSampler.stopSampling()
+        streamer.clearLatestSample()
         streamer.stop()
 
         do {
             try await workoutBackend.endWorkoutSession()
-            queue.sync {
+            let finalized: Bool = queue.sync {
+                guard sessionGeneration == stopGeneration else { return false }
                 phase = .ended
                 transportRoute = .idle
                 notifyStateLocked()
+                return true
             }
-            haptics.play(.workoutEnded)
+            if finalized {
+                haptics.play(.workoutEnded)
+            }
         } catch {
             queue.sync {
+                guard sessionGeneration == stopGeneration else { return }
                 phase = .failed
                 lastErrorMessage = error.localizedDescription
                 transportRoute = .idle
@@ -382,7 +474,7 @@ public final class CalisthenicsWorkoutManager: @unchecked Sendable {
         }
     }
 
-    /// Processes a raw HealthKit workout metric event synchronously on the manager's queue.
+    /// Enqueues a raw HealthKit workout metric event onto the manager's serial state queue.
     public func handleRawWorkoutEvent(_ event: RawWorkoutMetricEvent) {
         queue.async { [weak self] in
             guard let self else { return }
@@ -395,10 +487,16 @@ public final class CalisthenicsWorkoutManager: @unchecked Sendable {
     @discardableResult
     public func emitTelemetryTick(at timestamp: TimeInterval? = nil) -> WatchLiveTelemetryUpdate? {
         let now = timestamp ?? clock()
-        var pendingUpdate: (WatchLiveTelemetryUpdate, WatchTelemetrySample)?
+        var pendingDispatch: (
+            update: WatchLiveTelemetryUpdate,
+            sample: WatchTelemetrySample,
+            callback: (@Sendable (WatchLiveTelemetryUpdate) -> Void)?
+        )?
+        var shouldClearStreamerCache = false
 
         queue.sync {
             guard phase == .running else { return }
+            let wristRMS = motionCalculator.currentRMS(at: now)
             guard let filteredBPM = heartRateFilter.currentFilteredBPM else {
                 // Wait for the first valid optical HR lock rather than transmitting 0 BPM.
                 return
@@ -412,12 +510,15 @@ public final class CalisthenicsWorkoutManager: @unchecked Sendable {
             }
 
             // If optical HR has gone completely silent past the hard staleness threshold,
-            // pause emission so Mac's HybridFusionEngine transitions cleanly to poseOnly.
+            // clear stale latestSample so Watch UI reverts to `-- BPM` while keeping motion/kcal live,
+            // and halt emission so Mac's HybridFusionEngine transitions cleanly to poseOnly.
             if hrAge > configuration.heartRateHardStaleSeconds {
+                latestSample = nil
+                shouldClearStreamerCache = true
+                notifyStateLocked()
                 return
             }
 
-            let wristRMS = motionCalculator.currentRMS(at: now)
             let isDropoutArtifact = hrAge >= configuration.heartRateDropoutArtifactSeconds
             let isArtifactSuspected = heartRateFilter.isWristArtifactSuspected || isDropoutArtifact
 
@@ -438,14 +539,19 @@ public final class CalisthenicsWorkoutManager: @unchecked Sendable {
                 activeExercise: activeExercise,
                 wristPlacementReminder: heartRateFilter.activeReminder
             )
-            pendingUpdate = (update, sample)
+            // Capture callback inside `queue.sync` to prevent unsynchronized closure reads.
+            pendingDispatch = (update, sample, onTelemetryUpdate)
             notifyStateLocked()
         }
 
-        if let (update, sample) = pendingUpdate {
-            streamer.publish(sample)
-            onTelemetryUpdate?(update)
-            return update
+        if shouldClearStreamerCache {
+            streamer.clearLatestSample()
+        }
+
+        if let dispatch = pendingDispatch {
+            streamer.publish(dispatch.sample)
+            dispatch.callback?(dispatch.update)
+            return dispatch.update
         }
         return nil
     }
@@ -455,6 +561,7 @@ public final class CalisthenicsWorkoutManager: @unchecked Sendable {
     private func processRawWorkoutEventLocked(_ event: RawWorkoutMetricEvent) {
         switch event {
         case .heartRate(let bpm, let timestamp):
+            guard phase.isActive else { return }
             latestRawHeartRateBPM = bpm
             let result = heartRateFilter.ingest(rawBPM: bpm, at: timestamp)
             lastFilterDisposition = result.disposition
@@ -462,11 +569,15 @@ public final class CalisthenicsWorkoutManager: @unchecked Sendable {
                 lastValidHeartRateTimestamp = timestamp
             }
             if result.triggeredReminder != nil {
-                haptics.play(.wristPlacementWarning)
+                let hapticsPlayer = haptics
+                callbackQueue.async {
+                    hapticsPlayer.play(.wristPlacementWarning)
+                }
             }
             notifyStateLocked()
 
         case .activeEnergy(let totalKcal, _):
+            guard phase.isActive else { return }
             if totalKcal.isFinite, totalKcal >= 0 {
                 totalActiveKcal = max(totalActiveKcal, totalKcal)
                 notifyStateLocked()
@@ -479,31 +590,82 @@ public final class CalisthenicsWorkoutManager: @unchecked Sendable {
             }
 
         case .sessionPhaseChanged(let newPhase):
-            if newPhase != phase {
-                phase = newPhase
-                if newPhase != .running {
-                    stopTelemetryTimerLocked()
+            // Ignore stale delegate transitions when no workout session is active (e.g. failed/stopping/ended).
+            guard phase.isActive else { return }
+            guard newPhase != phase else { return }
+
+            switch newPhase {
+            case .running:
+                phase = .running
+                if isAutoTickerEnabled && telemetryTimer == nil {
+                    startTelemetryTimerLocked()
                 }
                 notifyStateLocked()
+
+            case .paused:
+                phase = .paused
+                latestSample = nil
+                stopTelemetryTimerLocked()
+                notifyStateLocked()
+                let activeStreamer = streamer
+                callbackQueue.async {
+                    activeStreamer.clearLatestSample()
+                }
+
+            case .starting, .authorizing:
+                phase = newPhase
+                notifyStateLocked()
+
+            case .ended, .idle, .stopping, .failed:
+                // External HealthKit termination (e.g. another workout app took over):
+                // tear down CoreMotion, Bonjour streamer, and timer so resources never leak.
+                sessionGeneration &+= 1
+                isAutoTickerEnabled = false
+                phase = newPhase
+                latestSample = nil
+                transportRoute = .idle
+                stopTelemetryTimerLocked()
+                notifyStateLocked()
+                dispatchExternalResourceCleanupLocked()
             }
 
         case .sessionError(let message):
+            guard phase.isActive else { return }
+            sessionGeneration &+= 1
+            isAutoTickerEnabled = false
             lastErrorMessage = message
             phase = .failed
+            latestSample = nil
+            transportRoute = .idle
             stopTelemetryTimerLocked()
             notifyStateLocked()
+            dispatchExternalResourceCleanupLocked()
         }
     }
 
-    private func handleTransportRouteChange(_ route: WatchTransportRoute) {
-        let shouldPlayConnectedHaptic: Bool = queue.sync {
-            let wasDirectLAN = transportRoute.isDirectLAN
-            transportRoute = route
-            notifyStateLocked()
-            return !wasDirectLAN && route.isDirectLAN
+    private func dispatchExternalResourceCleanupLocked() {
+        let sampler = motionSampler
+        let activeStreamer = streamer
+        callbackQueue.async {
+            sampler.stopSampling()
+            activeStreamer.clearLatestSample()
+            activeStreamer.stop()
         }
-        if shouldPlayConnectedHaptic {
-            haptics.play(.macConnected)
+    }
+
+    private func handleTransportRouteChange(_ route: WatchTransportRoute, generation: UInt64) {
+        queue.async { [weak self] in
+            guard let self else { return }
+            guard self.sessionGeneration == generation, self.phase.isActive else { return }
+            let wasDirectLAN = self.transportRoute.isDirectLAN
+            self.transportRoute = route
+            self.notifyStateLocked()
+            if !wasDirectLAN && route.isDirectLAN {
+                let hapticsPlayer = self.haptics
+                self.callbackQueue.async {
+                    hapticsPlayer.play(.macConnected)
+                }
+            }
         }
     }
 
@@ -527,6 +689,7 @@ public final class CalisthenicsWorkoutManager: @unchecked Sendable {
     private func emitTickFromTimerLocked() {
         guard phase == .running else { return }
         let now = clock()
+        let wristRMS = motionCalculator.currentRMS(at: now)
         guard let filteredBPM = heartRateFilter.currentFilteredBPM else { return }
 
         let hrAge: TimeInterval
@@ -535,9 +698,17 @@ public final class CalisthenicsWorkoutManager: @unchecked Sendable {
         } else {
             hrAge = 0.0
         }
-        guard hrAge <= configuration.heartRateHardStaleSeconds else { return }
 
-        let wristRMS = motionCalculator.currentRMS(at: now)
+        if hrAge > configuration.heartRateHardStaleSeconds {
+            latestSample = nil
+            notifyStateLocked()
+            let activeStreamer = streamer
+            callbackQueue.async {
+                activeStreamer.clearLatestSample()
+            }
+            return
+        }
+
         let isArtifactSuspected =
             heartRateFilter.isWristArtifactSuspected ||
             hrAge >= configuration.heartRateDropoutArtifactSeconds
@@ -559,11 +730,15 @@ public final class CalisthenicsWorkoutManager: @unchecked Sendable {
             activeExercise: activeExercise,
             wristPlacementReminder: heartRateFilter.activeReminder
         )
+        let telemetryCallback = onTelemetryUpdate
+        let activeStreamer = streamer
         notifyStateLocked()
 
-        let telemetryCallback = onTelemetryUpdate
-        streamer.publish(sample)
-        telemetryCallback?(update)
+        // Publish and deliver observer callbacks strictly off `queue`.
+        callbackQueue.async {
+            activeStreamer.publish(sample)
+            telemetryCallback?(update)
+        }
     }
 
     private func stopTelemetryTimerLocked() {
@@ -588,7 +763,11 @@ public final class CalisthenicsWorkoutManager: @unchecked Sendable {
     }
 
     private func notifyStateLocked() {
-        onStateChange?(buildSnapshotLocked())
+        guard let callback = onStateChange else { return }
+        let snapshot = buildSnapshotLocked()
+        callbackQueue.async {
+            callback(snapshot)
+        }
     }
 }
 
@@ -605,7 +784,9 @@ public final class HealthKitWorkoutBackend: NSObject, WorkoutSessionBackend, @un
     private var session: HKWorkoutSession?
     private var builder: HKLiveWorkoutBuilder?
     private var onEvent: (@Sendable (RawWorkoutMetricEvent) -> Void)?
-    private var isMirroringStarted: Bool = false
+    /// Tracks the specific `HKWorkoutSession` instance currently mirrored so stale async
+    /// `startMirroring()` completions from an earlier workout never taint a later workout.
+    private var mirroredSession: HKWorkoutSession?
 
     private static let bpmUnit = HKUnit.count().unitDivided(by: .minute())
     private static let kcalUnit = HKUnit.kilocalorie()
@@ -620,17 +801,24 @@ public final class HealthKitWorkoutBackend: NSObject, WorkoutSessionBackend, @un
             throw WatchWorkoutError.healthKitUnavailable
         }
 
+        let workoutType = HKObjectType.workoutType()
         let typesToShare: Set<HKSampleType> = [
-            HKObjectType.workoutType()
+            workoutType
         ]
         let typesToRead: Set<HKObjectType> = [
             HKQuantityType(.heartRate),
             HKQuantityType(.activeEnergyBurned),
             HKQuantityType(.restingHeartRate),
-            HKObjectType.workoutType()
+            workoutType
         ]
 
         try await healthStore.requestAuthorization(toShare: typesToShare, read: typesToRead)
+
+        // HKHealthStore.requestAuthorization succeeds without throwing even if the user taps
+        // "Don't Allow"; verify workout share authorization explicitly so denial surfaces immediately.
+        guard healthStore.authorizationStatus(for: workoutType) == .sharingAuthorized else {
+            throw WatchWorkoutError.authorizationDenied
+        }
     }
 
     public func fetchLatestRestingHeartRateBPM() async -> Double? {
@@ -687,12 +875,30 @@ public final class HealthKitWorkoutBackend: NSObject, WorkoutSessionBackend, @un
             self.session = workoutSession
             self.builder = liveBuilder
             self.onEvent = onEvent
-            self.isMirroringStarted = false
+            self.mirroredSession = nil
         }
 
         let startDate = Date()
         workoutSession.startActivity(with: startDate)
-        try await liveBuilder.beginCollection(at: startDate)
+
+        do {
+            try await liveBuilder.beginCollection(at: startDate)
+        } catch {
+            // Roll back cleanly so a failed start never leaks an HKWorkoutSession or fires stale callbacks.
+            workoutSession.delegate = nil
+            liveBuilder.delegate = nil
+            lock.withLock {
+                if self.session === workoutSession {
+                    self.session = nil
+                    self.builder = nil
+                    self.onEvent = nil
+                    self.mirroredSession = nil
+                }
+            }
+            workoutSession.end()
+            liveBuilder.discardWorkout()
+            throw error
+        }
     }
 
     public func pauseWorkoutSession() async {
@@ -706,11 +912,16 @@ public final class HealthKitWorkoutBackend: NSObject, WorkoutSessionBackend, @un
     }
 
     public func endWorkoutSession() async throws {
+        // Detach delegates and clear active references atomically before calling end() so
+        // HealthKit teardown callbacks never flip `.stopping` -> `.ended` early or race a new session.
         let (activeSession, activeBuilder) = lock.withLock { () -> (HKWorkoutSession?, HKLiveWorkoutBuilder?) in
             let pair = (session, builder)
+            session?.delegate = nil
+            builder?.delegate = nil
             session = nil
             builder = nil
-            isMirroringStarted = false
+            onEvent = nil
+            mirroredSession = nil
             return pair
         }
 
@@ -721,28 +932,34 @@ public final class HealthKitWorkoutBackend: NSObject, WorkoutSessionBackend, @un
             try await activeBuilder.endCollection(at: endDate)
             _ = try await activeBuilder.finishWorkout()
         }
-
-        lock.withLock {
-            onEvent = nil
-        }
     }
 
     // MARK: - WorkoutMirroringTransport
 
     public func startMirroring() async throws {
-        let (activeSession, alreadyStarted) = lock.withLock { (session, isMirroringStarted) }
+        let (activeSession, alreadyMirrored) = lock.withLock { () -> (HKWorkoutSession?, Bool) in
+            guard let current = session else { return (nil, false) }
+            return (current, mirroredSession === current)
+        }
         guard let activeSession else {
             throw WatchWorkoutError.mirroringUnavailable("Workout session is not active.")
         }
-        guard !alreadyStarted else { return }
+        guard !alreadyMirrored else { return }
 
         do {
             try await activeSession.startMirroringToCompanionDevice()
-            lock.withLock {
-                isMirroringStarted = true
-            }
         } catch {
             throw WatchWorkoutError.mirroringUnavailable(error.localizedDescription)
+        }
+
+        // Verify the same workout session is still active before recording mirrored state.
+        let stillCurrent: Bool = lock.withLock {
+            guard self.session === activeSession else { return false }
+            self.mirroredSession = activeSession
+            return true
+        }
+        guard stillCurrent else {
+            throw WatchWorkoutError.mirroringUnavailable("Workout session ended during mirroring setup.")
         }
     }
 
@@ -756,7 +973,7 @@ public final class HealthKitWorkoutBackend: NSObject, WorkoutSessionBackend, @un
 
     public func stopMirroring() async {
         // HealthKit keeps the mirrored workout session paired for the workout lifetime;
-        // when direct LAN resumes, MacBonjourStreamer simply stops dispatching mirrored payloads.
+        // when direct LAN resumes, MacBonjourStreamer stops dispatching mirrored payloads.
     }
 }
 
@@ -767,7 +984,12 @@ extension HealthKitWorkoutBackend: HKWorkoutSessionDelegate {
         from fromState: HKWorkoutSessionState,
         date: Date
     ) {
-        let callback = lock.withLock { onEvent }
+        let callback: (@Sendable (RawWorkoutMetricEvent) -> Void)? = lock.withLock {
+            guard self.session === workoutSession else { return nil }
+            return onEvent
+        }
+        guard let callback else { return }
+
         let mappedPhase: WatchWorkoutPhase
         switch toState {
         case .notStarted: mappedPhase = .idle
@@ -778,11 +1000,14 @@ extension HealthKitWorkoutBackend: HKWorkoutSessionDelegate {
         case .ended: mappedPhase = .ended
         @unknown default: return
         }
-        callback?(.sessionPhaseChanged(mappedPhase))
+        callback(.sessionPhaseChanged(mappedPhase))
     }
 
     public func workoutSession(_ workoutSession: HKWorkoutSession, didFailWithError error: any Error) {
-        let callback = lock.withLock { onEvent }
+        let callback: (@Sendable (RawWorkoutMetricEvent) -> Void)? = lock.withLock {
+            guard self.session === workoutSession else { return nil }
+            return onEvent
+        }
         callback?(.sessionError(error.localizedDescription))
     }
 }
@@ -792,7 +1017,10 @@ extension HealthKitWorkoutBackend: HKLiveWorkoutBuilderDelegate {
         _ workoutBuilder: HKLiveWorkoutBuilder,
         didCollectDataOf collectedTypes: Set<HKSampleType>
     ) {
-        let callback = lock.withLock { onEvent }
+        let callback: (@Sendable (RawWorkoutMetricEvent) -> Void)? = lock.withLock {
+            guard self.builder === workoutBuilder else { return nil }
+            return onEvent
+        }
         guard let callback else { return }
 
         let hrType = HKQuantityType(.heartRate)
