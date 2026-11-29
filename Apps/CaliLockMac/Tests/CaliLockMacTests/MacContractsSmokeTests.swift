@@ -30,6 +30,7 @@ struct MacContractsSmokeTests {
 
         var updated = defaultState
         updated.profile.currentStage = .momentum
+        updated.profile.startedAt = Date(timeIntervalSince1970: 1_767_571_200)
         updated.profile.exerciseDebtMinutes = 4
         updated.profile.emergencyRecoveryPhrase = phrase
         updated.preferences.preferContinuityCamera = true
