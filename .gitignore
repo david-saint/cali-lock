@@ -15,3 +15,13 @@ Apps/*/build/
 # Parallel worker git worktrees
 .worktrees/
 
+# Blender backups & intermediate renders
+*.blend1
+__pycache__/
+*.pyc
+Assets/Mascot/Cali/Renders/diagnostics/
+Assets/Mascot/Cali/Renders/frames/
+Assets/Mascot/Cali/Renders/plates/
+Assets/Mascot/Cali/Renders/squat_frames/
+
+
