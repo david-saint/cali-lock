@@ -423,75 +423,134 @@ private struct EquipmentPreferencesTab: View {
 // MARK: - 3. Sensors & Audio Tab
 
 private struct SensorsAndAudioPreferencesTab: View {
+    private static let customVoiceSentinel = "__custom_gemini_voice__"
+    private static let customOpenRouterModelSentinel = "__custom_openrouter_model__"
+
     let coordinator: AppSessionCoordinator
+
+    @State private var geminiKeyDraft: String = ""
+    @State private var openRouterKeyDraft: String = ""
+    @State private var useCustomGeminiVoice: Bool = false
+    @State private var useCustomOpenRouterModel: Bool = false
+
+    private var audioConfig: AudioCoachConfiguration {
+        coordinator.preferences.audioCoach
+    }
+
+    private var isCustomGeminiVoiceActive: Bool {
+        useCustomGeminiVoice || !TTSCatalog.isPresetGeminiVoice(audioConfig.geminiVoice)
+    }
+
+    private var isCustomOpenRouterModelActive: Bool {
+        useCustomOpenRouterModel || !TTSCatalog.isPresetOpenRouterModel(audioConfig.openRouterModel)
+    }
 
     var body: some View {
         Form {
-            Section("Audio Coach (On-Device Speech)") {
+            Section {
                 Toggle(
                     "Enable voice coaching",
                     isOn: Binding(
-                        get: { coordinator.preferences.audioCoach.isEnabled },
+                        get: { audioConfig.isEnabled },
                         set: { enabled in
                             coordinator.updateAudioCoachConfiguration { $0.isEnabled = enabled }
                         }
                     )
                 )
 
-                LabeledContent("Speech rate") {
-                    HStack(spacing: 12) {
-                        Slider(
-                            value: Binding(
-                                get: { Double(coordinator.preferences.audioCoach.speechRate) },
-                                set: { value in
-                                    coordinator.updateAudioCoachConfiguration { $0.speechRate = Float(value) }
-                                }
-                            ),
-                            in: 0.35...0.65,
-                            step: 0.01
-                        )
-                        .frame(width: 180)
-                        .disabled(!coordinator.preferences.audioCoach.isEnabled)
-
-                        Text(
-                            Double(coordinator.preferences.audioCoach.speechRate),
-                            format: .number.precision(.fractionLength(2))
-                        )
-                        .font(.body.monospacedDigit())
-                        .foregroundStyle(.secondary)
-                        .frame(width: 38, alignment: .trailing)
+                Picker(
+                    "Voice provider",
+                    selection: Binding(
+                        get: { audioConfig.provider },
+                        set: { provider in
+                            coordinator.updateAudioCoachConfiguration { $0.provider = provider }
+                        }
+                    )
+                ) {
+                    ForEach(TTSProvider.allCases, id: \.self) { provider in
+                        Text(provider.displayName).tag(provider)
                     }
+                }
+                .pickerStyle(.segmented)
+                .disabled(!audioConfig.isEnabled)
+
+                switch audioConfig.provider {
+                case .gemini:
+                    geminiControls
+                case .openRouter:
+                    openRouterControls
+                case .onDevice:
+                    onDeviceControls
+                }
+
+                if audioConfig.provider != .onDevice {
+                    Toggle(
+                        "Automatic on-device fallback",
+                        isOn: Binding(
+                            get: { audioConfig.enableOnDeviceFallback },
+                            set: { enabled in
+                                coordinator.updateAudioCoachConfiguration { $0.enableOnDeviceFallback = enabled }
+                            }
+                        )
+                    )
+                    .disabled(!audioConfig.isEnabled)
                 }
 
                 Toggle(
                     "Announce rep counts",
                     isOn: Binding(
-                        get: { coordinator.preferences.audioCoach.announceRepCounts },
+                        get: { audioConfig.announceRepCounts },
                         set: { enabled in
                             coordinator.updateAudioCoachConfiguration { $0.announceRepCounts = enabled }
                         }
                     )
                 )
-                .disabled(!coordinator.preferences.audioCoach.isEnabled)
+                .disabled(!audioConfig.isEnabled)
 
                 Toggle(
                     "Announce 3–2–1 work/rest countdowns",
                     isOn: Binding(
-                        get: { coordinator.preferences.audioCoach.announceCountdownTransitions },
+                        get: { audioConfig.announceCountdownTransitions },
                         set: { enabled in
                             coordinator.updateAudioCoachConfiguration { $0.announceCountdownTransitions = enabled }
                         }
                     )
                 )
-                .disabled(!coordinator.preferences.audioCoach.isEnabled)
+                .disabled(!audioConfig.isEnabled)
 
-                HStack {
-                    Spacer()
-                    Button("Test Voice Cue") {
-                        coordinator.testAudioCoachVoice()
+                VStack(alignment: .leading, spacing: 8) {
+                    HStack(alignment: .firstTextBaseline, spacing: 10) {
+                        Text("Status")
+                            .foregroundStyle(.secondary)
+                        Spacer(minLength: 8)
+                        Text(coordinator.ttsStatusSummary)
+                            .font(.caption.monospacedDigit())
+                            .foregroundStyle(ttsStatusAccent)
+                            .lineLimit(2)
+                            .multilineTextAlignment(.trailing)
                     }
-                    .disabled(!coordinator.preferences.audioCoach.isEnabled)
+
+                    HStack(spacing: 8) {
+                        if let feedback = coordinator.ttsCredentialFeedback, !feedback.isEmpty {
+                            Text(feedback)
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                                .lineLimit(1)
+                                .truncationMode(.tail)
+                        }
+                        Spacer()
+                        Button("Clear Audio Cache") {
+                            coordinator.clearTTSCache()
+                        }
+                        Button("Test Voice Cue") {
+                            coordinator.testAudioCoachVoice()
+                        }
+                        .disabled(!audioConfig.isEnabled)
+                    }
                 }
+                .padding(.vertical, 2)
+            } header: {
+                Text("Audio Coach")
             }
 
             Section("Camera & Apple Watch") {
@@ -575,7 +634,263 @@ private struct SensorsAndAudioPreferencesTab: View {
         .formStyle(.grouped)
         .onAppear {
             coordinator.refreshLaunchAgentStatus()
+            coordinator.refreshTTSCredentialStatus()
+            useCustomGeminiVoice = !TTSCatalog.isPresetGeminiVoice(audioConfig.geminiVoice)
+            useCustomOpenRouterModel = !TTSCatalog.isPresetOpenRouterModel(audioConfig.openRouterModel)
         }
+    }
+
+    // MARK: - Provider-Specific Controls
+
+    @ViewBuilder
+    private var geminiControls: some View {
+        Picker(
+            "Model",
+            selection: Binding(
+                get: {
+                    let current = audioConfig.geminiModel
+                    return TTSCatalog.geminiModels.contains(where: { $0.id == current })
+                        ? current
+                        : TTSCatalog.defaultGeminiModel
+                },
+                set: { model in
+                    coordinator.updateAudioCoachConfiguration { $0.geminiModel = model }
+                }
+            )
+        ) {
+            ForEach(TTSCatalog.geminiModels) { option in
+                Text(option.displayTitle).tag(option.id)
+            }
+        }
+        .disabled(!audioConfig.isEnabled)
+
+        Picker(
+            "Studio voice",
+            selection: Binding(
+                get: {
+                    isCustomGeminiVoiceActive ? Self.customVoiceSentinel : audioConfig.geminiVoice
+                },
+                set: { selection in
+                    if selection == Self.customVoiceSentinel {
+                        useCustomGeminiVoice = true
+                    } else {
+                        useCustomGeminiVoice = false
+                        coordinator.updateAudioCoachConfiguration { $0.geminiVoice = selection }
+                    }
+                }
+            )
+        ) {
+            ForEach(TTSCatalog.geminiVoices) { voice in
+                Text(voice.displayTitle).tag(voice.id)
+            }
+            Divider()
+            Text("Custom Voice Design ID…").tag(Self.customVoiceSentinel)
+        }
+        .disabled(!audioConfig.isEnabled)
+
+        if isCustomGeminiVoiceActive {
+            LabeledContent("Custom voice ID") {
+                TextField(
+                    "",
+                    text: Binding(
+                        get: { audioConfig.geminiVoice },
+                        set: { value in
+                            coordinator.updateAudioCoachConfiguration { $0.geminiVoice = value }
+                        }
+                    ),
+                    prompt: Text("voice_...")
+                )
+                .textFieldStyle(.roundedBorder)
+                .labelsHidden()
+                .multilineTextAlignment(.leading)
+                .frame(maxWidth: 280)
+                .disabled(!audioConfig.isEnabled)
+            }
+        }
+
+        LabeledContent("Coaching style") {
+            TextField(
+                "",
+                text: Binding(
+                    get: { audioConfig.geminiStyle },
+                    set: { value in
+                        coordinator.updateAudioCoachConfiguration { $0.geminiStyle = value }
+                    }
+                ),
+                prompt: Text(TTSCatalog.defaultGeminiStyle)
+            )
+            .textFieldStyle(.roundedBorder)
+            .labelsHidden()
+            .multilineTextAlignment(.leading)
+            .frame(maxWidth: 310)
+            .disabled(!audioConfig.isEnabled)
+        }
+
+        ProviderAPIKeyRow(
+            title: "Gemini API key",
+            placeholder: "Paste Gemini API key (Keychain)",
+            envHint: "Reads Keychain first, then GEMINI_API_KEY / GOOGLE_API_KEY.",
+            isConfigured: coordinator.hasAPIKey(for: .gemini),
+            canClearStoredKey: coordinator.hasStoredKeychainKey(for: .gemini),
+            sourceDescription: coordinator.apiKeySourceDescription(for: .gemini),
+            draft: $geminiKeyDraft,
+            isEnabled: audioConfig.isEnabled,
+            onSave: {
+                if coordinator.saveAPIKey(geminiKeyDraft, for: .gemini) {
+                    geminiKeyDraft = ""
+                }
+            },
+            onClear: {
+                geminiKeyDraft = ""
+                _ = coordinator.clearAPIKey(for: .gemini)
+            }
+        )
+    }
+
+    @ViewBuilder
+    private var openRouterControls: some View {
+        Picker(
+            "Model",
+            selection: Binding(
+                get: {
+                    isCustomOpenRouterModelActive ? Self.customOpenRouterModelSentinel : audioConfig.openRouterModel
+                },
+                set: { selection in
+                    if selection == Self.customOpenRouterModelSentinel {
+                        useCustomOpenRouterModel = true
+                    } else {
+                        useCustomOpenRouterModel = false
+                        coordinator.updateAudioCoachConfiguration { $0.openRouterModel = selection }
+                    }
+                }
+            )
+        ) {
+            ForEach(TTSCatalog.openRouterModels) { model in
+                Text(model.displayTitle).tag(model.id)
+            }
+            Divider()
+            Text("Custom model slug…").tag(Self.customOpenRouterModelSentinel)
+        }
+        .disabled(!audioConfig.isEnabled)
+
+        if isCustomOpenRouterModelActive {
+            LabeledContent("Custom model slug") {
+                TextField(
+                    "",
+                    text: Binding(
+                        get: { audioConfig.openRouterModel },
+                        set: { value in
+                            coordinator.updateAudioCoachConfiguration { $0.openRouterModel = value }
+                        }
+                    ),
+                    prompt: Text("provider/model-name")
+                )
+                .textFieldStyle(.roundedBorder)
+                .labelsHidden()
+                .multilineTextAlignment(.leading)
+                .frame(maxWidth: 280)
+                .disabled(!audioConfig.isEnabled)
+            }
+        }
+
+        LabeledContent("Voice") {
+            TextField(
+                "",
+                text: Binding(
+                    get: { audioConfig.openRouterVoice },
+                    set: { value in
+                        coordinator.updateAudioCoachConfiguration { $0.openRouterVoice = value }
+                    }
+                ),
+                prompt: Text(TTSCatalog.defaultOpenRouterVoice)
+            )
+            .textFieldStyle(.roundedBorder)
+            .labelsHidden()
+            .multilineTextAlignment(.leading)
+            .frame(maxWidth: 220)
+            .disabled(!audioConfig.isEnabled)
+        }
+
+        LabeledContent("Speed") {
+            HStack(spacing: 12) {
+                Slider(
+                    value: Binding(
+                        get: { audioConfig.openRouterSpeed },
+                        set: { value in
+                            coordinator.updateAudioCoachConfiguration { $0.openRouterSpeed = value }
+                        }
+                    ),
+                    in: 0.50...1.75,
+                    step: 0.05
+                )
+                .frame(width: 170)
+                .disabled(!audioConfig.isEnabled)
+
+                Text("\(audioConfig.openRouterSpeed.formatted(.number.precision(.fractionLength(2))))×")
+                    .font(.body.monospacedDigit())
+                    .foregroundStyle(.secondary)
+                    .frame(width: 44, alignment: .trailing)
+            }
+        }
+
+        ProviderAPIKeyRow(
+            title: "OpenRouter API key",
+            placeholder: "Paste OpenRouter API key (Keychain)",
+            envHint: "Reads Keychain first, then OPENROUTER_API_KEY.",
+            isConfigured: coordinator.hasAPIKey(for: .openRouter),
+            canClearStoredKey: coordinator.hasStoredKeychainKey(for: .openRouter),
+            sourceDescription: coordinator.apiKeySourceDescription(for: .openRouter),
+            draft: $openRouterKeyDraft,
+            isEnabled: audioConfig.isEnabled,
+            onSave: {
+                if coordinator.saveAPIKey(openRouterKeyDraft, for: .openRouter) {
+                    openRouterKeyDraft = ""
+                }
+            },
+            onClear: {
+                openRouterKeyDraft = ""
+                _ = coordinator.clearAPIKey(for: .openRouter)
+            }
+        )
+    }
+
+    @ViewBuilder
+    private var onDeviceControls: some View {
+        LabeledContent("Speech rate") {
+            HStack(spacing: 12) {
+                Slider(
+                    value: Binding(
+                        get: { Double(audioConfig.speechRate) },
+                        set: { value in
+                            coordinator.updateAudioCoachConfiguration { $0.speechRate = Float(value) }
+                        }
+                    ),
+                    in: 0.35...0.65,
+                    step: 0.01
+                )
+                .frame(width: 180)
+                .disabled(!audioConfig.isEnabled)
+
+                Text(
+                    Double(audioConfig.speechRate),
+                    format: .number.precision(.fractionLength(2))
+                )
+                .font(.body.monospacedDigit())
+                .foregroundStyle(.secondary)
+                .frame(width: 38, alignment: .trailing)
+            }
+        }
+    }
+
+    private var ttsStatusAccent: Color {
+        let lower = coordinator.ttsStatusSummary.lowercased()
+        if lower.contains("disabled") {
+            return .secondary
+        }
+        if lower.contains("fallback") || lower.contains("not set") || lower.contains("unavailable") {
+            return DirectionCTheme.adaptiveCaution
+        }
+        return DirectionCTheme.adaptiveAccent
     }
 
     private var launchAgentStatusDescription: String {
@@ -587,6 +902,55 @@ private struct SensorsAndAudioPreferencesTab: View {
             return "Installed (loads at next login)"
         }
         return "Not installed"
+    }
+}
+
+private struct ProviderAPIKeyRow: View {
+    let title: String
+    let placeholder: String
+    let envHint: String
+    let isConfigured: Bool
+    let canClearStoredKey: Bool
+    let sourceDescription: String
+    @Binding var draft: String
+    let isEnabled: Bool
+    let onSave: () -> Void
+    let onClear: () -> Void
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            HStack(alignment: .firstTextBaseline, spacing: 8) {
+                Text(title)
+                Spacer(minLength: 8)
+                HStack(spacing: 5) {
+                    Circle()
+                        .fill(isConfigured ? DirectionCTheme.adaptiveAccent : DirectionCTheme.adaptiveCaution)
+                        .frame(width: 7, height: 7)
+                    Text(sourceDescription)
+                        .font(.caption.weight(.medium))
+                        .foregroundStyle(isConfigured ? DirectionCTheme.adaptiveAccent : DirectionCTheme.adaptiveCaution)
+                }
+            }
+
+            HStack(spacing: 8) {
+                SecureField("", text: $draft, prompt: Text(placeholder))
+                    .textFieldStyle(.roundedBorder)
+                    .labelsHidden()
+                    .multilineTextAlignment(.leading)
+                    .disabled(!isEnabled)
+
+                Button("Save", action: onSave)
+                    .disabled(!isEnabled || draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+
+                Button("Clear", action: onClear)
+                    .disabled(!isEnabled || !canClearStoredKey)
+            }
+
+            Text(envHint)
+                .font(.caption)
+                .foregroundStyle(.secondary)
+        }
+        .padding(.vertical, 2)
     }
 }
 

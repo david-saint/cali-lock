@@ -85,6 +85,8 @@ public final class AppSessionCoordinator {
     public private(set) var lastCompletionToken: WorkoutCompletionToken?
     public private(set) var recoveryPhraseError: String?
     public private(set) var snoozeFeedbackMessage: String?
+    public private(set) var ttsStatusSummary: String = ""
+    public private(set) var ttsCredentialFeedback: String?
 
     // MARK: - Injected Dependencies
 
@@ -97,12 +99,15 @@ public final class AppSessionCoordinator {
     private let visionPipeline: any VisionPoseStreaming
     private let watchReceiver: any WatchTelemetryReceiving
     private let audioCoach: any AudioCoaching
+    private let ttsSecretStore: any TTSSecretStoring
     private let nowProvider: @Sendable () -> Date
     private let monotonicNowProvider: @Sendable () -> TimeInterval
     private let calendar: Calendar
     private let deviceName: String
 
     // MARK: - Internal Runtime State
+
+    private var cachedTTSCredentials: [TTSProvider: TTSCredentialSnapshot] = [:]
 
     private var schedulerTask: Task<Void, Never>?
     private var visionStartTask: Task<Void, Never>?
@@ -135,6 +140,7 @@ public final class AppSessionCoordinator {
         visionPipeline: any VisionPoseStreaming,
         watchReceiver: any WatchTelemetryReceiving,
         audioCoach: any AudioCoaching,
+        ttsSecretStore: any TTSSecretStoring = KeychainSecretStore(),
         nowProvider: @escaping @Sendable () -> Date = Date.init,
         monotonicNowProvider: @escaping @Sendable () -> TimeInterval = { ProcessInfo.processInfo.systemUptime },
         calendar: Calendar = .current,
@@ -162,6 +168,7 @@ public final class AppSessionCoordinator {
         self.visionPipeline = visionPipeline
         self.watchReceiver = watchReceiver
         self.audioCoach = audioCoach
+        self.ttsSecretStore = ttsSecretStore
         self.nowProvider = nowProvider
         self.monotonicNowProvider = monotonicNowProvider
         self.calendar = calendar
@@ -192,7 +199,19 @@ public final class AppSessionCoordinator {
             calendar: calendar
         )
 
+        var initialCredentials: [TTSProvider: TTSCredentialSnapshot] = [:]
+        for provider in TTSProvider.allCases {
+            initialCredentials[provider] = ttsSecretStore.credentialSnapshot(for: provider)
+        }
+        self.cachedTTSCredentials = initialCredentials
+        let activeProviderHasKey = initialCredentials[loadedState.preferences.audioCoach.provider]?.hasAPIKey ?? false
+        self.ttsStatusSummary = Self.computeIdleTTSStatusSummary(
+            for: loadedState.preferences.audioCoach,
+            hasAPIKey: activeProviderHasKey
+        )
+
         wireKioskCallbacks()
+        wireAudioCoachCallbacks()
 
         if autoStartScheduler {
             startScheduler()
@@ -204,6 +223,7 @@ public final class AppSessionCoordinator {
     public convenience init() {
         let store = CaliLockSettingsStore(fileURL: CaliLockSettingsStore.defaultApplicationSupportURL())
         let initialPrefs = store.loadPreferences()
+        let secretStore = KeychainSecretStore()
         self.init(
             catalog: nil,
             progressionEngine: ProgressionEngine(),
@@ -214,7 +234,12 @@ public final class AppSessionCoordinator {
             launchAgentInstaller: LaunchAgentInstaller(),
             visionPipeline: VisionPosePipeline(),
             watchReceiver: WatchLANReceiver(),
-            audioCoach: AudioCoach(configuration: initialPrefs.audioCoach),
+            audioCoach: AudioCoach(
+                configuration: initialPrefs.audioCoach,
+                httpTransport: URLSessionHTTPTransport(),
+                secretStore: secretStore
+            ),
+            ttsSecretStore: secretStore,
             autoStartScheduler: true
         )
     }
@@ -578,6 +603,12 @@ public final class AppSessionCoordinator {
             let suffix = framing.isEmpty ? "" : " \(framing)"
             audioCoach.announceTransition("Starting \(firstStation.exerciseName).\(suffix)")
         }
+
+        if preferences.audioCoach.isEnabled,
+           preferences.audioCoach.provider != .onDevice,
+           ttsSecretStore.hasAPIKey(for: preferences.audioCoach.provider) {
+            audioCoach.prewarmSessionCues(["3", "2", "1", "1", "2", "3", "4", "5"])
+        }
     }
 
     /// Starts the Vision pose pipeline for the active exercise (idempotent and callable directly in tests).
@@ -889,12 +920,92 @@ public final class AppSessionCoordinator {
     public func updateAudioCoachConfiguration(_ mutate: (inout AudioCoachConfiguration) -> Void) {
         mutate(&preferences.audioCoach)
         audioCoach.configuration = preferences.audioCoach
+        let activeHasKey = hasAPIKey(for: preferences.audioCoach.provider)
+        ttsStatusSummary = Self.computeIdleTTSStatusSummary(
+            for: preferences.audioCoach,
+            hasAPIKey: activeHasKey
+        )
         persistState()
     }
 
     public func testAudioCoachVoice() {
         audioCoach.configuration = preferences.audioCoach
         audioCoach.speakImmediate("CaliLock audio coaching is ready. Move smoothly and breathe steadily.")
+        ttsStatusSummary = audioCoach.lastPlaybackStatus
+    }
+
+    /// Refreshes cached per-provider Keychain / environment credential metadata.
+    /// Call on Preferences appearance or after external Keychain edits; SwiftUI renders read the cache directly.
+    public func refreshTTSCredentialStatus() {
+        let previousActiveHasKey = cachedTTSCredentials[preferences.audioCoach.provider]?.hasAPIKey
+        var refreshed: [TTSProvider: TTSCredentialSnapshot] = [:]
+        for provider in TTSProvider.allCases {
+            refreshed[provider] = ttsSecretStore.credentialSnapshot(for: provider)
+        }
+        cachedTTSCredentials = refreshed
+        let updatedActiveHasKey = refreshed[preferences.audioCoach.provider]?.hasAPIKey ?? false
+        if previousActiveHasKey != updatedActiveHasKey {
+            ttsStatusSummary = Self.computeIdleTTSStatusSummary(
+                for: preferences.audioCoach,
+                hasAPIKey: updatedActiveHasKey
+            )
+        }
+    }
+
+    public func hasAPIKey(for provider: TTSProvider) -> Bool {
+        cachedTTSCredentials[provider]?.hasAPIKey ?? false
+    }
+
+    public func hasStoredKeychainKey(for provider: TTSProvider) -> Bool {
+        cachedTTSCredentials[provider]?.hasStoredKeychainKey ?? false
+    }
+
+    public func apiKeySourceDescription(for provider: TTSProvider) -> String {
+        cachedTTSCredentials[provider]?.sourceDescription
+            ?? (provider == .onDevice ? "On-device (no key needed)" : "Not set")
+    }
+
+    @discardableResult
+    public func saveAPIKey(_ apiKey: String, for provider: TTSProvider) -> Bool {
+        let trimmed = apiKey.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else {
+            return clearAPIKey(for: provider)
+        }
+        do {
+            try ttsSecretStore.saveAPIKey(trimmed, for: provider)
+            cachedTTSCredentials[provider] = ttsSecretStore.credentialSnapshot(for: provider)
+            ttsCredentialFeedback = "\(provider.displayName) key saved to Keychain."
+            ttsStatusSummary = Self.computeIdleTTSStatusSummary(
+                for: preferences.audioCoach,
+                hasAPIKey: hasAPIKey(for: preferences.audioCoach.provider)
+            )
+            return true
+        } catch {
+            ttsCredentialFeedback = error.localizedDescription
+            return false
+        }
+    }
+
+    @discardableResult
+    public func clearAPIKey(for provider: TTSProvider) -> Bool {
+        do {
+            try ttsSecretStore.clearAPIKey(for: provider)
+            cachedTTSCredentials[provider] = ttsSecretStore.credentialSnapshot(for: provider)
+            ttsCredentialFeedback = "\(provider.displayName) Keychain key cleared."
+            ttsStatusSummary = Self.computeIdleTTSStatusSummary(
+                for: preferences.audioCoach,
+                hasAPIKey: hasAPIKey(for: preferences.audioCoach.provider)
+            )
+            return true
+        } catch {
+            ttsCredentialFeedback = error.localizedDescription
+            return false
+        }
+    }
+
+    public func clearTTSCache() {
+        audioCoach.clearAudioCache()
+        ttsStatusSummary = "Audio cache cleared"
     }
 
     public func setPreferContinuityCamera(_ enabled: Bool) {
@@ -963,6 +1074,41 @@ public final class AppSessionCoordinator {
         }
         kioskController.onEmergencyEscapeTriggered = { [weak self] reason in
             self?.handleEmergencyEscapeTriggered(reason: reason)
+        }
+    }
+
+    private func wireAudioCoachCallbacks() {
+        audioCoach.onPlaybackStatusChanged = { [weak self] status in
+            self?.ttsStatusSummary = status
+        }
+    }
+
+    private static func computeIdleTTSStatusSummary(
+        for config: AudioCoachConfiguration,
+        hasAPIKey: Bool
+    ) -> String {
+        guard config.isEnabled else { return "Disabled" }
+        switch config.provider {
+        case .onDevice:
+            return "Ready · On-Device"
+        case .gemini:
+            let model = config.geminiModel.trimmingCharacters(in: .whitespacesAndNewlines)
+            let label = model.isEmpty ? TTSCatalog.defaultGeminiModel : model
+            if hasAPIKey {
+                return "Ready · Gemini (\(label))"
+            }
+            return config.enableOnDeviceFallback
+                ? "Fallback: On-Device (Gemini key not set)"
+                : "Gemini key not set"
+        case .openRouter:
+            let model = config.openRouterModel.trimmingCharacters(in: .whitespacesAndNewlines)
+            let label = model.isEmpty ? TTSCatalog.defaultOpenRouterModel : model
+            if hasAPIKey {
+                return "Ready · OpenRouter (\(label))"
+            }
+            return config.enableOnDeviceFallback
+                ? "Fallback: On-Device (OpenRouter key not set)"
+                : "OpenRouter key not set"
         }
     }
 

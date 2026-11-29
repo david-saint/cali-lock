@@ -2,6 +2,7 @@ import AppKit
 import AVFoundation
 import CaliLockCore
 import Foundation
+import Security
 import SwiftUI
 
 // MARK: - Shared macOS Value Types
@@ -207,7 +208,447 @@ public struct LaunchAgentStatus: Codable, Sendable, Equatable {
     }
 }
 
-/// Voice coaching settings for on-device `AVSpeechSynthesizer` prompts.
+/// Selectable text-to-speech provider for `AudioCoach`.
+public enum TTSProvider: String, Codable, Sendable, CaseIterable, Equatable, Hashable {
+    case gemini
+    case openRouter
+    case onDevice
+
+    public var displayName: String {
+        switch self {
+        case .gemini: "Gemini"
+        case .openRouter: "OpenRouter"
+        case .onDevice: "On-Device"
+        }
+    }
+
+    public var requiresAPIKey: Bool {
+        switch self {
+        case .gemini, .openRouter: true
+        case .onDevice: false
+        }
+    }
+}
+
+/// Route taken to synthesize or play an audio coaching utterance.
+public enum TTSPlaybackRoute: String, Codable, Sendable, Equatable {
+    case geminiLive
+    case geminiCached
+    case openRouterLive
+    case openRouterCached
+    case onDevicePrimary
+    case onDeviceFallback
+}
+
+/// Selectable cloud TTS model or studio voice preset.
+public struct TTSPresetOption: Sendable, Equatable, Hashable, Identifiable {
+    public let id: String
+    public let label: String
+    public let detail: String
+
+    public init(id: String, label: String, detail: String = "") {
+        self.id = id
+        self.label = label
+        self.detail = detail
+    }
+
+    public var displayTitle: String {
+        detail.isEmpty ? label : "\(label) (\(detail))"
+    }
+}
+
+/// Verified upstream defaults and curated model/voice catalogs for cloud TTS providers.
+public enum TTSCatalog {
+    public static let defaultGeminiModel = "gemini-3.8-flash-lite-tts"
+    public static let defaultGeminiVoice = "Kore"
+    public static let defaultGeminiStyle = "warm, calm, encouraging calisthenics coach"
+
+    public static let defaultOpenRouterModel = "openai/gpt-4o-mini-tts"
+    public static let defaultOpenRouterVoice = "coral"
+    public static let defaultOpenRouterSpeed: Double = 1.0
+
+    public static let geminiModels: [TTSPresetOption] = [
+        TTSPresetOption(
+            id: "gemini-3.8-flash-lite-tts",
+            label: "gemini-3.8-flash-lite-tts",
+            detail: "Fast"
+        ),
+        TTSPresetOption(
+            id: "gemini-3.8-flash-tts",
+            label: "gemini-3.8-flash-tts",
+            detail: "Expressive"
+        )
+    ]
+
+    public static let geminiVoices: [TTSPresetOption] = [
+        TTSPresetOption(id: "Kore", label: "Kore", detail: "Firm"),
+        TTSPresetOption(id: "Sulafat", label: "Sulafat", detail: "Warm"),
+        TTSPresetOption(id: "Puck", label: "Puck", detail: "Upbeat"),
+        TTSPresetOption(id: "Zephyr", label: "Zephyr", detail: "Bright"),
+        TTSPresetOption(id: "Achird", label: "Achird", detail: "Friendly"),
+        TTSPresetOption(id: "Orus", label: "Orus", detail: "Firm"),
+        TTSPresetOption(id: "Aoede", label: "Aoede", detail: "Breezy"),
+        TTSPresetOption(id: "Charon", label: "Charon", detail: "Informative"),
+        TTSPresetOption(id: "Gacrux", label: "Gacrux", detail: "Mature"),
+        TTSPresetOption(id: "Vindemiatrix", label: "Vindemiatrix", detail: "Gentle")
+    ]
+
+    public static let openRouterModels: [TTSPresetOption] = [
+        TTSPresetOption(
+            id: "openai/gpt-4o-mini-tts",
+            label: "openai/gpt-4o-mini-tts",
+            detail: "Default"
+        ),
+        TTSPresetOption(
+            id: "elevenlabs/eleven-v4-turbo",
+            label: "elevenlabs/eleven-v4-turbo",
+            detail: "Turbo"
+        ),
+        TTSPresetOption(
+            id: "elevenlabs/eleven-v4",
+            label: "elevenlabs/eleven-v4",
+            detail: "Studio"
+        ),
+        TTSPresetOption(
+            id: "qwen/qwen3-tts-1.7b",
+            label: "qwen/qwen3-tts-1.7b",
+            detail: "Compact"
+        )
+    ]
+
+    public static func isPresetGeminiVoice(_ voice: String) -> Bool {
+        geminiVoices.contains { $0.id == voice }
+    }
+
+    public static func isPresetOpenRouterModel(_ model: String) -> Bool {
+        openRouterModels.contains { $0.id == model }
+    }
+}
+
+/// Errors raised when reading or mutating TTS credentials in macOS Keychain.
+public enum TTSSecretStoreError: Error, Sendable, Equatable, LocalizedError {
+    case unsupportedProvider(TTSProvider)
+    case keychainFailure(OSStatus)
+
+    public var errorDescription: String? {
+        switch self {
+        case .unsupportedProvider(let provider):
+            return "\(provider.displayName) does not require an API key."
+        case .keychainFailure(let status):
+            if let message = SecCopyErrorMessageString(status, nil) as String? {
+                return "Keychain error (\(status)): \(message)"
+            }
+            return "Keychain error (\(status))."
+        }
+    }
+}
+
+/// Cached per-provider credential availability and source metadata so UI layers avoid per-render Keychain IPC.
+public struct TTSCredentialSnapshot: Sendable, Equatable {
+    public let hasAPIKey: Bool
+    public let hasStoredKeychainKey: Bool
+    public let sourceDescription: String
+
+    public init(
+        hasAPIKey: Bool,
+        hasStoredKeychainKey: Bool,
+        sourceDescription: String
+    ) {
+        self.hasAPIKey = hasAPIKey
+        self.hasStoredKeychainKey = hasStoredKeychainKey
+        self.sourceDescription = sourceDescription
+    }
+}
+
+/// Secure credential store for cloud TTS API keys (Keychain-backed in production, in-memory in tests).
+/// API keys are NEVER persisted to `state.json` or `UserDefaults`.
+public protocol TTSSecretStoring: Sendable {
+    func apiKey(for provider: TTSProvider) -> String?
+    func saveAPIKey(_ apiKey: String, for provider: TTSProvider) throws
+    func clearAPIKey(for provider: TTSProvider) throws
+    func apiKeySourceDescription(for provider: TTSProvider) -> String
+    func hasStoredKey(for provider: TTSProvider) -> Bool
+    func credentialSnapshot(for provider: TTSProvider) -> TTSCredentialSnapshot
+}
+
+public extension TTSSecretStoring {
+    func hasAPIKey(for provider: TTSProvider) -> Bool {
+        guard let key = apiKey(for: provider) else { return false }
+        return !key.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+    }
+
+    func hasStoredKey(for provider: TTSProvider) -> Bool {
+        hasAPIKey(for: provider)
+    }
+
+    func apiKeySourceDescription(for provider: TTSProvider) -> String {
+        switch provider {
+        case .onDevice:
+            return "On-device (no key needed)"
+        case .gemini, .openRouter:
+            return hasAPIKey(for: provider) ? "Configured" : "Not set"
+        }
+    }
+
+    func credentialSnapshot(for provider: TTSProvider) -> TTSCredentialSnapshot {
+        TTSCredentialSnapshot(
+            hasAPIKey: hasAPIKey(for: provider),
+            hasStoredKeychainKey: hasStoredKey(for: provider),
+            sourceDescription: apiKeySourceDescription(for: provider)
+        )
+    }
+}
+
+/// Production macOS Keychain-backed secret store (`Security.framework`, service `"com.saint.calilock.tts"`).
+/// Falls back read-only to `GEMINI_API_KEY` / `GOOGLE_API_KEY` and `OPENROUTER_API_KEY` environment variables
+/// when no Keychain entry exists.
+public struct KeychainSecretStore: TTSSecretStoring, Sendable {
+    public static let defaultService = "com.saint.calilock.tts"
+
+    public let service: String
+    private let environmentProvider: @Sendable () -> [String: String]
+
+    public init(
+        service: String = KeychainSecretStore.defaultService,
+        environmentProvider: @escaping @Sendable () -> [String: String] = { ProcessInfo.processInfo.environment }
+    ) {
+        self.service = service
+        self.environmentProvider = environmentProvider
+    }
+
+    public func apiKey(for provider: TTSProvider) -> String? {
+        guard let account = Self.accountName(for: provider) else { return nil }
+        if let keychainValue = readKeychainValue(account: account) {
+            return keychainValue
+        }
+        return environmentFallback(for: provider)?.value
+    }
+
+    public func saveAPIKey(_ apiKey: String, for provider: TTSProvider) throws {
+        guard let account = Self.accountName(for: provider) else {
+            throw TTSSecretStoreError.unsupportedProvider(provider)
+        }
+        let trimmed = apiKey.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else {
+            try clearAPIKey(for: provider)
+            return
+        }
+
+        let data = Data(trimmed.utf8)
+        let query = baseQuery(account: account)
+        let attributesToUpdate: [String: Any] = [
+            kSecValueData as String: data
+        ]
+
+        let updateStatus = SecItemUpdate(query as CFDictionary, attributesToUpdate as CFDictionary)
+        if updateStatus == errSecSuccess {
+            return
+        }
+
+        if updateStatus == errSecItemNotFound {
+            var addQuery = query
+            addQuery[kSecValueData as String] = data
+            addQuery[kSecAttrAccessible as String] = kSecAttrAccessibleAfterFirstUnlock
+            addQuery[kSecAttrLabel as String] = "CaliLock \(provider.displayName) TTS API Key"
+            let addStatus = SecItemAdd(addQuery as CFDictionary, nil)
+            guard addStatus == errSecSuccess else {
+                throw TTSSecretStoreError.keychainFailure(addStatus)
+            }
+            return
+        }
+
+        throw TTSSecretStoreError.keychainFailure(updateStatus)
+    }
+
+    public func clearAPIKey(for provider: TTSProvider) throws {
+        guard let account = Self.accountName(for: provider) else { return }
+        let status = SecItemDelete(baseQuery(account: account) as CFDictionary)
+        guard status == errSecSuccess || status == errSecItemNotFound else {
+            throw TTSSecretStoreError.keychainFailure(status)
+        }
+    }
+
+    public func hasStoredKey(for provider: TTSProvider) -> Bool {
+        guard let account = Self.accountName(for: provider) else { return false }
+        return readKeychainValue(account: account) != nil
+    }
+
+    public func credentialSnapshot(for provider: TTSProvider) -> TTSCredentialSnapshot {
+        guard let account = Self.accountName(for: provider) else {
+            return TTSCredentialSnapshot(
+                hasAPIKey: false,
+                hasStoredKeychainKey: false,
+                sourceDescription: "On-device (no key needed)"
+            )
+        }
+        if readKeychainValue(account: account) != nil {
+            return TTSCredentialSnapshot(
+                hasAPIKey: true,
+                hasStoredKeychainKey: true,
+                sourceDescription: "Stored in Keychain"
+            )
+        }
+        if let envMatch = environmentFallback(for: provider) {
+            return TTSCredentialSnapshot(
+                hasAPIKey: true,
+                hasStoredKeychainKey: false,
+                sourceDescription: "Environment (\(envMatch.variable))"
+            )
+        }
+        return TTSCredentialSnapshot(
+            hasAPIKey: false,
+            hasStoredKeychainKey: false,
+            sourceDescription: "Not set"
+        )
+    }
+
+    public func apiKeySourceDescription(for provider: TTSProvider) -> String {
+        credentialSnapshot(for: provider).sourceDescription
+    }
+
+    private func baseQuery(account: String) -> [String: Any] {
+        [
+            kSecClass as String: kSecClassGenericPassword,
+            kSecAttrService as String: service,
+            kSecAttrAccount as String: account
+        ]
+    }
+
+    private func readKeychainValue(account: String) -> String? {
+        var query = baseQuery(account: account)
+        query[kSecReturnData as String] = kCFBooleanTrue
+        query[kSecMatchLimit as String] = kSecMatchLimitOne
+
+        var result: CFTypeRef?
+        let status = SecItemCopyMatching(query as CFDictionary, &result)
+        guard status == errSecSuccess,
+              let data = result as? Data,
+              let value = String(data: data, encoding: .utf8)?
+                  .trimmingCharacters(in: .whitespacesAndNewlines),
+              !value.isEmpty else {
+            return nil
+        }
+        return value
+    }
+
+    private func environmentFallback(for provider: TTSProvider) -> (variable: String, value: String)? {
+        let env = environmentProvider()
+        let candidates: [String]
+        switch provider {
+        case .gemini:
+            candidates = ["GEMINI_API_KEY", "GOOGLE_API_KEY"]
+        case .openRouter:
+            candidates = ["OPENROUTER_API_KEY"]
+        case .onDevice:
+            return nil
+        }
+
+        for name in candidates {
+            if let raw = env[name]?.trimmingCharacters(in: .whitespacesAndNewlines),
+               !raw.isEmpty {
+                return (name, raw)
+            }
+        }
+        return nil
+    }
+
+    private static func accountName(for provider: TTSProvider) -> String? {
+        switch provider {
+        case .gemini: "gemini_api_key"
+        case .openRouter: "openrouter_api_key"
+        case .onDevice: nil
+        }
+    }
+}
+
+/// Thread-safe in-memory `TTSSecretStoring` double for deterministic tests and isolated previews.
+public final class InMemorySecretStore: TTSSecretStoring, @unchecked Sendable {
+    private let lock = NSLock()
+    private var storage: [TTSProvider: String]
+    private let environment: [String: String]
+
+    public init(
+        initialKeys: [TTSProvider: String] = [:],
+        environment: [String: String] = [:]
+    ) {
+        self.storage = initialKeys.reduce(into: [:]) { acc, pair in
+            let trimmed = pair.value.trimmingCharacters(in: .whitespacesAndNewlines)
+            if !trimmed.isEmpty, pair.key.requiresAPIKey {
+                acc[pair.key] = trimmed
+            }
+        }
+        self.environment = environment
+    }
+
+    public func apiKey(for provider: TTSProvider) -> String? {
+        guard provider.requiresAPIKey else { return nil }
+        if let stored = lock.withLock({ storage[provider] }) {
+            return stored
+        }
+        return environmentFallback(for: provider)?.value
+    }
+
+    public func saveAPIKey(_ apiKey: String, for provider: TTSProvider) throws {
+        guard provider.requiresAPIKey else {
+            throw TTSSecretStoreError.unsupportedProvider(provider)
+        }
+        let trimmed = apiKey.trimmingCharacters(in: .whitespacesAndNewlines)
+        lock.withLock {
+            if trimmed.isEmpty {
+                storage.removeValue(forKey: provider)
+            } else {
+                storage[provider] = trimmed
+            }
+        }
+    }
+
+    public func clearAPIKey(for provider: TTSProvider) throws {
+        lock.withLock {
+            _ = storage.removeValue(forKey: provider)
+        }
+    }
+
+    public func hasStoredKey(for provider: TTSProvider) -> Bool {
+        guard provider.requiresAPIKey else { return false }
+        return lock.withLock { storage[provider] != nil }
+    }
+
+    public func apiKeySourceDescription(for provider: TTSProvider) -> String {
+        guard provider.requiresAPIKey else {
+            return "On-device (no key needed)"
+        }
+        if lock.withLock({ storage[provider] != nil }) {
+            return "Stored in Keychain"
+        }
+        if let envMatch = environmentFallback(for: provider) {
+            return "Environment (\(envMatch.variable))"
+        }
+        return "Not set"
+    }
+
+    private func environmentFallback(for provider: TTSProvider) -> (variable: String, value: String)? {
+        let candidates: [String]
+        switch provider {
+        case .gemini:
+            candidates = ["GEMINI_API_KEY", "GOOGLE_API_KEY"]
+        case .openRouter:
+            candidates = ["OPENROUTER_API_KEY"]
+        case .onDevice:
+            return nil
+        }
+
+        for name in candidates {
+            if let raw = environment[name]?.trimmingCharacters(in: .whitespacesAndNewlines),
+               !raw.isEmpty {
+                return (name, raw)
+            }
+        }
+        return nil
+    }
+}
+
+/// Voice coaching settings for Gemini 3.8 TTS, OpenRouter TTS, and on-device `AVSpeechSynthesizer` prompts.
+/// API keys are intentionally excluded from this type and stored exclusively via `TTSSecretStoring`.
 public struct AudioCoachConfiguration: Codable, Sendable, Equatable {
     public var isEnabled: Bool
     public var speechRate: Float
@@ -216,6 +657,14 @@ public struct AudioCoachConfiguration: Codable, Sendable, Equatable {
     public var formFaultDebounceSeconds: TimeInterval
     public var announceRepCounts: Bool
     public var announceCountdownTransitions: Bool
+    public var provider: TTSProvider
+    public var geminiModel: String
+    public var geminiVoice: String
+    public var geminiStyle: String
+    public var openRouterModel: String
+    public var openRouterVoice: String
+    public var openRouterSpeed: Double
+    public var enableOnDeviceFallback: Bool
 
     public static let `default` = AudioCoachConfiguration()
 
@@ -226,7 +675,15 @@ public struct AudioCoachConfiguration: Codable, Sendable, Equatable {
         voiceIdentifier: String? = nil,
         formFaultDebounceSeconds: TimeInterval = 4.0,
         announceRepCounts: Bool = true,
-        announceCountdownTransitions: Bool = true
+        announceCountdownTransitions: Bool = true,
+        provider: TTSProvider = .gemini,
+        geminiModel: String = TTSCatalog.defaultGeminiModel,
+        geminiVoice: String = TTSCatalog.defaultGeminiVoice,
+        geminiStyle: String = TTSCatalog.defaultGeminiStyle,
+        openRouterModel: String = TTSCatalog.defaultOpenRouterModel,
+        openRouterVoice: String = TTSCatalog.defaultOpenRouterVoice,
+        openRouterSpeed: Double = TTSCatalog.defaultOpenRouterSpeed,
+        enableOnDeviceFallback: Bool = true
     ) {
         self.isEnabled = isEnabled
         self.speechRate = speechRate
@@ -235,6 +692,60 @@ public struct AudioCoachConfiguration: Codable, Sendable, Equatable {
         self.formFaultDebounceSeconds = max(0.5, formFaultDebounceSeconds)
         self.announceRepCounts = announceRepCounts
         self.announceCountdownTransitions = announceCountdownTransitions
+        self.provider = provider
+        self.geminiModel = geminiModel
+        self.geminiVoice = geminiVoice
+        self.geminiStyle = geminiStyle
+        self.openRouterModel = openRouterModel
+        self.openRouterVoice = openRouterVoice
+        self.openRouterSpeed = min(max(openRouterSpeed, 0.25), 4.0)
+        self.enableOnDeviceFallback = enableOnDeviceFallback
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case isEnabled
+        case speechRate
+        case volume
+        case voiceIdentifier
+        case formFaultDebounceSeconds
+        case announceRepCounts
+        case announceCountdownTransitions
+        case provider
+        case geminiModel
+        case geminiVoice
+        case geminiStyle
+        case openRouterModel
+        case openRouterVoice
+        case openRouterSpeed
+        case enableOnDeviceFallback
+    }
+
+    public init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        self.isEnabled = try container.decodeIfPresent(Bool.self, forKey: .isEnabled) ?? true
+        self.speechRate = try container.decodeIfPresent(Float.self, forKey: .speechRate) ?? 0.52
+        self.volume = try container.decodeIfPresent(Float.self, forKey: .volume) ?? 0.9
+        self.voiceIdentifier = try container.decodeIfPresent(String.self, forKey: .voiceIdentifier)
+        let rawDebounce = try container.decodeIfPresent(TimeInterval.self, forKey: .formFaultDebounceSeconds) ?? 4.0
+        self.formFaultDebounceSeconds = max(0.5, rawDebounce)
+        self.announceRepCounts = try container.decodeIfPresent(Bool.self, forKey: .announceRepCounts) ?? true
+        self.announceCountdownTransitions = try container.decodeIfPresent(Bool.self, forKey: .announceCountdownTransitions) ?? true
+
+        if let rawProvider = try container.decodeIfPresent(String.self, forKey: .provider),
+           let parsedProvider = TTSProvider(rawValue: rawProvider) {
+            self.provider = parsedProvider
+        } else {
+            self.provider = .gemini
+        }
+
+        self.geminiModel = try container.decodeIfPresent(String.self, forKey: .geminiModel) ?? TTSCatalog.defaultGeminiModel
+        self.geminiVoice = try container.decodeIfPresent(String.self, forKey: .geminiVoice) ?? TTSCatalog.defaultGeminiVoice
+        self.geminiStyle = try container.decodeIfPresent(String.self, forKey: .geminiStyle) ?? TTSCatalog.defaultGeminiStyle
+        self.openRouterModel = try container.decodeIfPresent(String.self, forKey: .openRouterModel) ?? TTSCatalog.defaultOpenRouterModel
+        self.openRouterVoice = try container.decodeIfPresent(String.self, forKey: .openRouterVoice) ?? TTSCatalog.defaultOpenRouterVoice
+        let rawSpeed = try container.decodeIfPresent(Double.self, forKey: .openRouterSpeed) ?? TTSCatalog.defaultOpenRouterSpeed
+        self.openRouterSpeed = min(max(rawSpeed, 0.25), 4.0)
+        self.enableOnDeviceFallback = try container.decodeIfPresent(Bool.self, forKey: .enableOnDeviceFallback) ?? true
     }
 }
 
@@ -593,11 +1104,13 @@ public extension WatchTelemetryReceiving {
     static var bonjourServiceType: String { "_calilock._tcp" }
 }
 
-/// On-device `AVSpeechSynthesizer` voice coach with debounced form-error cues
-/// and 3-2-1 station transition countdowns.
+/// Cloud-first (Gemini 3.8 / OpenRouter) + on-device `AVSpeechSynthesizer` fallback voice coach
+/// with debounced form-error cues and 3-2-1 station transition countdowns.
 @MainActor
 public protocol AudioCoaching: AnyObject {
     var configuration: AudioCoachConfiguration { get set }
+    var lastPlaybackStatus: String { get }
+    var onPlaybackStatusChanged: (@MainActor @Sendable (String) -> Void)? { get set }
 
     func announceRepCount(_ count: Int)
     func announceFormFault(_ fault: FormFault, at timestamp: TimeInterval)
@@ -605,4 +1118,16 @@ public protocol AudioCoaching: AnyObject {
     func announceTransition(_ message: String)
     func speakImmediate(_ utterance: String)
     func stopSpeaking()
+    func prewarmSessionCues(_ cues: [String])
+    func clearAudioCache()
+}
+
+public extension AudioCoaching {
+    var lastPlaybackStatus: String { "Ready" }
+    var onPlaybackStatusChanged: (@MainActor @Sendable (String) -> Void)? {
+        get { nil }
+        set {}
+    }
+    func prewarmSessionCues(_ cues: [String]) {}
+    func clearAudioCache() {}
 }
