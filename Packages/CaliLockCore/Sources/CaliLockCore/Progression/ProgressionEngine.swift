@@ -1,0 +1,1310 @@
+import Foundation
+
+/// Habit and biomechanical progression engine implementing the 4-stage coupled ladder
+/// (`ignition` 5m → `momentum` 10m → `resilience` 15m daily wave → `mastery` 15m full circuit),
+/// objective readiness gates, 6-week tendon adaptation locking, 48-hour movement-pattern recovery,
+/// graceful 3-day regression with re-entry restoration, and every-5th-week −30% deloads.
+public struct ProgressionEngine: ProgressionManaging, Sendable {
+    /// Minimum rolling completed days out of the last 10 required for Stage 1 → 2 promotion.
+    public static let stage1MinCompletedDaysInLast10: Int = 8
+
+    /// Maximum rolling average RPE (when logged) allowed for Stage 1 → 2 promotion.
+    public static let stage1MaxAverageRPE: Double = 7.0
+
+    /// Exclusive upper bound on rolling snooze rate (`< 25%`) for Stage 1 → 2 promotion.
+    public static let stage1MaxSnoozeRateExclusive: Double = 0.25
+
+    /// Minimum completed 10m+ anchor sessions required for Stage 2 → 3 promotion.
+    public static let stage2MinCompletedAnchors: Int = 10
+
+    /// Minimum average form score (`≥ 80%`) required for Stage 2 → 3 promotion.
+    public static let stage2MinAverageFormScore: Double = 0.80
+
+    /// Maximum carried exercise debt minutes (`≤ 4 min`) allowed for Stage 2 → 3 promotion.
+    public static let stage2MaxDebtMinutes: Int = 4
+
+    /// Minimum completed 15m+ anchor sessions required for Stage 3 → 4 promotion.
+    public static let stage3MinCompletedAnchors: Int = 12
+
+    /// Minimum tendon adaptation elapsed days (`6 weeks = 42 days`) before Stage 4 / Tier 4 unlocks.
+    public static let minTendonPrepDaysForTier4: Int = 42
+
+    /// Minimum tendon adaptation elapsed weeks (`6 weeks`) before Stage 4 / Tier 4 unlocks.
+    public static let minTendonPrepWeeksForTier4: Int = 6
+
+    /// Movement-pattern recovery window in seconds (`48 hours`).
+    public static let patternRecoveryWindowSeconds: TimeInterval = 48 * 3_600
+
+    /// Consecutive missed calendar days that trigger graceful 1-stage regression.
+    public static let missedDaysForRegression: Int = 3
+
+    /// Number of re-entry workout days spent at the regressed stage before restoring prior stage.
+    public static let regressionReentryDays: Int = 3
+
+    /// Training week cadence for automatic deload weeks (Week 5, Week 10, Week 15, …).
+    public static let deloadWeekInterval: Int = 5
+
+    /// Volume multiplier applied during deload weeks (`−30%` volume).
+    public static let deloadVolumeMultiplier: Double = 0.70
+
+    /// Default duration in seconds for a Stage 3 morning warm-up session (`5 minutes`).
+    public static let morningWarmupDurationSeconds: Int = 5 * 60
+
+    /// Default duration in seconds for a gentle verified Active Recovery session (`3 minutes`).
+    public static let activeRecoveryDurationSeconds: Int = 3 * 60
+
+    /// Alternating A/B strength splits covering all 5 strength movement patterns with zero overlap.
+    private static let splitAPatterns: [MovementPattern] = [.push, .squat]
+    private static let splitBPatterns: [MovementPattern] = [.pull, .hinge, .core]
+
+    public init() {}
+
+    // MARK: - Readiness Evaluation
+
+    public func evaluateReadiness(
+        for profile: UserProgressionProfile,
+        asOf referenceDate: Date,
+        calendar: Calendar
+    ) -> ReadinessEvaluation {
+        let relevantHistory = profile.history
+            .filter { $0.date <= referenceDate }
+            .sorted { $0.date < $1.date }
+
+        let elapsedDays = Self.elapsedCalendarDays(from: profile.startedAt, to: referenceDate, calendar: calendar)
+        let weeksTendonPrep = elapsedDays / 7
+        let tier4Unlocked = elapsedDays >= Self.minTendonPrepDaysForTier4
+        let trainingWeekNumber = weeksTendonPrep + 1
+        let isDeloadWeek = trainingWeekNumber > 0 && trainingWeekNumber % Self.deloadWeekInterval == 0
+
+        let rollingWindowEntries = Self.entriesInRollingWindow(
+            from: relevantHistory,
+            days: 10,
+            endingOn: referenceDate,
+            calendar: calendar
+        )
+        let completedDaysLast10 = Self.distinctQualifyingDayCount(
+            in: rollingWindowEntries,
+            calendar: calendar
+        )
+        let rollingCompletionRate = Double(completedDaysLast10) / 10.0
+
+        let rollingAverageRPE = Self.averageLoggedRPE(in: rollingWindowEntries)
+        let rollingSnoozeRate = Self.computeRollingSnoozeRate(
+            in: rollingWindowEntries,
+            calendar: calendar
+        )
+        let rollingAverageFormScore = Self.computeRollingAverageFormScore(
+            for: profile.currentStage,
+            history: relevantHistory,
+            rollingWindowEntries: rollingWindowEntries
+        )
+
+        let consecutiveMissedDays = Self.computeConsecutiveMissedDays(
+            startedAt: profile.startedAt,
+            history: relevantHistory,
+            asOf: referenceDate,
+            calendar: calendar
+        )
+
+        // Check active graceful regression / re-entry restoration state first.
+        if profile.regressionDaysRemaining > 0 {
+            let syncedRemaining = Self.syncedRegressionDaysRemaining(
+                profile: profile,
+                history: relevantHistory,
+                asOf: referenceDate,
+                calendar: calendar
+            )
+
+            if syncedRemaining == 0, let restoreStage = profile.stageBeforeRegression {
+                return ReadinessEvaluation(
+                    currentStage: profile.currentStage,
+                    recommendedStage: restoreStage,
+                    isReadyToAdvance: false,
+                    shouldRegress: false,
+                    isDeloadWeek: isDeloadWeek,
+                    weeksTendonPrepElapsed: weeksTendonPrep,
+                    tier4Unlocked: tier4Unlocked,
+                    rollingCompletionRate: rollingCompletionRate,
+                    rollingAverageFormScore: rollingAverageFormScore,
+                    rollingAverageRPE: rollingAverageRPE,
+                    rollingSnoozeRate: rollingSnoozeRate,
+                    consecutiveMissedDays: consecutiveMissedDays,
+                    unmetCriteria: [],
+                    summary: "Re-entry complete — restoring \(restoreStage.displayName)."
+                )
+            }
+
+            return ReadinessEvaluation(
+                currentStage: profile.currentStage,
+                recommendedStage: profile.currentStage,
+                isReadyToAdvance: false,
+                shouldRegress: false,
+                isDeloadWeek: isDeloadWeek,
+                weeksTendonPrepElapsed: weeksTendonPrep,
+                tier4Unlocked: tier4Unlocked,
+                rollingCompletionRate: rollingCompletionRate,
+                rollingAverageFormScore: rollingAverageFormScore,
+                rollingAverageRPE: rollingAverageRPE,
+                rollingSnoozeRate: rollingSnoozeRate,
+                consecutiveMissedDays: consecutiveMissedDays,
+                unmetCriteria: ["Complete \(syncedRemaining) remaining re-entry day(s) before advancing."],
+                summary: "Re-entry in progress (\(syncedRemaining) day(s) remaining in \(profile.currentStage.displayName))."
+            )
+        }
+
+        if let restoreStage = profile.stageBeforeRegression {
+            return ReadinessEvaluation(
+                currentStage: profile.currentStage,
+                recommendedStage: restoreStage,
+                isReadyToAdvance: false,
+                shouldRegress: false,
+                isDeloadWeek: isDeloadWeek,
+                weeksTendonPrepElapsed: weeksTendonPrep,
+                tier4Unlocked: tier4Unlocked,
+                rollingCompletionRate: rollingCompletionRate,
+                rollingAverageFormScore: rollingAverageFormScore,
+                rollingAverageRPE: rollingAverageRPE,
+                rollingSnoozeRate: rollingSnoozeRate,
+                consecutiveMissedDays: consecutiveMissedDays,
+                unmetCriteria: [],
+                summary: "Re-entry complete — restoring \(restoreStage.displayName)."
+            )
+        }
+
+        // Check graceful regression trigger (3+ consecutive missed days).
+        if consecutiveMissedDays >= Self.missedDaysForRegression {
+            let regressedStage = profile.currentStage.previousStage ?? .ignition
+            return ReadinessEvaluation(
+                currentStage: profile.currentStage,
+                recommendedStage: regressedStage,
+                isReadyToAdvance: false,
+                shouldRegress: true,
+                isDeloadWeek: isDeloadWeek,
+                weeksTendonPrepElapsed: weeksTendonPrep,
+                tier4Unlocked: tier4Unlocked,
+                rollingCompletionRate: rollingCompletionRate,
+                rollingAverageFormScore: rollingAverageFormScore,
+                rollingAverageRPE: rollingAverageRPE,
+                rollingSnoozeRate: rollingSnoozeRate,
+                consecutiveMissedDays: consecutiveMissedDays,
+                unmetCriteria: ["\(consecutiveMissedDays) consecutive missed days — stepping into 3-day re-entry."],
+                summary: "Graceful regression triggered after \(consecutiveMissedDays) missed days: \(Self.regressionReentryDays) re-entry days in \(regressedStage.displayName)."
+            )
+        }
+
+        // Evaluate stage-specific readiness gate.
+        var unmetCriteria: [String] = []
+        let isReadyToAdvance: Bool
+        let recommendedStage: ProgressionStage
+        let summary: String
+
+        switch profile.currentStage {
+        case .ignition:
+            if completedDaysLast10 < Self.stage1MinCompletedDaysInLast10 {
+                unmetCriteria.append(
+                    "Complete at least \(Self.stage1MinCompletedDaysInLast10) of the last 10 days (\(completedDaysLast10)/\(Self.stage1MinCompletedDaysInLast10))."
+                )
+            }
+            if let avgRPE = rollingAverageRPE, avgRPE > Self.stage1MaxAverageRPE {
+                unmetCriteria.append(
+                    "Keep average RPE at or below \(String(format: "%.1f", Self.stage1MaxAverageRPE)) (currently \(String(format: "%.1f", avgRPE)))."
+                )
+            }
+            if rollingSnoozeRate >= Self.stage1MaxSnoozeRateExclusive {
+                let pct = Int((rollingSnoozeRate * 100).rounded())
+                unmetCriteria.append("Keep rolling snooze rate under 25% (currently \(pct)%).")
+            }
+            isReadyToAdvance = unmetCriteria.isEmpty
+            recommendedStage = isReadyToAdvance ? .momentum : .ignition
+            summary = isReadyToAdvance
+                ? "Stage 1 readiness met — ready to advance to Stage 2: Momentum (10 min)."
+                : "Building habit consistency in Stage 1: Ignition."
+
+        case .momentum:
+            let completed10mAnchors = relevantHistory.filter { entry in
+                entry.kind == .anchor
+                    && entry.completed
+                    && !entry.usedEmergencyOverride
+                    && entry.durationSeconds >= 10 * 60
+            }
+            if completed10mAnchors.count < Self.stage2MinCompletedAnchors {
+                unmetCriteria.append(
+                    "Complete at least \(Self.stage2MinCompletedAnchors) 10m+ anchors (\(completed10mAnchors.count)/\(Self.stage2MinCompletedAnchors))."
+                )
+            }
+            if rollingAverageFormScore < Self.stage2MinAverageFormScore {
+                let pct = Int((rollingAverageFormScore * 100).rounded())
+                unmetCriteria.append("Reach average form score of at least 80% (currently \(pct)%).")
+            }
+            if profile.exerciseDebtMinutes > Self.stage2MaxDebtMinutes {
+                unmetCriteria.append(
+                    "Keep Exercise Debt at or below \(Self.stage2MaxDebtMinutes) min (currently \(profile.exerciseDebtMinutes) min)."
+                )
+            }
+            isReadyToAdvance = unmetCriteria.isEmpty
+            recommendedStage = isReadyToAdvance ? .resilience : .momentum
+            summary = isReadyToAdvance
+                ? "Stage 2 readiness met — ready to advance to Stage 3: Resilience (15 min daily wave)."
+                : "Building 10-minute capacity and form quality in Stage 2: Momentum."
+
+        case .resilience:
+            let completed15mAnchors = relevantHistory.filter { entry in
+                entry.kind == .anchor
+                    && entry.completed
+                    && !entry.usedEmergencyOverride
+                    && entry.durationSeconds >= 15 * 60
+            }
+            if completed15mAnchors.count < Self.stage3MinCompletedAnchors {
+                unmetCriteria.append(
+                    "Complete at least \(Self.stage3MinCompletedAnchors) 15m+ anchors (\(completed15mAnchors.count)/\(Self.stage3MinCompletedAnchors))."
+                )
+            }
+            if elapsedDays < Self.minTendonPrepDaysForTier4 {
+                let remainingDays = Self.minTendonPrepDaysForTier4 - elapsedDays
+                unmetCriteria.append(
+                    "Complete at least 6 weeks (42 days) of tendon prep (\(elapsedDays)/42 days; \(remainingDays) day(s) remaining)."
+                )
+            }
+            isReadyToAdvance = unmetCriteria.isEmpty
+            recommendedStage = isReadyToAdvance ? .mastery : .resilience
+            summary = isReadyToAdvance
+                ? "Stage 3 readiness and 6-week tendon prep met — ready to advance to Stage 4: Mastery."
+                : "Building 15-minute endurance and tendon adaptation in Stage 3: Resilience."
+
+        case .mastery:
+            isReadyToAdvance = false
+            recommendedStage = .mastery
+            summary = isDeloadWeek
+                ? "Stage 4: Mastery — Week \(trainingWeekNumber) deload (−30% volume for joint recovery)."
+                : "Stage 4: Mastery — self-sustaining 15-minute circuits."
+        }
+
+        return ReadinessEvaluation(
+            currentStage: profile.currentStage,
+            recommendedStage: recommendedStage,
+            isReadyToAdvance: isReadyToAdvance,
+            shouldRegress: false,
+            isDeloadWeek: isDeloadWeek,
+            weeksTendonPrepElapsed: weeksTendonPrep,
+            tier4Unlocked: tier4Unlocked,
+            rollingCompletionRate: rollingCompletionRate,
+            rollingAverageFormScore: rollingAverageFormScore,
+            rollingAverageRPE: rollingAverageRPE,
+            rollingSnoozeRate: rollingSnoozeRate,
+            consecutiveMissedDays: consecutiveMissedDays,
+            unmetCriteria: unmetCriteria,
+            summary: summary
+        )
+    }
+
+    // MARK: - Profile Progression Update
+
+    public func applyProgressionUpdate(
+        to profile: UserProgressionProfile,
+        asOf referenceDate: Date,
+        calendar: Calendar
+    ) -> UserProgressionProfile {
+        var updated = profile
+        let relevantHistory = profile.history
+            .filter { $0.date <= referenceDate }
+            .sorted { $0.date < $1.date }
+
+        // 1. Handle active graceful regression / re-entry restoration.
+        if updated.regressionDaysRemaining > 0 {
+            let syncedRemaining = Self.syncedRegressionDaysRemaining(
+                profile: updated,
+                history: relevantHistory,
+                asOf: referenceDate,
+                calendar: calendar
+            )
+            updated.regressionDaysRemaining = syncedRemaining
+            if syncedRemaining == 0, let restoreStage = updated.stageBeforeRegression {
+                updated.currentStage = restoreStage
+                updated.stageBeforeRegression = nil
+            }
+            return updated
+        }
+
+        if let restoreStage = updated.stageBeforeRegression {
+            updated.currentStage = restoreStage
+            updated.stageBeforeRegression = nil
+            return updated
+        }
+
+        // 2. Evaluate readiness / regression triggers.
+        let evaluation = evaluateReadiness(for: updated, asOf: referenceDate, calendar: calendar)
+
+        if evaluation.shouldRegress {
+            updated.stageBeforeRegression = updated.currentStage
+            updated.currentStage = updated.currentStage.previousStage ?? .ignition
+            updated.regressionDaysRemaining = Self.regressionReentryDays
+            return updated
+        }
+
+        if evaluation.isReadyToAdvance, let nextStage = updated.currentStage.nextStage {
+            updated.currentStage = nextStage
+        }
+
+        return updated
+    }
+
+    // MARK: - 48-Hour Movement-Pattern Recovery
+
+    public func patternsInRecovery(
+        for profile: UserProgressionProfile,
+        asOf referenceDate: Date
+    ) -> Set<MovementPattern> {
+        var recovering = Set<MovementPattern>()
+        for entry in profile.history {
+            guard entry.kind == .anchor,
+                  entry.completed,
+                  !entry.usedEmergencyOverride
+            else {
+                continue
+            }
+
+            let age = referenceDate.timeIntervalSince(entry.date)
+            guard age >= 0, age < Self.patternRecoveryWindowSeconds else {
+                continue
+            }
+
+            for pattern in entry.patternsWorked where pattern.isStrengthPattern {
+                recovering.insert(pattern)
+            }
+        }
+        return recovering
+    }
+
+    // MARK: - Workout Plan Assembly
+
+    public func generateWorkoutPlan(
+        kind: SessionKind,
+        for profile: UserProgressionProfile,
+        catalog: CalisthenicsCatalog,
+        asOf referenceDate: Date,
+        calendar: Calendar
+    ) -> WorkoutPlan {
+        let evaluation = evaluateReadiness(for: profile, asOf: referenceDate, calendar: calendar)
+        let stage = profile.currentStage
+        let weeksTendonPrep = evaluation.weeksTendonPrepElapsed
+        let isDeload = evaluation.isDeloadWeek
+        let isRegression = profile.regressionDaysRemaining > 0
+        let effectiveMaxTier = min(stage.maxExerciseTier, evaluation.tier4Unlocked ? 4 : 3)
+        let effectiveMinTier = min(stage.minExerciseTier, effectiveMaxTier)
+
+        switch kind {
+        case .anchor:
+            return buildAnchorPlan(
+                for: profile,
+                catalog: catalog,
+                stage: stage,
+                minTier: effectiveMinTier,
+                maxTier: effectiveMaxTier,
+                weeksTendonPrep: weeksTendonPrep,
+                isDeload: isDeload,
+                isRegression: isRegression,
+                asOf: referenceDate
+            )
+
+        case .morningWarmup:
+            return buildMorningWarmupPlan(
+                for: profile,
+                catalog: catalog,
+                stage: stage,
+                maxTier: min(2, effectiveMaxTier),
+                weeksTendonPrep: weeksTendonPrep,
+                isDeload: isDeload,
+                isRegression: isRegression
+            )
+
+        case .exerciseSnack:
+            return buildExerciseSnackPlan(
+                for: profile,
+                catalog: catalog,
+                stage: stage,
+                maxTier: effectiveMaxTier,
+                weeksTendonPrep: weeksTendonPrep,
+                isRegression: isRegression
+            )
+
+        case .activeRecovery:
+            return buildActiveRecoveryPlan(
+                for: profile,
+                catalog: catalog,
+                stage: stage,
+                weeksTendonPrep: weeksTendonPrep,
+                isRegression: isRegression
+            )
+        }
+    }
+
+    // MARK: - Plan Builders
+
+    private func buildAnchorPlan(
+        for profile: UserProgressionProfile,
+        catalog: CalisthenicsCatalog,
+        stage: ProgressionStage,
+        minTier: Int,
+        maxTier: Int,
+        weeksTendonPrep: Int,
+        isDeload: Bool,
+        isRegression: Bool,
+        asOf referenceDate: Date
+    ) -> WorkoutPlan {
+        let baseSeconds = stage.anchorDurationMinutes * 60
+        let adjustedBaseSeconds = isDeload
+            ? Int((Double(baseSeconds) * Self.deloadVolumeMultiplier).rounded())
+            : baseSeconds
+        let debtMinutes = max(0, min(profile.exerciseDebtMinutes, max(0, profile.maxExerciseDebtMinutes)))
+        let targetDurationSeconds = adjustedBaseSeconds + debtMinutes * 60
+
+        let recoveringPatterns = patternsInRecovery(for: profile, asOf: referenceDate)
+        let candidatePatterns = selectAnchorPatterns(
+            recovering: recoveringPatterns,
+            profile: profile,
+            catalog: catalog,
+            minTier: minTier,
+            maxTier: maxTier,
+            weeksTendonPrep: weeksTendonPrep,
+            asOf: referenceDate
+        )
+
+        var candidatesByPattern: [MovementPattern: [ExerciseSpec]] = [:]
+        var activePatterns: [MovementPattern] = []
+        for pattern in candidatePatterns {
+            let exercises = eligibleExercises(
+                for: pattern,
+                minTier: minTier,
+                maxTier: maxTier,
+                equipment: profile.equipment,
+                weeksTendonPrep: weeksTendonPrep,
+                catalog: catalog,
+                preferNonActiveRecovery: true
+            )
+            if !exercises.isEmpty {
+                candidatesByPattern[pattern] = exercises
+                activePatterns.append(pattern)
+            }
+        }
+
+        // Last-resort fallback if strength patterns had no eligible entries in a minimal catalog.
+        if activePatterns.isEmpty {
+            let fallback = eligibleExercises(
+                for: .cardioMobility,
+                minTier: 1,
+                maxTier: maxTier,
+                equipment: profile.equipment,
+                weeksTendonPrep: weeksTendonPrep,
+                catalog: catalog,
+                preferNonActiveRecovery: false
+            )
+            if !fallback.isEmpty {
+                candidatesByPattern[.cardioMobility] = fallback
+                activePatterns = [.cardioMobility]
+            }
+        }
+
+        guard !activePatterns.isEmpty, targetDurationSeconds > 0 else {
+            return WorkoutPlan(
+                kind: .anchor,
+                stage: stage,
+                stations: [],
+                totalDurationSeconds: 0,
+                debtMinutesIncluded: debtMinutes,
+                isDeloadAdjusted: isDeload,
+                isRegressionAdjusted: isRegression,
+                scheduledPatterns: [],
+                framingMessage: "No eligible exercises found for your current equipment settings."
+            )
+        }
+
+        let workSec = stage.workIntervalSeconds
+        let restSec = stage.restIntervalSeconds
+        let stations = assembleTimedStations(
+            patterns: activePatterns,
+            candidatesByPattern: candidatesByPattern,
+            targetDurationSeconds: targetDurationSeconds,
+            workSeconds: workSec,
+            restSeconds: restSec
+        )
+
+        let actualTotal = stations.reduce(0) { $0 + $1.totalSeconds }
+        let scheduledPatterns = Self.orderedUniquePatterns(from: stations)
+        let framingMessage = Self.anchorFramingMessage(
+            stage: stage,
+            totalDurationSeconds: actualTotal,
+            debtMinutes: debtMinutes,
+            isDeload: isDeload,
+            isRegression: isRegression,
+            regressionDaysRemaining: profile.regressionDaysRemaining
+        )
+
+        return WorkoutPlan(
+            kind: .anchor,
+            stage: stage,
+            stations: stations,
+            totalDurationSeconds: actualTotal,
+            debtMinutesIncluded: debtMinutes,
+            isDeloadAdjusted: isDeload,
+            isRegressionAdjusted: isRegression,
+            scheduledPatterns: scheduledPatterns,
+            framingMessage: framingMessage
+        )
+    }
+
+    private func buildMorningWarmupPlan(
+        for profile: UserProgressionProfile,
+        catalog: CalisthenicsCatalog,
+        stage: ProgressionStage,
+        maxTier: Int,
+        weeksTendonPrep: Int,
+        isDeload: Bool,
+        isRegression: Bool
+    ) -> WorkoutPlan {
+        let baseSeconds = Self.morningWarmupDurationSeconds
+        let targetDurationSeconds = isDeload
+            ? Int((Double(baseSeconds) * Self.deloadVolumeMultiplier).rounded())
+            : baseSeconds
+
+        let warmupOrder: [MovementPattern] = [.cardioMobility, .pull, .hinge, .squat]
+        var candidatesByPattern: [MovementPattern: [ExerciseSpec]] = [:]
+        var activePatterns: [MovementPattern] = []
+
+        for pattern in warmupOrder {
+            let exercises = eligibleExercises(
+                for: pattern,
+                minTier: 1,
+                maxTier: max(1, maxTier),
+                equipment: profile.equipment,
+                weeksTendonPrep: weeksTendonPrep,
+                catalog: catalog,
+                preferNonActiveRecovery: false,
+                preferLowerTier: true
+            )
+            if !exercises.isEmpty {
+                candidatesByPattern[pattern] = exercises
+                activePatterns.append(pattern)
+            }
+        }
+
+        guard !activePatterns.isEmpty else {
+            return WorkoutPlan(
+                kind: .morningWarmup,
+                stage: stage,
+                stations: [],
+                totalDurationSeconds: 0,
+                isDeloadAdjusted: isDeload,
+                isRegressionAdjusted: isRegression,
+                scheduledPatterns: [],
+                framingMessage: "No eligible warm-up exercises available."
+            )
+        }
+
+        let stations = assembleTimedStations(
+            patterns: activePatterns,
+            candidatesByPattern: candidatesByPattern,
+            targetDurationSeconds: targetDurationSeconds,
+            workSeconds: 30,
+            restSeconds: 30
+        )
+        let actualTotal = stations.reduce(0) { $0 + $1.totalSeconds }
+
+        return WorkoutPlan(
+            kind: .morningWarmup,
+            stage: stage,
+            stations: stations,
+            totalDurationSeconds: actualTotal,
+            debtMinutesIncluded: 0,
+            isDeloadAdjusted: isDeload,
+            isRegressionAdjusted: isRegression,
+            scheduledPatterns: Self.orderedUniquePatterns(from: stations),
+            framingMessage: "Morning wave warm-up — loosen joints and prime posture before your afternoon anchor."
+        )
+    }
+
+    private func buildExerciseSnackPlan(
+        for profile: UserProgressionProfile,
+        catalog: CalisthenicsCatalog,
+        stage: ProgressionStage,
+        maxTier: Int,
+        weeksTendonPrep: Int,
+        isRegression: Bool
+    ) -> WorkoutPlan {
+        let targetDurationSeconds = stage.snackDurationSeconds
+        let snackOrder: [MovementPattern] = [.cardioMobility, .pull, .squat, .hinge]
+        var candidatesByPattern: [MovementPattern: [ExerciseSpec]] = [:]
+        var activePatterns: [MovementPattern] = []
+
+        for pattern in snackOrder {
+            let exercises = eligibleExercises(
+                for: pattern,
+                minTier: 1,
+                maxTier: maxTier,
+                equipment: profile.equipment,
+                weeksTendonPrep: weeksTendonPrep,
+                catalog: catalog,
+                preferNonActiveRecovery: false,
+                preferLowerTier: stage <= .momentum
+            )
+            if !exercises.isEmpty {
+                candidatesByPattern[pattern] = exercises
+                activePatterns.append(pattern)
+                if pattern == .cardioMobility && exercises.count >= 1 {
+                    // Prefer light cardio/mobility + 1 posture pattern for crisp 60-90s breaks.
+                    continue
+                }
+                if activePatterns.count >= 2 {
+                    break
+                }
+            }
+        }
+
+        guard !activePatterns.isEmpty else {
+            return WorkoutPlan(
+                kind: .exerciseSnack,
+                stage: stage,
+                stations: [],
+                totalDurationSeconds: 0,
+                isRegressionAdjusted: isRegression,
+                scheduledPatterns: [],
+                framingMessage: "No eligible snack exercises available."
+            )
+        }
+
+        let stations: [WorkoutStation]
+        if targetDurationSeconds <= 60 {
+            let primaryPattern = activePatterns[0]
+            let exercise = candidatesByPattern[primaryPattern]![0]
+            stations = [
+                WorkoutStation(
+                    exerciseId: exercise.id,
+                    exerciseName: exercise.name,
+                    pattern: exercise.pattern,
+                    tier: exercise.tier,
+                    workSeconds: max(1, targetDurationSeconds - 15),
+                    restSeconds: min(15, targetDurationSeconds - 1),
+                    roundIndex: 1
+                )
+            ]
+        } else {
+            // Split 75s or 90s into two brisk movement stations summing exactly to targetDurationSeconds.
+            let firstTotal = targetDurationSeconds / 2
+            let secondTotal = targetDurationSeconds - firstTotal
+            let patternA = activePatterns[0]
+            let patternB = activePatterns.count > 1 ? activePatterns[1] : activePatterns[0]
+            let listA = candidatesByPattern[patternA]!
+            let listB = candidatesByPattern[patternB]!
+            let exA = listA[0]
+            let exB = (patternA == patternB && listB.count > 1) ? listB[1] : listB[0]
+            let restA = min(10, max(0, firstTotal - 20))
+            let restB = min(10, max(0, secondTotal - 20))
+            stations = [
+                WorkoutStation(
+                    exerciseId: exA.id,
+                    exerciseName: exA.name,
+                    pattern: exA.pattern,
+                    tier: exA.tier,
+                    workSeconds: firstTotal - restA,
+                    restSeconds: restA,
+                    roundIndex: 1
+                ),
+                WorkoutStation(
+                    exerciseId: exB.id,
+                    exerciseName: exB.name,
+                    pattern: exB.pattern,
+                    tier: exB.tier,
+                    workSeconds: secondTotal - restB,
+                    restSeconds: restB,
+                    roundIndex: 1
+                )
+            ]
+        }
+
+        let actualTotal = stations.reduce(0) { $0 + $1.totalSeconds }
+        return WorkoutPlan(
+            kind: .exerciseSnack,
+            stage: stage,
+            stations: stations,
+            totalDurationSeconds: actualTotal,
+            debtMinutesIncluded: 0,
+            isDeloadAdjusted: false,
+            isRegressionAdjusted: isRegression,
+            scheduledPatterns: Self.orderedUniquePatterns(from: stations),
+            framingMessage: "Quick \(actualTotal)-second sedentary break — reset posture and circulation."
+        )
+    }
+
+    private func buildActiveRecoveryPlan(
+        for profile: UserProgressionProfile,
+        catalog: CalisthenicsCatalog,
+        stage: ProgressionStage,
+        weeksTendonPrep: Int,
+        isRegression: Bool
+    ) -> WorkoutPlan {
+        var recoveryCandidates = catalog.activeRecoveryExercises
+            .filter { $0.isEligible(for: profile.equipment, weeksTendonPrep: weeksTendonPrep) }
+            .sorted { lhs, rhs in
+                if lhs.tier != rhs.tier { return lhs.tier < rhs.tier }
+                return lhs.id < rhs.id
+            }
+
+        if recoveryCandidates.isEmpty {
+            recoveryCandidates = catalog.eligibleExercises(
+                pattern: .cardioMobility,
+                minTier: 1,
+                maxTier: 2,
+                equipment: profile.equipment,
+                weeksTendonPrep: weeksTendonPrep
+            )
+            .sorted { lhs, rhs in
+                if lhs.tier != rhs.tier { return lhs.tier < rhs.tier }
+                return lhs.id < rhs.id
+            }
+        }
+
+        if recoveryCandidates.isEmpty {
+            recoveryCandidates = catalog.eligibleExercises(
+                minTier: 1,
+                maxTier: 1,
+                equipment: profile.equipment,
+                weeksTendonPrep: weeksTendonPrep
+            )
+            .sorted { $0.id < $1.id }
+        }
+
+        guard !recoveryCandidates.isEmpty else {
+            return WorkoutPlan(
+                kind: .activeRecovery,
+                stage: stage,
+                stations: [],
+                totalDurationSeconds: 0,
+                isRegressionAdjusted: isRegression,
+                scheduledPatterns: [],
+                framingMessage: "Active Recovery swap — no eligible exercises available for current settings."
+            )
+        }
+
+        let stationCount = Self.activeRecoveryDurationSeconds / 60
+        var stations: [WorkoutStation] = []
+        stations.reserveCapacity(stationCount)
+
+        for idx in 0..<stationCount {
+            let exercise = recoveryCandidates[idx % recoveryCandidates.count]
+            stations.append(
+                WorkoutStation(
+                    exerciseId: exercise.id,
+                    exerciseName: exercise.name,
+                    pattern: exercise.pattern,
+                    tier: exercise.tier,
+                    workSeconds: 40,
+                    restSeconds: 20,
+                    roundIndex: (idx / recoveryCandidates.count) + 1
+                )
+            )
+        }
+
+        let actualTotal = stations.reduce(0) { $0 + $1.totalSeconds }
+        return WorkoutPlan(
+            kind: .activeRecovery,
+            stage: stage,
+            stations: stations,
+            totalDurationSeconds: actualTotal,
+            debtMinutesIncluded: 0,
+            isDeloadAdjusted: false,
+            isRegressionAdjusted: isRegression,
+            scheduledPatterns: Self.orderedUniquePatterns(from: stations),
+            framingMessage: "Active Recovery swap — gentle, verified mobility to keep blood flowing while your body recovers."
+        )
+    }
+
+    // MARK: - Pattern Selection & Station Assembly Helpers
+
+    private func selectAnchorPatterns(
+        recovering: Set<MovementPattern>,
+        profile: UserProgressionProfile,
+        catalog: CalisthenicsCatalog,
+        minTier: Int,
+        maxTier: Int,
+        weeksTendonPrep: Int,
+        asOf referenceDate: Date
+    ) -> [MovementPattern] {
+        let splitAReady = Self.splitAPatterns.filter { !recovering.contains($0) }
+        let splitBReady = Self.splitBPatterns.filter { !recovering.contains($0) }
+
+        let splitAEligible = splitAReady.filter {
+            !eligibleExercises(
+                for: $0,
+                minTier: minTier,
+                maxTier: maxTier,
+                equipment: profile.equipment,
+                weeksTendonPrep: weeksTendonPrep,
+                catalog: catalog,
+                preferNonActiveRecovery: true
+            ).isEmpty
+        }
+        let splitBEligible = splitBReady.filter {
+            !eligibleExercises(
+                for: $0,
+                minTier: minTier,
+                maxTier: maxTier,
+                equipment: profile.equipment,
+                weeksTendonPrep: weeksTendonPrep,
+                catalog: catalog,
+                preferNonActiveRecovery: true
+            ).isEmpty
+        }
+
+        // If both splits are fully recovered (e.g., Day 0 or after a 48h+ rest), alternate
+        // deterministically opposite the most recent completed anchor split.
+        if !splitAEligible.isEmpty && !splitBEligible.isEmpty {
+            if let lastAnchor = profile.history
+                .filter({ $0.date <= referenceDate && $0.kind == .anchor && $0.completed && !$0.usedEmergencyOverride })
+                .max(by: { $0.date < $1.date }) {
+                let lastPatterns = Set(lastAnchor.patternsWorked)
+                let lastOverlapA = lastPatterns.intersection(Self.splitAPatterns).count
+                let lastOverlapB = lastPatterns.intersection(Self.splitBPatterns).count
+                if lastOverlapA > lastOverlapB {
+                    return splitBEligible
+                }
+            }
+            return splitAEligible
+        }
+
+        if !splitAEligible.isEmpty {
+            return splitAEligible
+        }
+        if !splitBEligible.isEmpty {
+            return splitBEligible
+        }
+
+        // Edge case: all strength patterns were worked within 48h (e.g., 47h turnaround).
+        // Pick whichever split was worked least recently so consecutive days still alternate.
+        let lastWorkedByPattern = Self.lastWorkedAnchorDateByPattern(
+            history: profile.history,
+            asOf: referenceDate
+        )
+        let splitALatest = Self.splitAPatterns.compactMap { lastWorkedByPattern[$0] }.max() ?? .distantPast
+        let splitBLatest = Self.splitBPatterns.compactMap { lastWorkedByPattern[$0] }.max() ?? .distantPast
+
+        let preferredFallbackSplit = splitALatest <= splitBLatest ? Self.splitAPatterns : Self.splitBPatterns
+        let secondaryFallbackSplit = splitALatest <= splitBLatest ? Self.splitBPatterns : Self.splitAPatterns
+
+        let filteredPreferred = preferredFallbackSplit.filter {
+            !eligibleExercises(
+                for: $0,
+                minTier: minTier,
+                maxTier: maxTier,
+                equipment: profile.equipment,
+                weeksTendonPrep: weeksTendonPrep,
+                catalog: catalog,
+                preferNonActiveRecovery: true
+            ).isEmpty
+        }
+        if !filteredPreferred.isEmpty {
+            return filteredPreferred
+        }
+
+        let filteredSecondary = secondaryFallbackSplit.filter {
+            !eligibleExercises(
+                for: $0,
+                minTier: minTier,
+                maxTier: maxTier,
+                equipment: profile.equipment,
+                weeksTendonPrep: weeksTendonPrep,
+                catalog: catalog,
+                preferNonActiveRecovery: true
+            ).isEmpty
+        }
+        return filteredSecondary
+    }
+
+    private func eligibleExercises(
+        for pattern: MovementPattern,
+        minTier: Int,
+        maxTier: Int,
+        equipment: UserEquipmentConfig,
+        weeksTendonPrep: Int,
+        catalog: CalisthenicsCatalog,
+        preferNonActiveRecovery: Bool,
+        preferLowerTier: Bool = false
+    ) -> [ExerciseSpec] {
+        var matches = catalog.eligibleExercises(
+            pattern: pattern,
+            minTier: minTier,
+            maxTier: maxTier,
+            equipment: equipment,
+            weeksTendonPrep: weeksTendonPrep
+        )
+
+        if preferNonActiveRecovery {
+            let nonRecovery = matches.filter { !$0.isActiveRecovery }
+            if !nonRecovery.isEmpty {
+                matches = nonRecovery
+            }
+        }
+
+        // If the stage's preferred tier band has no matches under current equipment/mat flags,
+        // widen downward to Tier 1...maxTier while still honoring all safety/gear/tendon gates.
+        if matches.isEmpty && minTier > 1 {
+            matches = catalog.eligibleExercises(
+                pattern: pattern,
+                minTier: 1,
+                maxTier: maxTier,
+                equipment: equipment,
+                weeksTendonPrep: weeksTendonPrep
+            )
+            if preferNonActiveRecovery {
+                let nonRecovery = matches.filter { !$0.isActiveRecovery }
+                if !nonRecovery.isEmpty {
+                    matches = nonRecovery
+                }
+            }
+        }
+
+        return matches.sorted { lhs, rhs in
+            if lhs.tier != rhs.tier {
+                return preferLowerTier ? lhs.tier < rhs.tier : lhs.tier > rhs.tier
+            }
+            if lhs.requiresOptionalGear != rhs.requiresOptionalGear {
+                return lhs.requiresOptionalGear && !rhs.requiresOptionalGear
+            }
+            return lhs.id < rhs.id
+        }
+    }
+
+    private func assembleTimedStations(
+        patterns: [MovementPattern],
+        candidatesByPattern: [MovementPattern: [ExerciseSpec]],
+        targetDurationSeconds: Int,
+        workSeconds: Int,
+        restSeconds: Int
+    ) -> [WorkoutStation] {
+        let stationCycleSeconds = max(1, workSeconds + restSeconds)
+        let fullStationCount = targetDurationSeconds / stationCycleSeconds
+        let remainderSeconds = targetDurationSeconds % stationCycleSeconds
+
+        var stations: [WorkoutStation] = []
+        stations.reserveCapacity(fullStationCount + (remainderSeconds > 0 ? 1 : 0))
+
+        var occurrenceByPattern: [MovementPattern: Int] = [:]
+
+        for idx in 0..<fullStationCount {
+            let pattern = patterns[idx % patterns.count]
+            let candidates = candidatesByPattern[pattern]!
+            let occurrence = occurrenceByPattern[pattern, default: 0]
+            occurrenceByPattern[pattern] = occurrence + 1
+
+            let exercise = candidates[occurrence % candidates.count]
+            let roundIndex = (idx / patterns.count) + 1
+            stations.append(
+                WorkoutStation(
+                    exerciseId: exercise.id,
+                    exerciseName: exercise.name,
+                    pattern: exercise.pattern,
+                    tier: exercise.tier,
+                    workSeconds: workSeconds,
+                    restSeconds: restSeconds,
+                    roundIndex: roundIndex
+                )
+            )
+        }
+
+        if remainderSeconds > 0 {
+            let idx = fullStationCount
+            let pattern = patterns[idx % patterns.count]
+            let candidates = candidatesByPattern[pattern]!
+            let occurrence = occurrenceByPattern[pattern, default: 0]
+            let exercise = candidates[occurrence % candidates.count]
+            let roundIndex = (idx / patterns.count) + 1
+
+            let workRatio = Double(workSeconds) / Double(stationCycleSeconds)
+            let partialWork = max(1, Int((Double(remainderSeconds) * workRatio).rounded()))
+            let clampedWork = min(partialWork, remainderSeconds)
+            let partialRest = remainderSeconds - clampedWork
+
+            stations.append(
+                WorkoutStation(
+                    exerciseId: exercise.id,
+                    exerciseName: exercise.name,
+                    pattern: exercise.pattern,
+                    tier: exercise.tier,
+                    workSeconds: clampedWork,
+                    restSeconds: partialRest,
+                    roundIndex: roundIndex
+                )
+            )
+        }
+
+        return stations
+    }
+
+    // MARK: - Internal / Static Calculation Helpers
+
+    static func elapsedCalendarDays(
+        from startDate: Date,
+        to referenceDate: Date,
+        calendar: Calendar
+    ) -> Int {
+        guard referenceDate >= startDate else { return 0 }
+        return max(0, calendar.dateComponents([.day], from: startDate, to: referenceDate).day ?? 0)
+    }
+
+    static func isDeloadWeek(
+        startedAt: Date,
+        asOf referenceDate: Date,
+        calendar: Calendar
+    ) -> Bool {
+        let elapsedDays = elapsedCalendarDays(from: startedAt, to: referenceDate, calendar: calendar)
+        let trainingWeekNumber = (elapsedDays / 7) + 1
+        return trainingWeekNumber > 0 && trainingWeekNumber % deloadWeekInterval == 0
+    }
+
+    static func isQualifyingCompletion(_ entry: SessionLogEntry) -> Bool {
+        entry.completed
+            && !entry.usedEmergencyOverride
+            && (entry.kind == .anchor || entry.kind == .activeRecovery)
+    }
+
+    private static func entriesInRollingWindow(
+        from sortedHistory: [SessionLogEntry],
+        days: Int,
+        endingOn referenceDate: Date,
+        calendar: Calendar
+    ) -> [SessionLogEntry] {
+        let refDayStart = calendar.startOfDay(for: referenceDate)
+        guard let windowStart = calendar.date(byAdding: .day, value: -(days - 1), to: refDayStart) else {
+            return sortedHistory
+        }
+        return sortedHistory.filter { $0.date >= windowStart && $0.date <= referenceDate }
+    }
+
+    private static func distinctQualifyingDayCount(
+        in entries: [SessionLogEntry],
+        calendar: Calendar
+    ) -> Int {
+        var days = Set<Date>()
+        for entry in entries where isQualifyingCompletion(entry) {
+            days.insert(calendar.startOfDay(for: entry.date))
+        }
+        return days.count
+    }
+
+    private static func averageLoggedRPE(in entries: [SessionLogEntry]) -> Double? {
+        let rpeValues = entries.compactMap { entry -> Double? in
+            guard entry.completed, !entry.usedEmergencyOverride, let rpe = entry.reportedRPE else {
+                return nil
+            }
+            return Double(rpe)
+        }
+        guard !rpeValues.isEmpty else { return nil }
+        return rpeValues.reduce(0, +) / Double(rpeValues.count)
+    }
+
+    private static func computeRollingSnoozeRate(
+        in entries: [SessionLogEntry],
+        calendar: Calendar
+    ) -> Double {
+        let primaryCompletions = entries.filter(isQualifyingCompletion).count
+
+        // Group by calendar day to prevent double-counting when both handleSnoozeOrOverride
+        // and SessionLogEntry.snoozeCountBeforeCompletion record the same day's snoozes.
+        var incompleteSnoozesByDay: [Date: Int] = [:]
+        var completedSnoozesByDay: [Date: Int] = [:]
+
+        for entry in entries where !entry.usedEmergencyOverride {
+            let day = calendar.startOfDay(for: entry.date)
+            if entry.completed {
+                completedSnoozesByDay[day, default: 0] += max(0, entry.snoozeCountBeforeCompletion)
+            } else if entry.snoozeCountBeforeCompletion > 0 {
+                incompleteSnoozesByDay[day, default: 0] += entry.snoozeCountBeforeCompletion
+            }
+        }
+
+        let allDays = Set(incompleteSnoozesByDay.keys).union(completedSnoozesByDay.keys)
+        var totalSnoozes = 0
+        for day in allDays {
+            totalSnoozes += max(incompleteSnoozesByDay[day, default: 0], completedSnoozesByDay[day, default: 0])
+        }
+
+        if primaryCompletions == 0 {
+            return totalSnoozes > 0 ? 1.0 : 0.0
+        }
+        return min(1.0, Double(totalSnoozes) / Double(primaryCompletions))
+    }
+
+    private static func computeRollingAverageFormScore(
+        for stage: ProgressionStage,
+        history: [SessionLogEntry],
+        rollingWindowEntries: [SessionLogEntry]
+    ) -> Double {
+        let targetSessions: [SessionLogEntry]
+        if stage == .momentum {
+            let tenMinAnchors = history.filter {
+                $0.kind == .anchor
+                    && $0.completed
+                    && !$0.usedEmergencyOverride
+                    && $0.durationSeconds >= 10 * 60
+            }
+            if !tenMinAnchors.isEmpty {
+                targetSessions = Array(tenMinAnchors.suffix(10))
+            } else {
+                targetSessions = Array(rollingWindowEntries.filter(isQualifyingCompletion).suffix(10))
+            }
+        } else {
+            let anchors = history.filter {
+                $0.kind == .anchor && $0.completed && !$0.usedEmergencyOverride
+            }
+            if !anchors.isEmpty {
+                targetSessions = Array(anchors.suffix(10))
+            } else {
+                targetSessions = Array(rollingWindowEntries.filter(isQualifyingCompletion).suffix(10))
+            }
+        }
+
+        guard !targetSessions.isEmpty else { return 0.0 }
+        let sum = targetSessions.reduce(0.0) { $0 + $1.averageFormScore }
+        return sum / Double(targetSessions.count)
+    }
+
+    private static func computeConsecutiveMissedDays(
+        startedAt: Date,
+        history: [SessionLogEntry],
+        asOf referenceDate: Date,
+        calendar: Calendar
+    ) -> Int {
+        let startDay = calendar.startOfDay(for: startedAt)
+        let refDay = calendar.startOfDay(for: referenceDate)
+        guard refDay > startDay else { return 0 }
+
+        var completedDays = Set<Date>()
+        for entry in history where isQualifyingCompletion(entry) {
+            completedDays.insert(calendar.startOfDay(for: entry.date))
+        }
+
+        // If today already has a qualifying completion, there is no active missed-day streak.
+        if completedDays.contains(refDay) {
+            return 0
+        }
+
+        var missed = 0
+        var cursor = calendar.date(byAdding: .day, value: -1, to: refDay)
+
+        while let day = cursor, day >= startDay {
+            if completedDays.contains(day) {
+                break
+            }
+            missed += 1
+            cursor = calendar.date(byAdding: .day, value: -1, to: day)
+        }
+
+        return missed
+    }
+
+    /// Synchronizes `regressionDaysRemaining` when a caller appends completed entries
+    /// directly to `profile.history` without going through `LockPolicyEngine.recordCompletion`,
+    /// while remaining idempotent (never double-decrementing) when `recordCompletion` was used.
+    private static func syncedRegressionDaysRemaining(
+        profile: UserProgressionProfile,
+        history: [SessionLogEntry],
+        asOf referenceDate: Date,
+        calendar: Calendar
+    ) -> Int {
+        guard profile.regressionDaysRemaining > 0 else { return 0 }
+
+        let startDay = calendar.startOfDay(for: profile.startedAt)
+        let refDay = calendar.startOfDay(for: referenceDate)
+        let completedDays = Array(
+            Set(history.filter(isQualifyingCompletion).map { calendar.startOfDay(for: $0.date) })
+        ).sorted()
+
+        guard !completedDays.isEmpty else {
+            return profile.regressionDaysRemaining
+        }
+
+        // Find the most recent gap of >= 3 consecutive missed days (either from startedAt or between completions).
+        var lastGapEndIndex: Int? = nil
+
+        if let firstDay = completedDays.first {
+            let initialGap = calendar.dateComponents([.day], from: startDay, to: firstDay).day ?? 0
+            if initialGap >= Self.missedDaysForRegression {
+                lastGapEndIndex = 0
+            }
+        }
+
+        if completedDays.count >= 2 {
+            for idx in 1..<completedDays.count {
+                let prev = completedDays[idx - 1]
+                let curr = completedDays[idx]
+                let dayDelta = calendar.dateComponents([.day], from: prev, to: curr).day ?? 0
+                let missedBetween = dayDelta - 1
+                if missedBetween >= Self.missedDaysForRegression {
+                    lastGapEndIndex = idx
+                }
+            }
+        }
+
+        guard let reentryStartIndex = lastGapEndIndex else {
+            return profile.regressionDaysRemaining
+        }
+
+        let reentryCompletedCount = completedDays[reentryStartIndex...]
+            .filter { $0 <= refDay }
+            .count
+
+        let derivedRemaining = max(0, Self.regressionReentryDays - reentryCompletedCount)
+        return min(profile.regressionDaysRemaining, derivedRemaining)
+    }
+
+    private static func lastWorkedAnchorDateByPattern(
+        history: [SessionLogEntry],
+        asOf referenceDate: Date
+    ) -> [MovementPattern: Date] {
+        var latest: [MovementPattern: Date] = [:]
+        for entry in history where entry.date <= referenceDate
+            && entry.kind == .anchor
+            && entry.completed
+            && !entry.usedEmergencyOverride {
+            for pattern in entry.patternsWorked where pattern.isStrengthPattern {
+                if let existing = latest[pattern] {
+                    if entry.date > existing {
+                        latest[pattern] = entry.date
+                    }
+                } else {
+                    latest[pattern] = entry.date
+                }
+            }
+        }
+        return latest
+    }
+
+    private static func orderedUniquePatterns(from stations: [WorkoutStation]) -> [MovementPattern] {
+        var seen = Set<MovementPattern>()
+        var result: [MovementPattern] = []
+        for station in stations {
+            if seen.insert(station.pattern).inserted {
+                result.append(station.pattern)
+            }
+        }
+        return result
+    }
+
+    private static func anchorFramingMessage(
+        stage: ProgressionStage,
+        totalDurationSeconds: Int,
+        debtMinutes: Int,
+        isDeload: Bool,
+        isRegression: Bool,
+        regressionDaysRemaining: Int
+    ) -> String {
+        let minutes = max(1, Int((Double(totalDurationSeconds) / 60.0).rounded()))
+        let debtSuffix = debtMinutes > 0 ? " (includes +\(debtMinutes)m carried Exercise Debt)" : ""
+
+        if isRegression {
+            return "Welcome back — gentle \(minutes)-min \(stage.displayName) re-entry session (\(regressionDaysRemaining) re-entry day(s) left)\(debtSuffix)."
+        }
+        if isDeload {
+            return "Deload week (−30% volume) — enjoy a restorative \(minutes)-min \(stage.displayName) session\(debtSuffix)."
+        }
+        return "Your \(minutes)-min \(stage.displayName) reset is ready — pick Floor or Standing Quiet and keep 2–3 reps in reserve\(debtSuffix)."
+    }
+}
