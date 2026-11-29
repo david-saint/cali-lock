@@ -2,6 +2,7 @@
 .build/
 .swiftpm/
 DerivedData/
+Apps/*/build/
 
 # macOS & Finder metadata
 .DS_Store

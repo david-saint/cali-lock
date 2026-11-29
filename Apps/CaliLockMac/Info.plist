@@ -1,0 +1,40 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>CFBundleDevelopmentRegion</key>
+	<string>en</string>
+	<key>CFBundleDisplayName</key>
+	<string>CaliLock</string>
+	<key>CFBundleExecutable</key>
+	<string>CaliLockMac</string>
+	<key>CFBundleIdentifier</key>
+	<string>com.saint.calilock</string>
+	<key>CFBundleInfoDictionaryVersion</key>
+	<string>6.0</string>
+	<key>CFBundleName</key>
+	<string>CaliLock</string>
+	<key>CFBundlePackageType</key>
+	<string>APPL</string>
+	<key>CFBundleShortVersionString</key>
+	<string>0.1.0</string>
+	<key>CFBundleVersion</key>
+	<string>1</string>
+	<key>LSMinimumSystemVersion</key>
+	<string>15.0</string>
+	<key>LSUIElement</key>
+	<true/>
+	<key>NSBonjourServices</key>
+	<array>
+		<string>_calilock._tcp</string>
+	</array>
+	<key>NSCalendarsFullAccessUsageDescription</key>
+	<string>CaliLock checks your calendar for active meetings so scheduled workout locks automatically defer until 2 minutes after your meeting ends.</string>
+	<key>NSCalendarsUsageDescription</key>
+	<string>CaliLock checks your calendar for active meetings so scheduled workout locks automatically defer until 2 minutes after your meeting ends.</string>
+	<key>NSCameraUsageDescription</key>
+	<string>CaliLock uses your camera strictly on-device with Apple Vision body pose tracking to verify calisthenics repetitions and alignment.</string>
+	<key>NSLocalNetworkUsageDescription</key>
+	<string>CaliLock discovers your Apple Watch companion over local Bonjour networking to stream live heart-rate and motion verification telemetry.</string>
+</dict>
+</plist>
