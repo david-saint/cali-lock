@@ -656,7 +656,8 @@ public final class AppSessionCoordinator {
 
         guard stationPhase == .work else { return }
 
-        lastSensorTimestamp = frame.poseFrame.timestamp
+        let ingestTimestamp = monotonicNowProvider()
+        lastSensorTimestamp = ingestTimestamp
 
         if frame.poseResult.repIncremented && frame.poseResult.repCount > lastAnnouncedRepCount {
             lastAnnouncedRepCount = frame.poseResult.repCount
@@ -664,13 +665,13 @@ public final class AppSessionCoordinator {
         }
 
         if let fault = frame.activeFaults.first {
-            audioCoach.announceFormFault(fault, at: frame.poseFrame.timestamp)
+            audioCoach.announceFormFault(fault, at: ingestTimestamp)
         }
 
         if let snapshot = fusionEngine?.ingest(
             pose: frame.poseResult,
             watch: nil,
-            at: frame.poseFrame.timestamp
+            at: ingestTimestamp
         ) {
             let quality = frame.poseResult.isPoseVisible ? frame.poseResult.frameQualityScore : nil
             applyFusionSnapshot(snapshot, poseQuality: quality)
@@ -682,11 +683,12 @@ public final class AppSessionCoordinator {
         latestWatchSample = sample
         guard isLocked, stationPhase == .work else { return }
 
-        lastSensorTimestamp = sample.timestamp
+        let ingestTimestamp = monotonicNowProvider()
+        lastSensorTimestamp = ingestTimestamp
         if let snapshot = fusionEngine?.ingest(
             pose: nil,
             watch: sample,
-            at: sample.timestamp
+            at: ingestTimestamp
         ) {
             applyFusionSnapshot(snapshot, poseQuality: nil)
         }

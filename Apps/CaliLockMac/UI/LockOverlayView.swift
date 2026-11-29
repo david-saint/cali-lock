@@ -80,6 +80,9 @@ public struct LockOverlayView: View {
             .padding(.vertical, 34)
         }
         .preferredColorScheme(.dark)
+        .onDisappear {
+            cancelStrictOverrideHold()
+        }
     }
 
     // MARK: - Left Column (Camera + Skeleton Protractor + Watch/Sensor Telemetry)

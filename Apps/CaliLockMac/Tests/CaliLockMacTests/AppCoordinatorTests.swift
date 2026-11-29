@@ -967,4 +967,93 @@ struct AppCoordinatorTests {
         #expect(token.sensorMode == .watchOnly)
         #expect(LockPolicyEngine.verifyToken(token) == true)
     }
+
+    @Test("Cross-device clock domains normalize onto monotonic host clock and stay bothActive until unlock")
+    func crossDeviceClockDomainsNormalizeAndUnlock() async throws {
+        let fixture = try CoordinatorFixture.make()
+        defer { fixture.cleanup() }
+
+        fixture.coordinator.startSession(kind: .exerciseSnack)
+        let plan = try #require(fixture.coordinator.activePlan)
+        let station = try #require(plan.stations.first)
+        #expect(fixture.coordinator.isLocked == true)
+
+        var observedBothActiveCount = 0
+        var maxElapsedValidSeconds: TimeInterval = 0
+
+        // Vision emits CMSampleBuffer PTS (~14,500s) while Watch emits Unix epoch (~1.7676e9s),
+        // and the coordinator normalizes both onto host monotonic time (clock.monotonic).
+        for second in 0...(station.workSeconds + 1) {
+            guard fixture.coordinator.isLocked else { break }
+            let monoTS = TimeInterval(second)
+            let visionPTS = 14_500.0 + monoTS
+            let watchUnixEpoch = 1_767_600_000.0 + monoTS
+
+            fixture.clock.monotonic = monoTS
+
+            let poseFrame = PoseFrame(
+                timestamp: visionPTS,
+                joints: [
+                    .leftShoulder: JointPoint(x: 0.45, y: 0.72),
+                    .leftElbow: JointPoint(x: 0.50, y: 0.52),
+                    .leftWrist: JointPoint(x: 0.54, y: 0.35)
+                ]
+            )
+            let poseResult = PoseFrameResult(
+                timestamp: visionPTS,
+                trackingMode: .isotonicRep,
+                primaryAngleDeg: 105,
+                phase: .bottom,
+                frameQualityScore: 0.92,
+                isPoseVisible: true,
+                averageConfidence: 0.9
+            )
+            let overlay = VisionOverlayFrame(
+                poseFrame: poseFrame,
+                poseResult: poseResult,
+                primaryTripletPoints: [
+                    JointPoint(x: 0.45, y: 0.72),
+                    JointPoint(x: 0.50, y: 0.52),
+                    JointPoint(x: 0.54, y: 0.35)
+                ],
+                primaryAngleDeg: 105,
+                activeFaults: second == 4
+                    ? [FormFault(id: "alignment", measuredAngleDeg: 145, faultCue: "Keep posture tall")]
+                    : [],
+                currentFPS: 12.0,
+                thermalMode: .nominal12FPS,
+                activeCameraName: "Mock FaceTime HD Camera"
+            )
+            fixture.coordinator.ingestVisionFrame(overlay)
+
+            if fixture.coordinator.isLocked {
+                fixture.coordinator.ingestWatchSample(
+                    WatchTelemetrySample(
+                        timestamp: watchUnixEpoch,
+                        heartRateBPM: 110,
+                        restingHeartRateBPM: 62,
+                        wristAccelRMS: 0.34,
+                        activeKcal: monoTS * 0.12
+                    )
+                )
+            }
+
+            if let snapshot = fixture.coordinator.latestFusionSnapshot {
+                if snapshot.sensorMode == .bothActive {
+                    observedBothActiveCount += 1
+                }
+                maxElapsedValidSeconds = max(maxElapsedValidSeconds, snapshot.elapsedValidSeconds)
+            }
+        }
+
+        #expect(observedBothActiveCount >= station.workSeconds - 1)
+        #expect(maxElapsedValidSeconds >= TimeInterval(station.workSeconds - 1))
+        #expect(fixture.coordinator.isLocked == false)
+        #expect(fixture.kiosk.isLocked == false)
+        #expect(fixture.audio.announcedFaults.count == 1)
+
+        let token = try #require(fixture.coordinator.lastCompletionToken)
+        #expect(token.sensorMode == .bothActive)
+        #expect(LockPolicyEngine.verifyToken(token) == true)
+    }
 }
