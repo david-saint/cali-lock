@@ -1,40 +1,47 @@
+import AppKit
 import CaliLockCore
 import CaliLockMacKit
 import SwiftUI
 
-/// Scaffold stub for Wave 2 `ui` worker.
-/// Native macOS menu-bar entry point wiring `CaliLockCore` engines and `CaliLockMacKit` services.
+/// Hard safety backstop ensuring kiosk lock windows, `PresentationOptions`,
+/// camera capture, Bonjour discovery, and audio coaching always tear down cleanly on exit.
+@MainActor
+final class CaliLockAppDelegate: NSObject, NSApplicationDelegate {
+    static var sharedCoordinator: AppSessionCoordinator?
+
+    func applicationWillTerminate(_ notification: Notification) {
+        Self.sharedCoordinator?.shutdownForTermination()
+    }
+}
+
+/// Native macOS menu-bar application entry point for CaliLock.
 @main
 struct CaliLockMacApp: App {
-    private let settingsStore = CaliLockSettingsStore(
-        fileURL: CaliLockSettingsStore.defaultApplicationSupportURL()
-    )
-    private let progressionEngine = ProgressionEngine()
-    private let lockPolicyEngine = LockPolicyEngine()
-    private let kioskController = KioskLockController()
-    private let activeCallDetector = ActiveCallDetector()
-    private let launchAgentInstaller = LaunchAgentInstaller()
-    private let visionPipeline = VisionPosePipeline()
-    private let watchReceiver = WatchLANReceiver()
-    private let audioCoach = AudioCoach()
+    @NSApplicationDelegateAdaptor(CaliLockAppDelegate.self) private var appDelegate
+    @State private var coordinator: AppSessionCoordinator
+
+    init() {
+        let sessionCoordinator = AppSessionCoordinator()
+        _coordinator = State(initialValue: sessionCoordinator)
+        CaliLockAppDelegate.sharedCoordinator = sessionCoordinator
+    }
 
     var body: some Scene {
-        MenuBarExtra("CaliLock", systemImage: "figure.strengthtraining.traditional") {
-            let profile = settingsStore.loadProfile()
-            let catalogCount = (try? CalisthenicsCatalog.loadBundled().exercises.count) ?? 0
-
-            VStack(alignment: .leading, spacing: 8) {
-                Text("CaliLock · Stage \(profile.currentStage.rawValue): \(profile.currentStage.displayName)")
-                    .font(.headline)
-                Text("Catalog loaded: \(catalogCount) exercises")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                Divider()
-                Button("Quit CaliLock") {
-                    NSApplication.shared.terminate(nil)
+        MenuBarExtra {
+            MenuBarView(coordinator: coordinator)
+        } label: {
+            HStack(spacing: 4) {
+                Image(systemName: coordinator.menuBarIconName)
+                if !coordinator.menuBarCompactLabel.isEmpty {
+                    Text(coordinator.menuBarCompactLabel)
+                        .monospacedDigit()
                 }
             }
-            .padding(8)
+        }
+        .menuBarExtraStyle(.window)
+
+        Settings {
+            PreferencesView(coordinator: coordinator)
         }
     }
 }
