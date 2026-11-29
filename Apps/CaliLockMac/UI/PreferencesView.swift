@@ -1,34 +1,104 @@
 import CaliLockCore
 import SwiftUI
 
+/// Tabs available inside CaliLock's macOS Preferences window.
+public enum PreferencesTab: String, CaseIterable, Hashable, Sendable {
+    case schedule
+    case equipment
+    case sensorsAndAudio
+    case emergencyValve
+
+    public var title: String {
+        switch self {
+        case .schedule: "Schedule"
+        case .equipment: "Equipment"
+        case .sensorsAndAudio: "Sensors & Audio"
+        case .emergencyValve: "Emergency Valve"
+        }
+    }
+
+    public var systemImage: String {
+        switch self {
+        case .schedule: "calendar.badge.clock"
+        case .equipment: "figure.strengthtraining.functional"
+        case .sensorsAndAudio: "waveform.and.person.filled"
+        case .emergencyValve: "key.horizontal"
+        }
+    }
+}
+
 /// Native macOS preferences window covering Schedule, Equipment & Tendon Prep,
 /// Sensors & Audio Coaching, LaunchAgent persistence, and the Emergency Escape Valve.
 public struct PreferencesView: View {
     private let coordinator: AppSessionCoordinator
+    @State private var selectedTab: PreferencesTab
 
-    public init(coordinator: AppSessionCoordinator) {
+    public init(
+        coordinator: AppSessionCoordinator,
+        initialTab: PreferencesTab = .schedule
+    ) {
         self.coordinator = coordinator
+        self._selectedTab = State(initialValue: initialTab)
     }
 
     public var body: some View {
-        TabView {
-            Tab("Schedule", systemImage: "calendar.badge.clock") {
-                SchedulePreferencesTab(coordinator: coordinator)
-            }
+        VStack(spacing: 0) {
+            PreferencesToolbarStrip(selectedTab: $selectedTab)
 
-            Tab("Equipment", systemImage: "figure.strengthtraining.functional") {
-                EquipmentPreferencesTab(coordinator: coordinator)
-            }
+            Divider()
 
-            Tab("Sensors & Audio", systemImage: "waveform.and.person.filled") {
-                SensorsAndAudioPreferencesTab(coordinator: coordinator)
+            Group {
+                switch selectedTab {
+                case .schedule:
+                    SchedulePreferencesTab(coordinator: coordinator)
+                case .equipment:
+                    EquipmentPreferencesTab(coordinator: coordinator)
+                case .sensorsAndAudio:
+                    SensorsAndAudioPreferencesTab(coordinator: coordinator)
+                case .emergencyValve:
+                    EmergencyValvePreferencesTab(coordinator: coordinator)
+                }
             }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+        }
+        .frame(minWidth: 600, idealWidth: 640, minHeight: 580, idealHeight: 620)
+    }
+}
 
-            Tab("Emergency Valve", systemImage: "key.horizontal") {
-                EmergencyValvePreferencesTab(coordinator: coordinator)
+private struct PreferencesToolbarStrip: View {
+    @Binding var selectedTab: PreferencesTab
+
+    var body: some View {
+        HStack(spacing: 6) {
+            ForEach(PreferencesTab.allCases, id: \.self) { tab in
+                let isSelected = (tab == selectedTab)
+                Button {
+                    selectedTab = tab
+                } label: {
+                    VStack(spacing: 4) {
+                        Image(systemName: tab.systemImage)
+                            .font(.system(size: 16, weight: isSelected ? .medium : .regular))
+                            .foregroundStyle(isSelected ? CaliLockPalette.adaptiveVerified : .secondary)
+
+                        Text(tab.title)
+                            .font(.system(size: 11, weight: isSelected ? .semibold : .regular))
+                            .foregroundStyle(isSelected ? .primary : .secondary)
+                    }
+                    .frame(minWidth: 108)
+                    .padding(.horizontal, 10)
+                    .padding(.vertical, 8)
+                    .background(
+                        isSelected ? AnyShapeStyle(.quaternary.opacity(0.65)) : AnyShapeStyle(Color.clear),
+                        in: RoundedRectangle(cornerRadius: 8)
+                    )
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
             }
         }
-        .frame(minWidth: 580, idealWidth: 620, minHeight: 470, idealHeight: 520)
+        .padding(.horizontal, 18)
+        .padding(.vertical, 10)
+        .frame(maxWidth: .infinity)
     }
 }
 
@@ -70,6 +140,8 @@ private struct SchedulePreferencesTab: View {
                 Text("Weekday Active Hours")
             } footer: {
                 Text("Scheduled locks and 2-minute heads-up warnings fire only within your active window (default 09:00–21:00).")
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .multilineTextAlignment(.leading)
             }
 
             Section("Weekend Schedule") {
@@ -176,7 +248,9 @@ private struct SchedulePreferencesTab: View {
     }
 
     private var callStatusAccent: Color {
-        coordinator.activeCallStatus.shouldDeferLock(at: Date()) ? CaliLockPalette.caution : CaliLockPalette.verified
+        coordinator.activeCallStatus.shouldDeferLock(at: Date())
+            ? CaliLockPalette.adaptiveCaution
+            : CaliLockPalette.adaptiveVerified
     }
 
     private func minuteBinding(
@@ -213,7 +287,7 @@ private struct EquipmentPreferencesTab: View {
                         Text(tendonPrepHeadline)
                             .font(.subheadline.weight(.medium))
                             .foregroundStyle(
-                                coordinator.isTier4GearUnlocked ? CaliLockPalette.verified : .primary
+                                coordinator.isTier4GearUnlocked ? CaliLockPalette.adaptiveVerified : .primary
                             )
                         Spacer()
                         Text("Week \(coordinator.weeksTendonPrepElapsed) of \(ProgressionEngine.minTendonPrepWeeksForTier4)")
@@ -222,7 +296,7 @@ private struct EquipmentPreferencesTab: View {
                     }
 
                     ProgressView(value: coordinator.tendonPrepProgressFraction)
-                        .tint(coordinator.isTier4GearUnlocked ? CaliLockPalette.verified : CaliLockPalette.caution)
+                        .tint(coordinator.isTier4GearUnlocked ? CaliLockPalette.adaptiveVerified : CaliLockPalette.adaptiveCaution)
 
                     Text(tendonPrepFootnote)
                         .font(.caption)
@@ -244,7 +318,7 @@ private struct EquipmentPreferencesTab: View {
                         Text("Pull-Up Bar")
                         Text(optionalGearCaption(for: "Negative Pull-Ups & Strict Pull-Ups"))
                             .font(.caption)
-                            .foregroundStyle(coordinator.isTier4GearUnlocked ? .secondary : CaliLockPalette.caution)
+                            .foregroundStyle(coordinator.isTier4GearUnlocked ? .secondary : CaliLockPalette.adaptiveCaution)
                     }
                 }
 
@@ -260,7 +334,7 @@ private struct EquipmentPreferencesTab: View {
                         Text("Parallettes")
                         Text(optionalGearCaption(for: "Parallette Dips & L-Sit Holds"))
                             .font(.caption)
-                            .foregroundStyle(coordinator.isTier4GearUnlocked ? .secondary : CaliLockPalette.caution)
+                            .foregroundStyle(coordinator.isTier4GearUnlocked ? .secondary : CaliLockPalette.adaptiveCaution)
                     }
                 }
             } header: {
@@ -440,7 +514,7 @@ private struct SensorsAndAudioPreferencesTab: View {
                 LabeledContent("Apple Watch LAN receiver") {
                     Text(coordinator.watchConnectionState.statusLabel)
                         .foregroundStyle(
-                            coordinator.watchConnectionState.isConnected ? CaliLockPalette.verified : .secondary
+                            coordinator.watchConnectionState.isConnected ? CaliLockPalette.adaptiveVerified : .secondary
                         )
                 }
             }
@@ -457,7 +531,7 @@ private struct SensorsAndAudioPreferencesTab: View {
                 LabeledContent("Agent status") {
                     Text(launchAgentStatusDescription)
                         .foregroundStyle(
-                            coordinator.launchAgentStatus.isInstalled ? CaliLockPalette.verified : .secondary
+                            coordinator.launchAgentStatus.isInstalled ? CaliLockPalette.adaptiveVerified : .secondary
                         )
                 }
 
@@ -472,7 +546,7 @@ private struct SensorsAndAudioPreferencesTab: View {
                 if let error = coordinator.launchAgentStatus.lastError, !error.isEmpty {
                     Text(error)
                         .font(.caption)
-                        .foregroundStyle(CaliLockPalette.caution)
+                        .foregroundStyle(CaliLockPalette.adaptiveCaution)
                 }
             }
         }
@@ -533,6 +607,8 @@ private struct EmergencyValvePreferencesTab: View {
                 Text("32-Character Recovery Phrase")
             } footer: {
                 Text("Entering this exact 32-character key in the lock overlay footer releases all displays immediately and logs an emergency override.")
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .multilineTextAlignment(.leading)
             }
 
             Section("15-Second Continuous Hardware Hold") {
@@ -589,11 +665,11 @@ private struct SessionHistoryRow: View {
                     let formPct = Int((entry.averageFormScore * 100.0).rounded())
                     Text("\(AppSessionCoordinator.formatDuration(entry.durationSeconds)) · \(formPct)%")
                         .font(.caption.monospacedDigit())
-                        .foregroundStyle(CaliLockPalette.verified)
+                        .foregroundStyle(CaliLockPalette.adaptiveVerified)
                 } else if let reason = entry.overrideReason, !reason.isEmpty {
                     Text(reason)
                         .font(.caption)
-                        .foregroundStyle(CaliLockPalette.caution)
+                        .foregroundStyle(CaliLockPalette.adaptiveCaution)
                         .lineLimit(1)
                 }
             }
@@ -616,7 +692,7 @@ private struct SessionHistoryRow: View {
 
     private var titleColor: Color {
         if entry.usedEmergencyOverride || !entry.completed {
-            return CaliLockPalette.caution
+            return CaliLockPalette.adaptiveCaution
         }
         return .primary
     }

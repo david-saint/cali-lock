@@ -128,7 +128,7 @@ public struct MenuBarView: View {
                 value: coordinator.isTier4GearUnlocked
                     ? "Tier 4 ready"
                     : "Week \(coordinator.weeksTendonPrepElapsed) of 6 (\(coordinator.tendonPrepDaysRemaining)d left)",
-                accent: coordinator.isTier4GearUnlocked ? CaliLockPalette.verified : .secondary
+                accent: coordinator.isTier4GearUnlocked ? CaliLockPalette.adaptiveVerified : .secondary
             )
 
             summaryRow(
@@ -136,7 +136,7 @@ public struct MenuBarView: View {
                 value: coordinator.profile.exerciseDebtMinutes == 0
                     ? "0 min"
                     : "+\(coordinator.profile.exerciseDebtMinutes) min",
-                accent: coordinator.profile.exerciseDebtMinutes > 0 ? CaliLockPalette.caution : .secondary
+                accent: coordinator.profile.exerciseDebtMinutes > 0 ? CaliLockPalette.adaptiveCaution : .secondary
             )
 
             summaryRow(
@@ -148,7 +148,7 @@ public struct MenuBarView: View {
             summaryRow(
                 label: "Apple Watch",
                 value: coordinator.watchConnectionState.statusLabel,
-                accent: coordinator.watchConnectionState.isConnected ? CaliLockPalette.verified : .secondary
+                accent: coordinator.watchConnectionState.isConnected ? CaliLockPalette.adaptiveVerified : .secondary
             )
         }
     }
@@ -189,15 +189,15 @@ public struct MenuBarView: View {
 
     private var headerStatusDotColor: Color {
         if coordinator.isLocked {
-            return CaliLockPalette.caution
+            return CaliLockPalette.adaptiveCaution
         }
         switch coordinator.scheduleDecision.action {
         case .headsUp:
-            return CaliLockPalette.caution
+            return CaliLockPalette.adaptiveCaution
         case .deferred:
             return .secondary
         case .none, .engageLock:
-            return CaliLockPalette.verified
+            return CaliLockPalette.adaptiveVerified
         }
     }
 
@@ -217,9 +217,9 @@ public struct MenuBarView: View {
 
     private var statusOverlineColor: Color {
         if coordinator.isLocked || coordinator.scheduleDecision.action == .headsUp {
-            return CaliLockPalette.caution
+            return CaliLockPalette.adaptiveCaution
         }
-        return coordinator.scheduleDecision.action == .deferred ? .secondary : CaliLockPalette.verified
+        return coordinator.scheduleDecision.action == .deferred ? .secondary : CaliLockPalette.adaptiveVerified
     }
 }
 
@@ -236,7 +236,7 @@ private struct QuickStartActionButton: View {
                 Image(systemName: systemImage)
                     .font(.system(size: 12.5))
                     .frame(width: 18)
-                    .foregroundStyle(isDisabled ? Color.secondary : CaliLockPalette.verified)
+                    .foregroundStyle(isDisabled ? Color.secondary : CaliLockPalette.adaptiveVerified)
 
                 Text(title)
                     .font(.subheadline)

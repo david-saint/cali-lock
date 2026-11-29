@@ -1,3 +1,4 @@
+import AppKit
 import CaliLockCore
 import SwiftUI
 
@@ -18,10 +19,28 @@ enum CaliLockPalette {
     static let secondaryText = Color(red: 166.0 / 255.0, green: 158.0 / 255.0, blue: 146.0 / 255.0)
     /// Muted stone tertiary text (`#787168`).
     static let tertiaryText = Color(red: 120.0 / 255.0, green: 113.0 / 255.0, blue: 104.0 / 255.0)
-    /// Sage / moss green verified-progress accent (`#7CA982`).
+    /// Sage / moss green verified-progress accent for dark obsidian surfaces (`#7CA982`).
     static let verified = Color(red: 124.0 / 255.0, green: 169.0 / 255.0, blue: 130.0 / 255.0)
-    /// Terracotta amber gentle caution accent (`#D4845A`).
+    /// Terracotta amber gentle caution accent for dark obsidian surfaces (`#D4845A`).
     static let caution = Color(red: 212.0 / 255.0, green: 132.0 / 255.0, blue: 90.0 / 255.0)
+    /// Appearance-adaptive verified sage (deep forest sage in Light mode, luminous sage in Dark mode).
+    static let adaptiveVerified = Color(
+        nsColor: NSColor(name: nil) { appearance in
+            let isDark = appearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
+            return isDark
+                ? NSColor(red: 124.0 / 255.0, green: 169.0 / 255.0, blue: 130.0 / 255.0, alpha: 1.0)
+                : NSColor(red: 47.0 / 255.0, green: 102.0 / 255.0, blue: 58.0 / 255.0, alpha: 1.0)
+        }
+    )
+    /// Appearance-adaptive caution terracotta (deep burnt sienna in Light mode, warm terracotta in Dark mode).
+    static let adaptiveCaution = Color(
+        nsColor: NSColor(name: nil) { appearance in
+            let isDark = appearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
+            return isDark
+                ? NSColor(red: 212.0 / 255.0, green: 132.0 / 255.0, blue: 90.0 / 255.0, alpha: 1.0)
+                : NSColor(red: 168.0 / 255.0, green: 74.0 / 255.0, blue: 32.0 / 255.0, alpha: 1.0)
+        }
+    )
     /// Crisp 1pt hairline divider (`#F5F1EA` at 12% opacity).
     static let hairline = Color(red: 245.0 / 255.0, green: 241.0 / 255.0, blue: 234.0 / 255.0).opacity(0.12)
 }
@@ -206,11 +225,12 @@ public struct LockOverlayView: View {
                 }
 
                 if let next = coordinator.nextStation {
+                    let isRepeat = next.exerciseId == coordinator.currentStation?.exerciseId
                     HStack(spacing: 6) {
                         Text("Next")
                             .font(.system(size: 12))
                             .foregroundStyle(CaliLockPalette.tertiaryText)
-                        Text(next.exerciseName)
+                        Text(isRepeat ? "Set \(next.roundIndex) · \(next.exerciseName)" : next.exerciseName)
                             .font(.system(size: 12.5))
                             .foregroundStyle(CaliLockPalette.secondaryText)
                             .lineLimit(1)
