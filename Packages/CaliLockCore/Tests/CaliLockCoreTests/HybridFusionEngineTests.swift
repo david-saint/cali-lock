@@ -403,6 +403,43 @@ struct HybridFusionEngineTests {
         #expect(snap.isUnlockThresholdMet == true)
     }
 
+    @Test("Large unverified timestamp gap between two valid samples credits 0s and never unlocks")
+    func largeTimestampGapCreditsZeroAndDoesNotUnlock() {
+        var engine = HybridFusionEngine(
+            exercise: Self.bodyweightSquat,
+            targetDurationSeconds: 30.0,
+            unlockScoreThreshold: 0.72,
+            sensorStalenessTimeout: 4.0
+        )
+
+        let first = engine.ingest(
+            pose: Self.makePose(t: 0.0, quality: 0.95),
+            watch: WatchTelemetrySample(timestamp: 0.0, heartRateBPM: 92.0, restingHeartRateBPM: 65.0, wristAccelRMS: 0.30),
+            at: 0.0
+        )
+        #expect(first.elapsedValidSeconds == 0.0)
+        #expect(!first.isUnlockThresholdMet)
+
+        // 30-second stall / suspend jump between two valid frames must NOT credit 30s or unlock
+        let afterStall = engine.ingest(
+            pose: Self.makePose(t: 30.0, quality: 0.95),
+            watch: WatchTelemetrySample(timestamp: 30.0, heartRateBPM: 92.0, restingHeartRateBPM: 65.0, wristAccelRMS: 0.30),
+            at: 30.0
+        )
+        #expect(afterStall.sensorMode == .bothActive)
+        #expect(afterStall.elapsedValidSeconds == 0.0)
+        #expect(!afterStall.isUnlockThresholdMet)
+
+        // Subsequent 1.0s continuous tick credits 1.0s normally from re-anchored timestamp
+        let resumed = engine.ingest(
+            pose: Self.makePose(t: 31.0, quality: 0.95),
+            watch: WatchTelemetrySample(timestamp: 31.0, heartRateBPM: 92.0, restingHeartRateBPM: 65.0, wristAccelRMS: 0.30),
+            at: 31.0
+        )
+        #expect(abs(resumed.elapsedValidSeconds - 1.0) < 1e-9)
+        #expect(!resumed.isUnlockThresholdMet)
+    }
+
     @Test("Both sensors offline enters degradedUnavailable and pauses valid elapsed time")
     func degradedUnavailablePausesElapsedTime() {
         var engine = HybridFusionEngine(

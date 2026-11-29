@@ -47,9 +47,18 @@ public struct PoseAngleEvaluator: PoseEvaluating, Sendable {
 
     // Rhythmic cadence state
     private var cadenceTrend: CadenceTrend = .unknown
+    private var cadenceInitialMinAngle: Double?
+    private var cadenceInitialMinTimestamp: TimeInterval?
+    private var cadenceInitialMaxAngle: Double?
+    private var cadenceInitialMaxTimestamp: TimeInterval?
     private var cadenceExtremeAngle: Double?
     private var cadenceExtremeTimestamp: TimeInterval?
     private var cadenceExtremaTimestamps: [TimeInterval] = []
+
+    /// Maximum gap between consecutive valid isometric hold frames that may be credited
+    /// toward `validHoldSeconds`. Larger gaps (e.g. camera stall or app suspend) re-anchor
+    /// without crediting unverified time.
+    public let maxHoldFrameGapSeconds: TimeInterval
 
     /// Rolling window duration (seconds) used to compute `cadenceCyclesPerMinute`.
     private let cadenceWindowSeconds: TimeInterval = 10.0
@@ -57,8 +66,12 @@ public struct PoseAngleEvaluator: PoseEvaluating, Sendable {
     /// Minimum spacing between confirmed extrema (prevents high-frequency sensor glitch spikes).
     private let minHalfCycleSeconds: TimeInterval = 0.15
 
-    public init(spec: VisionPoseSpec) {
+    public init(
+        spec: VisionPoseSpec,
+        maxHoldFrameGapSeconds: TimeInterval = 2.0
+    ) {
         self.spec = spec
+        self.maxHoldFrameGapSeconds = max(0.1, maxHoldFrameGapSeconds)
     }
 
     // MARK: - Static Geometry
@@ -195,6 +208,10 @@ public struct PoseAngleEvaluator: PoseEvaluating, Sendable {
         lastValidHoldTimestamp = nil
 
         cadenceTrend = .unknown
+        cadenceInitialMinAngle = nil
+        cadenceInitialMinTimestamp = nil
+        cadenceInitialMaxAngle = nil
+        cadenceInitialMaxTimestamp = nil
         cadenceExtremeAngle = nil
         cadenceExtremeTimestamp = nil
         cadenceExtremaTimestamps = []
@@ -434,7 +451,10 @@ public struct PoseAngleEvaluator: PoseEvaluating, Sendable {
         if isValidHold {
             if let prev = lastValidHoldTimestamp {
                 if timestamp > prev {
-                    validHoldSeconds += (timestamp - prev)
+                    let delta = timestamp - prev
+                    if delta <= maxHoldFrameGapSeconds {
+                        validHoldSeconds += delta
+                    }
                     lastValidHoldTimestamp = timestamp
                 }
             } else {
@@ -486,24 +506,46 @@ public struct PoseAngleEvaluator: PoseEvaluating, Sendable {
 
         // ZigZag hysteresis extremum detector: confirms peaks and troughs only when
         // the signal reverses by at least `cadenceAmplitudeMinDeg`.
-        if let extreme = cadenceExtremeAngle, let extremeTime = cadenceExtremeTimestamp {
-            switch cadenceTrend {
-            case .unknown:
-                if angleDeg >= extreme + minAmplitude {
-                    // Confirmed trough at `extremeTime`, now rising.
-                    recordCadenceExtremum(at: extremeTime)
+        // In `.unknown`, tracks both running min and running max so oscillations that start
+        // near their midpoint with `minAmplitude <= peakToPeak < 2 * minAmplitude` still lock on.
+        switch cadenceTrend {
+        case .unknown:
+            if let initMin = cadenceInitialMinAngle, let initMax = cadenceInitialMaxAngle {
+                if angleDeg < initMin {
+                    cadenceInitialMinAngle = angleDeg
+                    cadenceInitialMinTimestamp = timestamp
+                }
+                if angleDeg > initMax {
+                    cadenceInitialMaxAngle = angleDeg
+                    cadenceInitialMaxTimestamp = timestamp
+                }
+
+                if let minAngle = cadenceInitialMinAngle,
+                   let minTime = cadenceInitialMinTimestamp,
+                   angleDeg - minAngle >= minAmplitude {
+                    // Confirmed trough at `minTime`, now rising.
+                    recordCadenceExtremum(at: minTime)
                     cadenceTrend = .rising
                     cadenceExtremeAngle = angleDeg
                     cadenceExtremeTimestamp = timestamp
-                } else if angleDeg <= extreme - minAmplitude {
-                    // Confirmed peak at `extremeTime`, now falling.
-                    recordCadenceExtremum(at: extremeTime)
+                } else if let maxAngle = cadenceInitialMaxAngle,
+                          let maxTime = cadenceInitialMaxTimestamp,
+                          maxAngle - angleDeg >= minAmplitude {
+                    // Confirmed peak at `maxTime`, now falling.
+                    recordCadenceExtremum(at: maxTime)
                     cadenceTrend = .falling
                     cadenceExtremeAngle = angleDeg
                     cadenceExtremeTimestamp = timestamp
                 }
+            } else {
+                cadenceInitialMinAngle = angleDeg
+                cadenceInitialMinTimestamp = timestamp
+                cadenceInitialMaxAngle = angleDeg
+                cadenceInitialMaxTimestamp = timestamp
+            }
 
-            case .rising:
+        case .rising:
+            if let extreme = cadenceExtremeAngle, let extremeTime = cadenceExtremeTimestamp {
                 if angleDeg > extreme {
                     cadenceExtremeAngle = angleDeg
                     cadenceExtremeTimestamp = timestamp
@@ -514,8 +556,13 @@ public struct PoseAngleEvaluator: PoseEvaluating, Sendable {
                     cadenceExtremeAngle = angleDeg
                     cadenceExtremeTimestamp = timestamp
                 }
+            } else {
+                cadenceExtremeAngle = angleDeg
+                cadenceExtremeTimestamp = timestamp
+            }
 
-            case .falling:
+        case .falling:
+            if let extreme = cadenceExtremeAngle, let extremeTime = cadenceExtremeTimestamp {
                 if angleDeg < extreme {
                     cadenceExtremeAngle = angleDeg
                     cadenceExtremeTimestamp = timestamp
@@ -526,10 +573,10 @@ public struct PoseAngleEvaluator: PoseEvaluating, Sendable {
                     cadenceExtremeAngle = angleDeg
                     cadenceExtremeTimestamp = timestamp
                 }
+            } else {
+                cadenceExtremeAngle = angleDeg
+                cadenceExtremeTimestamp = timestamp
             }
-        } else {
-            cadenceExtremeAngle = angleDeg
-            cadenceExtremeTimestamp = timestamp
         }
 
         // Prune extrema outside the rolling window.

@@ -164,13 +164,21 @@ public struct HybridFusionEngine: HybridFusing, Sendable {
                 // Reject elapsed valid time credit during stationary Watch-only spoof,
                 // while recording the zero score so the rolling average drops.
                 lastActiveTimestamp = nil
-                recordScoreSample(timestamp: timestamp, duration: dtFromLast, score: 0.0)
+                let cappedSpoofDuration = min(dtFromLast, sensorStalenessTimeout)
+                recordScoreSample(timestamp: timestamp, duration: cappedSpoofDuration, score: 0.0)
             } else {
                 let activeDelta: TimeInterval
                 if let prevActive = lastActiveTimestamp {
                     if timestamp > prevActive {
-                        activeDelta = timestamp - prevActive
-                        elapsedValidSeconds += activeDelta
+                        let gap = timestamp - prevActive
+                        if gap <= sensorStalenessTimeout {
+                            activeDelta = gap
+                            elapsedValidSeconds += activeDelta
+                        } else {
+                            // Do not credit unverified gaps (e.g. camera stall / app suspend);
+                            // re-anchor cleanly at the new timestamp.
+                            activeDelta = 0.0
+                        }
                         lastActiveTimestamp = timestamp
                     } else {
                         activeDelta = 0.0

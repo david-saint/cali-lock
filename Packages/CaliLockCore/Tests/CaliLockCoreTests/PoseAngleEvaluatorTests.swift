@@ -529,6 +529,37 @@ struct PoseAngleEvaluatorTests {
         #expect(faulted.frameQualityScore < 0.50)
     }
 
+    @Test("Isometric hold rejects large unverified timestamp gaps without crediting stalled time")
+    func isometricHoldRejectsLargeTimestampGap() {
+        var evaluator = PoseAngleEvaluator(spec: Self.plankSpec)
+
+        func plankFrame(t: TimeInterval, angleDeg: Double) -> PoseFrame {
+            let pts = Self.makeTripletPoints(angleDeg: angleDeg, confidence: 0.94)
+            return PoseFrame(
+                timestamp: t,
+                joints: [
+                    .leftShoulder: pts.a,
+                    .leftHip: pts.b,
+                    .leftAnkle: pts.c
+                ]
+            )
+        }
+
+        let start = evaluator.evaluate(frame: plankFrame(t: 0.0, angleDeg: 176))
+        #expect(start.phase == .holding)
+        #expect(start.validHoldSeconds == 0.0)
+
+        // 25-second camera stall / suspend gap between two valid frames must credit 0s
+        let afterGap = evaluator.evaluate(frame: plankFrame(t: 25.0, angleDeg: 176))
+        #expect(afterGap.phase == .holding)
+        #expect(afterGap.validHoldSeconds == 0.0)
+
+        // Normal 1.0s step after re-anchoring credits 1.0s cleanly
+        let resumed = evaluator.evaluate(frame: plankFrame(t: 26.0, angleDeg: 176))
+        #expect(resumed.phase == .holding)
+        #expect(abs(resumed.validHoldSeconds - 1.0) < 1e-6)
+    }
+
     // MARK: - 5. Rhythmic Cadence Tests
 
     @Test("Rhythmic cadence tracks target 60 CPM oscillation accurately and ignores low-amplitude noise")
@@ -582,6 +613,36 @@ struct PoseAngleEvaluatorTests {
         let slowCPM = slowResult?.cadenceCyclesPerMinute ?? 0.0
         #expect(slowCPM >= 27.0 && slowCPM <= 33.0)
         #expect((slowResult?.frameQualityScore ?? 1.0) < (activeResult?.frameQualityScore ?? 0.0) - 0.20)
+    }
+
+    @Test("Rhythmic cadence locks onto midpoint-started sine oscillation with minAmplitude < peakToPeak < 2*minAmplitude")
+    func rhythmicCadenceMidpointStartDoesNotDeadlock() {
+        let highKneeSpec = VisionPoseSpec(
+            cameraView: .side,
+            trackingMode: .rhythmicCadence,
+            primaryTriplet: [.hip, .knee, .ankle],
+            sideSelection: .higherConfidence,
+            targetCadenceCyclesPerMin: 60.0,
+            cadenceAmplitudeMinDeg: 45.0,
+            formChecks: [],
+            minJointConfidence: 0.55
+        )
+        var evaluator = PoseAngleEvaluator(spec: highKneeSpec)
+        let fps = 12.0
+
+        // Oscillates 100°...165° (peakToPeak = 65°, which is >= 45° and < 2*45° = 90°),
+        // starting at midpoint 132.5° via sin(2πt) at 60 CPM.
+        var lastResult: PoseFrameResult?
+        for i in 0...72 {
+            let t = Double(i) / fps
+            let angle = 132.5 + 32.5 * sin(2.0 * .pi * t)
+            lastResult = evaluator.evaluate(frame: Self.makeSquatFrame(timestamp: t, kneeAngleDeg: angle))
+        }
+
+        #expect(lastResult?.phase == .cadenceActive)
+        let cpm = lastResult?.cadenceCyclesPerMinute ?? 0.0
+        #expect(cpm >= 55.0 && cpm <= 65.0)
+        #expect((lastResult?.frameQualityScore ?? 0.0) >= 0.85)
     }
 
     @Test("SideSelection .both flags a form fault even when only one side violates bounds")
