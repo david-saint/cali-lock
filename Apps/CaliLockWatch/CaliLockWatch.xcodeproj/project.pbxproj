@@ -1,0 +1,391 @@
+// !$*UTF8*$!
+{
+	archiveVersion = 1;
+	classes = {
+	};
+	objectVersion = 77;
+	objects = {
+
+/* Begin PBXBuildFile section */
+		406D7829AFA826AC2C04EDDA /* MacBonjourStreamer.swift in Sources */ = {isa = PBXBuildFile; fileRef = 51807C8B4D76CFB921E804EC /* MacBonjourStreamer.swift */; };
+		429CE8548827B5E574894DEB /* WatchSessionViewModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 30CED49A7880B3CFBB116853 /* WatchSessionViewModel.swift */; };
+		596674AE3B2730F1FDEDD379 /* HeartRateArtifactFilter.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8499C474303041119AE64CD5 /* HeartRateArtifactFilter.swift */; };
+		701F3F0850FF8BC8ED0074DF /* CalisthenicsWorkoutManager.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9CCD1D5489478A8F4222D64E /* CalisthenicsWorkoutManager.swift */; };
+		7D165AB8037E56675C236D58 /* WristMotionRMSCalculator.swift in Sources */ = {isa = PBXBuildFile; fileRef = 400109899040C86C502B2E26 /* WristMotionRMSCalculator.swift */; };
+		945BA3F0E417643743ACB078 /* WatchWorkoutView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4155BA55B5392CAF3569BBA1 /* WatchWorkoutView.swift */; };
+		AD0E73E01B1B14286CB6EF47 /* CaliLockWatchApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 97D385871302809650DA30A2 /* CaliLockWatchApp.swift */; };
+		E1EBC0152C2D6415F25B1543 /* WatchServiceContracts.swift in Sources */ = {isa = PBXBuildFile; fileRef = 16088D70B5E418C37549FE66 /* WatchServiceContracts.swift */; };
+		F19AC05E03A284F2E87FCE67 /* CaliLockCore in Frameworks */ = {isa = PBXBuildFile; productRef = 5BA7725F55FA1211AF5339E6 /* CaliLockCore */; };
+/* End PBXBuildFile section */
+
+/* Begin PBXFileReference section */
+		16088D70B5E418C37549FE66 /* WatchServiceContracts.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WatchServiceContracts.swift; sourceTree = "<group>"; };
+		1AC03CD81E8A995C2E5C33AF /* CaliLockCore */ = {isa = PBXFileReference; lastKnownFileType = folder; name = CaliLockCore; path = ../../Packages/CaliLockCore; sourceTree = SOURCE_ROOT; };
+		30CED49A7880B3CFBB116853 /* WatchSessionViewModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WatchSessionViewModel.swift; sourceTree = "<group>"; };
+		400109899040C86C502B2E26 /* WristMotionRMSCalculator.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WristMotionRMSCalculator.swift; sourceTree = "<group>"; };
+		4155BA55B5392CAF3569BBA1 /* WatchWorkoutView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WatchWorkoutView.swift; sourceTree = "<group>"; };
+		51807C8B4D76CFB921E804EC /* MacBonjourStreamer.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MacBonjourStreamer.swift; sourceTree = "<group>"; };
+		74BE2F2741ACDE451AA01052 /* CaliLockWatch.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = CaliLockWatch.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		8499C474303041119AE64CD5 /* HeartRateArtifactFilter.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HeartRateArtifactFilter.swift; sourceTree = "<group>"; };
+		97D385871302809650DA30A2 /* CaliLockWatchApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CaliLockWatchApp.swift; sourceTree = "<group>"; };
+		9CCD1D5489478A8F4222D64E /* CalisthenicsWorkoutManager.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CalisthenicsWorkoutManager.swift; sourceTree = "<group>"; };
+/* End PBXFileReference section */
+
+/* Begin PBXFrameworksBuildPhase section */
+		9FCA69181D2D036BA267B0A0 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				F19AC05E03A284F2E87FCE67 /* CaliLockCore in Frameworks */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXFrameworksBuildPhase section */
+
+/* Begin PBXGroup section */
+		25F3057CC63090CEDB79FF1F /* Telemetry */ = {
+			isa = PBXGroup;
+			children = (
+				51807C8B4D76CFB921E804EC /* MacBonjourStreamer.swift */,
+			);
+			path = Telemetry;
+			sourceTree = "<group>";
+		};
+		4A7B894003824C785AAA97AD /* UI */ = {
+			isa = PBXGroup;
+			children = (
+				30CED49A7880B3CFBB116853 /* WatchSessionViewModel.swift */,
+				4155BA55B5392CAF3569BBA1 /* WatchWorkoutView.swift */,
+			);
+			path = UI;
+			sourceTree = "<group>";
+		};
+		6080C0D9A707AEB57E745C51 /* Packages */ = {
+			isa = PBXGroup;
+			children = (
+				1AC03CD81E8A995C2E5C33AF /* CaliLockCore */,
+			);
+			name = Packages;
+			sourceTree = "<group>";
+		};
+		9CD55D7F2A4D28260FF470E3 /* Products */ = {
+			isa = PBXGroup;
+			children = (
+				74BE2F2741ACDE451AA01052 /* CaliLockWatch.app */,
+			);
+			name = Products;
+			sourceTree = "<group>";
+		};
+		A24258FD73F8DF65E51D28B1 /* Workout */ = {
+			isa = PBXGroup;
+			children = (
+				9CCD1D5489478A8F4222D64E /* CalisthenicsWorkoutManager.swift */,
+				8499C474303041119AE64CD5 /* HeartRateArtifactFilter.swift */,
+				400109899040C86C502B2E26 /* WristMotionRMSCalculator.swift */,
+			);
+			path = Workout;
+			sourceTree = "<group>";
+		};
+		B776107CCFDE52A596E42CE2 /* Shared */ = {
+			isa = PBXGroup;
+			children = (
+				16088D70B5E418C37549FE66 /* WatchServiceContracts.swift */,
+			);
+			path = Shared;
+			sourceTree = "<group>";
+		};
+		DDCEC43CBCECF6B9E8DCED47 /* App */ = {
+			isa = PBXGroup;
+			children = (
+				97D385871302809650DA30A2 /* CaliLockWatchApp.swift */,
+			);
+			path = App;
+			sourceTree = "<group>";
+		};
+		EBBB3194FFFF9D0A5742D449 = {
+			isa = PBXGroup;
+			children = (
+				DDCEC43CBCECF6B9E8DCED47 /* App */,
+				6080C0D9A707AEB57E745C51 /* Packages */,
+				B776107CCFDE52A596E42CE2 /* Shared */,
+				25F3057CC63090CEDB79FF1F /* Telemetry */,
+				4A7B894003824C785AAA97AD /* UI */,
+				A24258FD73F8DF65E51D28B1 /* Workout */,
+				9CD55D7F2A4D28260FF470E3 /* Products */,
+			);
+			sourceTree = "<group>";
+		};
+/* End PBXGroup section */
+
+/* Begin PBXNativeTarget section */
+		B23FF61A644817190A9D862E /* CaliLockWatch */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = F110A9680D01F07AABF9FBB5 /* Build configuration list for PBXNativeTarget "CaliLockWatch" */;
+			buildPhases = (
+				3C6A518260A00955352622B1 /* Sources */,
+				9FCA69181D2D036BA267B0A0 /* Frameworks */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			name = CaliLockWatch;
+			packageProductDependencies = (
+				5BA7725F55FA1211AF5339E6 /* CaliLockCore */,
+			);
+			productName = CaliLockWatch;
+			productReference = 74BE2F2741ACDE451AA01052 /* CaliLockWatch.app */;
+			productType = "com.apple.product-type.application";
+		};
+/* End PBXNativeTarget section */
+
+/* Begin PBXProject section */
+		0DD7E5EDC57E80391C600497 /* Project object */ = {
+			isa = PBXProject;
+			attributes = {
+				BuildIndependentTargetsInParallel = YES;
+				LastUpgradeCheck = 2720;
+				TargetAttributes = {
+				};
+			};
+			buildConfigurationList = 028382316C5097D41802F4DA /* Build configuration list for PBXProject "CaliLockWatch" */;
+			developmentRegion = en;
+			hasScannedForEncodings = 0;
+			knownRegions = (
+				Base,
+				en,
+			);
+			mainGroup = EBBB3194FFFF9D0A5742D449;
+			minimizedProjectReferenceProxies = 1;
+			packageReferences = (
+				AECEF9CBA82AF515DD8BBC0D /* XCLocalSwiftPackageReference "../../Packages/CaliLockCore" */,
+			);
+			preferredProjectObjectVersion = 77;
+			productRefGroup = 9CD55D7F2A4D28260FF470E3 /* Products */;
+			projectDirPath = "";
+			projectRoot = "";
+			targets = (
+				B23FF61A644817190A9D862E /* CaliLockWatch */,
+			);
+		};
+/* End PBXProject section */
+
+/* Begin PBXSourcesBuildPhase section */
+		3C6A518260A00955352622B1 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				AD0E73E01B1B14286CB6EF47 /* CaliLockWatchApp.swift in Sources */,
+				701F3F0850FF8BC8ED0074DF /* CalisthenicsWorkoutManager.swift in Sources */,
+				596674AE3B2730F1FDEDD379 /* HeartRateArtifactFilter.swift in Sources */,
+				406D7829AFA826AC2C04EDDA /* MacBonjourStreamer.swift in Sources */,
+				E1EBC0152C2D6415F25B1543 /* WatchServiceContracts.swift in Sources */,
+				429CE8548827B5E574894DEB /* WatchSessionViewModel.swift in Sources */,
+				945BA3F0E417643743ACB078 /* WatchWorkoutView.swift in Sources */,
+				7D165AB8037E56675C236D58 /* WristMotionRMSCalculator.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXSourcesBuildPhase section */
+
+/* Begin XCBuildConfiguration section */
+		3A89FF6B26889636BC5E76A6 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				CLANG_ANALYZER_NONNULL = YES;
+				CLANG_ANALYZER_NUMBER_OBJECT_CONVERSION = YES_AGGRESSIVE;
+				CLANG_CXX_LANGUAGE_STANDARD = "gnu++14";
+				CLANG_CXX_LIBRARY = "libc++";
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				CLANG_ENABLE_OBJC_WEAK = YES;
+				CLANG_WARN_BLOCK_CAPTURE_AUTORELEASING = YES;
+				CLANG_WARN_BOOL_CONVERSION = YES;
+				CLANG_WARN_COMMA = YES;
+				CLANG_WARN_CONSTANT_CONVERSION = YES;
+				CLANG_WARN_DEPRECATED_OBJC_IMPLEMENTATIONS = YES;
+				CLANG_WARN_DIRECT_OBJC_ISA_USAGE = YES_ERROR;
+				CLANG_WARN_DOCUMENTATION_COMMENTS = YES;
+				CLANG_WARN_EMPTY_BODY = YES;
+				CLANG_WARN_ENUM_CONVERSION = YES;
+				CLANG_WARN_INFINITE_RECURSION = YES;
+				CLANG_WARN_INT_CONVERSION = YES;
+				CLANG_WARN_NON_LITERAL_NULL_CONVERSION = YES;
+				CLANG_WARN_OBJC_IMPLICIT_RETAIN_SELF = YES;
+				CLANG_WARN_OBJC_LITERAL_CONVERSION = YES;
+				CLANG_WARN_OBJC_ROOT_CLASS = YES_ERROR;
+				CLANG_WARN_QUOTED_INCLUDE_IN_FRAMEWORK_HEADER = YES;
+				CLANG_WARN_RANGE_LOOP_ANALYSIS = YES;
+				CLANG_WARN_STRICT_PROTOTYPES = YES;
+				CLANG_WARN_SUSPICIOUS_MOVE = YES;
+				CLANG_WARN_UNGUARDED_AVAILABILITY = YES_AGGRESSIVE;
+				CLANG_WARN_UNREACHABLE_CODE = YES;
+				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
+				COPY_PHASE_STRIP = NO;
+				CURRENT_PROJECT_VERSION = 1;
+				DEBUG_INFORMATION_FORMAT = dwarf;
+				ENABLE_STRICT_OBJC_MSGSEND = YES;
+				ENABLE_TESTABILITY = YES;
+				GCC_C_LANGUAGE_STANDARD = gnu11;
+				GCC_DYNAMIC_NO_PIC = NO;
+				GCC_NO_COMMON_BLOCKS = YES;
+				GCC_OPTIMIZATION_LEVEL = 0;
+				GCC_PREPROCESSOR_DEFINITIONS = (
+					"$(inherited)",
+					"DEBUG=1",
+				);
+				GCC_WARN_64_TO_32_BIT_CONVERSION = YES;
+				GCC_WARN_ABOUT_RETURN_TYPE = YES_ERROR;
+				GCC_WARN_UNDECLARED_SELECTOR = YES;
+				GCC_WARN_UNINITIALIZED_AUTOS = YES_AGGRESSIVE;
+				GCC_WARN_UNUSED_FUNCTION = YES;
+				GCC_WARN_UNUSED_VARIABLE = YES;
+				MARKETING_VERSION = 0.1.0;
+				MTL_ENABLE_DEBUG_INFO = INCLUDE_SOURCE;
+				MTL_FAST_MATH = YES;
+				ONLY_ACTIVE_ARCH = YES;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = watchos;
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = DEBUG;
+				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
+				SWIFT_STRICT_CONCURRENCY = complete;
+				SWIFT_VERSION = 6.0;
+				WATCHOS_DEPLOYMENT_TARGET = 11.0;
+			};
+			name = Debug;
+		};
+		A298B8A72314D7178D802951 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				CODE_SIGN_ENTITLEMENTS = CaliLockWatch.entitlements;
+				ENABLE_PREVIEWS = YES;
+				GENERATE_INFOPLIST_FILE = NO;
+				INFOPLIST_FILE = Info.plist;
+				PRODUCT_BUNDLE_IDENTIFIER = com.saint.calilock.watchkitapp;
+				SDKROOT = watchos;
+				SKIP_INSTALL = NO;
+				SUPPORTS_MACCATALYST = NO;
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				TARGETED_DEVICE_FAMILY = 4;
+				WATCHOS_DEPLOYMENT_TARGET = 11.0;
+			};
+			name = Release;
+		};
+		D745CD4C3A25B5192E970630 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				CLANG_ANALYZER_NONNULL = YES;
+				CLANG_ANALYZER_NUMBER_OBJECT_CONVERSION = YES_AGGRESSIVE;
+				CLANG_CXX_LANGUAGE_STANDARD = "gnu++14";
+				CLANG_CXX_LIBRARY = "libc++";
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				CLANG_ENABLE_OBJC_WEAK = YES;
+				CLANG_WARN_BLOCK_CAPTURE_AUTORELEASING = YES;
+				CLANG_WARN_BOOL_CONVERSION = YES;
+				CLANG_WARN_COMMA = YES;
+				CLANG_WARN_CONSTANT_CONVERSION = YES;
+				CLANG_WARN_DEPRECATED_OBJC_IMPLEMENTATIONS = YES;
+				CLANG_WARN_DIRECT_OBJC_ISA_USAGE = YES_ERROR;
+				CLANG_WARN_DOCUMENTATION_COMMENTS = YES;
+				CLANG_WARN_EMPTY_BODY = YES;
+				CLANG_WARN_ENUM_CONVERSION = YES;
+				CLANG_WARN_INFINITE_RECURSION = YES;
+				CLANG_WARN_INT_CONVERSION = YES;
+				CLANG_WARN_NON_LITERAL_NULL_CONVERSION = YES;
+				CLANG_WARN_OBJC_IMPLICIT_RETAIN_SELF = YES;
+				CLANG_WARN_OBJC_LITERAL_CONVERSION = YES;
+				CLANG_WARN_OBJC_ROOT_CLASS = YES_ERROR;
+				CLANG_WARN_QUOTED_INCLUDE_IN_FRAMEWORK_HEADER = YES;
+				CLANG_WARN_RANGE_LOOP_ANALYSIS = YES;
+				CLANG_WARN_STRICT_PROTOTYPES = YES;
+				CLANG_WARN_SUSPICIOUS_MOVE = YES;
+				CLANG_WARN_UNGUARDED_AVAILABILITY = YES_AGGRESSIVE;
+				CLANG_WARN_UNREACHABLE_CODE = YES;
+				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
+				COPY_PHASE_STRIP = NO;
+				CURRENT_PROJECT_VERSION = 1;
+				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
+				ENABLE_NS_ASSERTIONS = NO;
+				ENABLE_STRICT_OBJC_MSGSEND = YES;
+				GCC_C_LANGUAGE_STANDARD = gnu11;
+				GCC_NO_COMMON_BLOCKS = YES;
+				GCC_WARN_64_TO_32_BIT_CONVERSION = YES;
+				GCC_WARN_ABOUT_RETURN_TYPE = YES_ERROR;
+				GCC_WARN_UNDECLARED_SELECTOR = YES;
+				GCC_WARN_UNINITIALIZED_AUTOS = YES_AGGRESSIVE;
+				GCC_WARN_UNUSED_FUNCTION = YES;
+				GCC_WARN_UNUSED_VARIABLE = YES;
+				MARKETING_VERSION = 0.1.0;
+				MTL_ENABLE_DEBUG_INFO = NO;
+				MTL_FAST_MATH = YES;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = watchos;
+				SWIFT_COMPILATION_MODE = wholemodule;
+				SWIFT_OPTIMIZATION_LEVEL = "-O";
+				SWIFT_STRICT_CONCURRENCY = complete;
+				SWIFT_VERSION = 6.0;
+				WATCHOS_DEPLOYMENT_TARGET = 11.0;
+			};
+			name = Release;
+		};
+		F7793DA26C53689DC81FC236 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				CODE_SIGN_ENTITLEMENTS = CaliLockWatch.entitlements;
+				ENABLE_PREVIEWS = YES;
+				GENERATE_INFOPLIST_FILE = NO;
+				INFOPLIST_FILE = Info.plist;
+				PRODUCT_BUNDLE_IDENTIFIER = com.saint.calilock.watchkitapp;
+				SDKROOT = watchos;
+				SKIP_INSTALL = NO;
+				SUPPORTS_MACCATALYST = NO;
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				TARGETED_DEVICE_FAMILY = 4;
+				WATCHOS_DEPLOYMENT_TARGET = 11.0;
+			};
+			name = Debug;
+		};
+/* End XCBuildConfiguration section */
+
+/* Begin XCConfigurationList section */
+		028382316C5097D41802F4DA /* Build configuration list for PBXProject "CaliLockWatch" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				3A89FF6B26889636BC5E76A6 /* Debug */,
+				D745CD4C3A25B5192E970630 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Debug;
+		};
+		F110A9680D01F07AABF9FBB5 /* Build configuration list for PBXNativeTarget "CaliLockWatch" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				F7793DA26C53689DC81FC236 /* Debug */,
+				A298B8A72314D7178D802951 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Debug;
+		};
+/* End XCConfigurationList section */
+
+/* Begin XCLocalSwiftPackageReference section */
+		AECEF9CBA82AF515DD8BBC0D /* XCLocalSwiftPackageReference "../../Packages/CaliLockCore" */ = {
+			isa = XCLocalSwiftPackageReference;
+			relativePath = ../../Packages/CaliLockCore;
+		};
+/* End XCLocalSwiftPackageReference section */
+
+/* Begin XCSwiftPackageProductDependency section */
+		5BA7725F55FA1211AF5339E6 /* CaliLockCore */ = {
+			isa = XCSwiftPackageProductDependency;
+			productName = CaliLockCore;
+		};
+/* End XCSwiftPackageProductDependency section */
+	};
+	rootObject = 0DD7E5EDC57E80391C600497 /* Project object */;
+}
