@@ -1,0 +1,130 @@
+name: CaliLockiOS
+options:
+  bundleIdPrefix: com.saint.calilock
+  deploymentTarget:
+    iOS: "18.0"
+  xcodeVersion: "27.2"
+  createIntermediateGroups: true
+
+packages:
+  CaliLockCore:
+    path: ../../Packages/CaliLockCore
+  CaliLockStudio:
+    path: ../../Packages/CaliLockStudio
+
+settings:
+  base:
+    SWIFT_VERSION: "6.0"
+    SWIFT_STRICT_CONCURRENCY: complete
+    MARKETING_VERSION: "0.1.0"
+    CURRENT_PROJECT_VERSION: "1"
+    TARGETED_DEVICE_FAMILY: "1"
+    GENERATE_INFOPLIST_FILE: NO
+
+targets:
+  CaliLockiOS:
+    type: application
+    platform: iOS
+    deploymentTarget: "18.0"
+    sources:
+      - path: App
+      - path: Shared
+      - path: Session
+      - path: ScreenTime
+      - path: Sync
+      - path: Vision
+      - path: UI
+      - path: Resources
+    dependencies:
+      - package: CaliLockCore
+        product: CaliLockCore
+      - package: CaliLockStudio
+        product: CaliLockStudio
+      - target: CaliLockDeviceActivityMonitor
+      - target: CaliLockShieldConfiguration
+      - target: CaliLockShieldAction
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.saint.calilock.ios
+        INFOPLIST_FILE: Info.plist
+        CODE_SIGN_ENTITLEMENTS: CaliLockiOS.entitlements
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME: AccentColor
+        SUPPORTS_MACCATALYST: NO
+        SWIFT_EMIT_LOC_STRINGS: YES
+        ENABLE_PREVIEWS: YES
+
+  CaliLockDeviceActivityMonitor:
+    type: app-extension
+    platform: iOS
+    deploymentTarget: "18.0"
+    sources:
+      - path: Extensions/DeviceActivityMonitor
+        excludes: ["*.entitlements"]
+      - path: Shared
+      - path: ScreenTime/ShieldStoreController.swift
+      - path: ScreenTime/DeviceActivityScheduleBuilder.swift
+    dependencies:
+      - package: CaliLockCore
+        product: CaliLockCore
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.saint.calilock.ios.DeviceActivityMonitor
+        INFOPLIST_FILE: Extensions/DeviceActivityMonitor/Info.plist
+        CODE_SIGN_ENTITLEMENTS: Extensions/DeviceActivityMonitor/DeviceActivityMonitor.entitlements
+        APPLICATION_EXTENSION_API_ONLY: YES
+        SKIP_INSTALL: YES
+
+  CaliLockShieldConfiguration:
+    type: app-extension
+    platform: iOS
+    deploymentTarget: "18.0"
+    sources:
+      - path: Extensions/ShieldConfiguration
+        excludes: ["*.entitlements"]
+      - path: Shared
+    dependencies:
+      - package: CaliLockCore
+        product: CaliLockCore
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.saint.calilock.ios.ShieldConfiguration
+        INFOPLIST_FILE: Extensions/ShieldConfiguration/Info.plist
+        CODE_SIGN_ENTITLEMENTS: Extensions/ShieldConfiguration/ShieldConfiguration.entitlements
+        APPLICATION_EXTENSION_API_ONLY: YES
+        SKIP_INSTALL: YES
+
+  CaliLockShieldAction:
+    type: app-extension
+    platform: iOS
+    deploymentTarget: "18.0"
+    sources:
+      - path: Extensions/ShieldAction
+        excludes: ["*.entitlements"]
+      - path: Shared
+      - path: ScreenTime/ShieldStoreController.swift
+      - path: ScreenTime/ShieldActionResolver.swift
+      - path: ScreenTime/DeviceActivityScheduleBuilder.swift
+    dependencies:
+      - package: CaliLockCore
+        product: CaliLockCore
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.saint.calilock.ios.ShieldAction
+        INFOPLIST_FILE: Extensions/ShieldAction/Info.plist
+        CODE_SIGN_ENTITLEMENTS: Extensions/ShieldAction/ShieldAction.entitlements
+        APPLICATION_EXTENSION_API_ONLY: YES
+        SKIP_INSTALL: YES
+
+schemes:
+  CaliLockiOS:
+    build:
+      targets:
+        CaliLockiOS: all
+    run:
+      config: Debug
+      commandLineArguments:
+        "-CaliDemo": false
+        "-CaliDemoScreen today": false
+    archive:
+      config: Release
