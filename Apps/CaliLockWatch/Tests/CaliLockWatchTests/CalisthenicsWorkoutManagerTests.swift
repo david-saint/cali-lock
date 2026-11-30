@@ -178,6 +178,7 @@ private final class FakeTelemetryStreamer: WatchTelemetryStreaming, @unchecked S
     ) {
         lock.withLock {
             isStarted = true
+            startCount += 1
             hasMirroringFallback = (mirroringFallback != nil)
             routeCallback = onRouteChange
         }
@@ -216,6 +217,35 @@ private final class FakeTelemetryStreamer: WatchTelemetryStreaming, @unchecked S
     func simulateRoute(_ route: WatchTransportRoute) {
         let cb = lock.withLock { routeCallback }
         cb?(route)
+    }
+
+    private(set) var startCount: Int = 0
+    private(set) var fallbackSwaps: [Bool] = []
+    private(set) var sentCommands: [WatchSessionCommand] = []
+    private var cueHandler: (@Sendable (WatchSessionCue) -> Void)?
+
+    func setLinkHandler(_ onCue: (@Sendable (WatchSessionCue) -> Void)?) {
+        lock.withLock { cueHandler = onCue }
+    }
+
+    func send(_ command: WatchSessionCommand) {
+        lock.withLock { sentCommands.append(command) }
+    }
+
+    func setMirroringFallback(_ fallback: (any WorkoutMirroringTransport)?) {
+        lock.withLock {
+            fallbackSwaps.append(fallback != nil)
+            hasMirroringFallback = fallback != nil
+        }
+    }
+
+    var hasCueHandler: Bool {
+        lock.withLock { cueHandler != nil }
+    }
+
+    func deliverCue(_ cue: WatchSessionCue) {
+        let handler = lock.withLock { cueHandler }
+        handler?(cue)
     }
 }
 
@@ -744,5 +774,137 @@ struct CalisthenicsWorkoutManagerTests {
         try await Task.sleep(for: .milliseconds(20))
         #expect(deniedVM.phase == .failed)
         #expect(deniedVM.errorMessage == WatchWorkoutError.authorizationDenied.localizedDescription)
+    }
+}
+
+// MARK: - Mac Session Link Standby
+
+@Suite("CalisthenicsWorkoutManager Mac link standby")
+struct CalisthenicsWorkoutManagerLinkTests {
+    private func cue(_ stage: WatchSessionCue.Stage, sentAt: TimeInterval) -> WatchSessionCue {
+        WatchSessionCue(stage: stage, sessionTitle: "Reset", secondsRemaining: 20, phaseDurationSeconds: 30, sentAt: sentAt)
+    }
+
+    private func settle(_ manager: CalisthenicsWorkoutManager) async throws {
+        // Two hops: streamer callback -> manager queue -> callback queue.
+        try await Task.sleep(for: .milliseconds(40))
+        _ = manager.currentState
+    }
+
+    @Test("Standby keeps one listener across a whole workout and swaps only the mirroring fallback")
+    func standbySurvivesWorkout() async throws {
+        let backend = FakeWorkoutSessionBackend()
+        let streamer = FakeTelemetryStreamer()
+        let manager = CalisthenicsWorkoutManager(
+            workoutBackend: backend,
+            motionSampler: FakeWristMotionSampler(),
+            streamer: streamer
+        )
+
+        manager.startLink()
+        manager.startLink()
+        #expect(streamer.startCount == 1)
+        #expect(streamer.hasMirroringFallback == false)
+        #expect(streamer.hasCueHandler)
+
+        try await manager.startSession(autoStartTicker: false)
+        #expect(streamer.startCount == 1)
+        #expect(streamer.fallbackSwaps == [true])
+
+        try await manager.stopSession()
+        #expect(streamer.stopCount == 0)
+        #expect(streamer.fallbackSwaps == [true, false])
+        #expect(streamer.isStarted)
+
+        streamer.simulateRoute(.directLAN(peerCount: 1))
+        try await settle(manager)
+        #expect(manager.currentState.transportRoute == .directLAN(peerCount: 1))
+
+        manager.stopLink()
+        #expect(streamer.stopCount == 1)
+        #expect(streamer.hasCueHandler == false)
+        try await settle(manager)
+        #expect(manager.currentState.transportRoute == .idle)
+    }
+
+    @Test("Without standby a workout owns the streamer exactly as before")
+    func unlinkedWorkout() async throws {
+        let streamer = FakeTelemetryStreamer()
+        let manager = CalisthenicsWorkoutManager(
+            workoutBackend: FakeWorkoutSessionBackend(),
+            motionSampler: FakeWristMotionSampler(),
+            streamer: streamer
+        )
+        try await manager.startSession(autoStartTicker: false)
+        #expect(streamer.startCount == 1)
+        #expect(streamer.hasMirroringFallback)
+        try await manager.stopSession()
+        #expect(streamer.stopCount == 1)
+        #expect(streamer.fallbackSwaps.isEmpty)
+    }
+
+    @Test("Cues are kept newest-first, announce stage changes with haptics, and are ignored when unlinked")
+    func cueHandling() async throws {
+        let streamer = FakeTelemetryStreamer()
+        let haptics = SpyHapticsPlayer()
+        let manager = CalisthenicsWorkoutManager(
+            workoutBackend: FakeWorkoutSessionBackend(),
+            motionSampler: FakeWristMotionSampler(),
+            streamer: streamer,
+            haptics: haptics,
+            clock: { 500 }
+        )
+
+        manager.handleSessionCue(cue(.headsUp, sentAt: 10))
+        try await settle(manager)
+        #expect(manager.currentState.sessionCue == nil)
+
+        manager.startLink()
+        streamer.deliverCue(cue(.headsUp, sentAt: 10))
+        streamer.deliverCue(cue(.headsUp, sentAt: 11))
+        streamer.deliverCue(cue(.work, sentAt: 12))
+        streamer.deliverCue(cue(.rest, sentAt: 9))
+        try await settle(manager)
+
+        let state = manager.currentState
+        #expect(state.sessionCue?.stage == .work)
+        #expect(state.sessionCue?.sentAt == 12)
+        #expect(state.sessionCueReceivedAt == 500)
+        #expect(state.isLinkStandby)
+        #expect(haptics.events == [.resetHeadsUp, .stationStarted])
+
+        manager.send(.choose(.floor, at: 13))
+        #expect(streamer.sentCommands == [.choose(.floor, at: 13)])
+
+        manager.clearSessionCue()
+        #expect(manager.currentState.sessionCue == nil)
+    }
+
+    @Test("Wrist beats count only while running and reset per station")
+    func cadence() async throws {
+        let manager = CalisthenicsWorkoutManager(
+            workoutBackend: FakeWorkoutSessionBackend(),
+            motionSampler: FakeWristMotionSampler(),
+            streamer: FakeTelemetryStreamer()
+        )
+        func swing(from start: Double) {
+            for i in 0..<100 {
+                let t = start + Double(i) / 25
+                let g = 0.9 * abs(sin(Double.pi * 1.6 * t))
+                manager.ingestWristAcceleration(AccelerationVector(x: g, y: 0, z: 0, timestamp: t))
+            }
+        }
+        swing(from: 0)
+        try await settle(manager)
+        #expect(manager.currentState.wristCadenceCount == 0)
+
+        try await manager.startSession(autoStartTicker: false)
+        swing(from: 10)
+        try await settle(manager)
+        #expect(manager.currentState.wristCadenceCount >= 5)
+
+        manager.resetWristCadence()
+        #expect(manager.currentState.wristCadenceCount == 0)
+        try await manager.stopSession()
     }
 }

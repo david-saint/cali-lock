@@ -90,6 +90,8 @@ public struct CaliFigure: View {
                     .interpolation(.high)
                     .scaledToFit()
                     .frame(width: side, height: side)
+                    // Renders sit on a crushed black seamless; lighten lets glows and grounds show through.
+                    .blendMode(.lighten)
                     .position(x: proxy.size.width / 2, y: proxy.size.height / 2)
             }
         }

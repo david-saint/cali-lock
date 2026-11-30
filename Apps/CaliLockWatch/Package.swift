@@ -15,13 +15,15 @@ let package = Package(
         )
     ],
     dependencies: [
-        .package(name: "CaliLockCore", path: "../../Packages/CaliLockCore")
+        .package(name: "CaliLockCore", path: "../../Packages/CaliLockCore"),
+        .package(name: "CaliLockStudio", path: "../../Packages/CaliLockStudio")
     ],
     targets: [
         .target(
             name: "CaliLockWatchKit",
             dependencies: [
-                .product(name: "CaliLockCore", package: "CaliLockCore")
+                .product(name: "CaliLockCore", package: "CaliLockCore"),
+                .product(name: "CaliLockStudio", package: "CaliLockStudio")
             ],
             path: ".",
             exclude: [

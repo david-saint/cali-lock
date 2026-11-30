@@ -26,6 +26,20 @@ public final class WatchSessionViewModel {
     public private(set) var isLANPaired: Bool = false
     public private(set) var pairingErrorMessage: String?
 
+    // Mac session link (Coach + Pulse screens)
+    public private(set) var sessionCue: WatchSessionCue?
+    public private(set) var sessionCueReceivedAt: TimeInterval?
+    public private(set) var wristCadenceCount: Int = 0
+    public private(set) var isLinkStandby: Bool = false
+    /// Mean filtered heart rate across this workout, for the proof screen.
+    public private(set) var averageHeartRateBPM: Double?
+    /// The heads-up choice the person made, until the Mac moves on.
+    public private(set) var pendingChoice: WatchSessionChoice?
+
+    private var heartRateSum: Double = 0
+    private var heartRateSampleCount: Int = 0
+    private var lastAveragedSampleTimestamp: TimeInterval?
+
     private let manager: CalisthenicsWorkoutManager
     private let pairingStore: any WatchLANPairingProviding
 
@@ -78,11 +92,68 @@ public final class WatchSessionViewModel {
         activeExercise?.watchSpec.wristFlexionArtifactRisk == .high
     }
 
+    /// The screen to show at `now`. Pure; see ``WatchScreenResolver``.
+    public func screen(at now: Date) -> WatchScreen {
+        WatchScreenResolver.resolve(WatchScreenInput(
+            phase: phase,
+            route: transportRoute,
+            isPaired: isLANPaired,
+            cue: sessionCue,
+            cueReceivedAt: sessionCueReceivedAt,
+            reminder: activeReminder,
+            now: now.timeIntervalSince1970
+        ))
+    }
+
+    /// Target beats for a watch-only station.
+    public static let watchOnlyTargetBeats = 40
+
     public var heartRateDeltaOverResting: Int? {
         guard let hr = filteredHeartRateBPM, let resting = restingHeartRateBPM else {
             return nil
         }
         return Int((hr - resting).rounded())
+    }
+
+    // MARK: - Link Actions
+
+    /// Keeps the Mac link listening while the app is on screen.
+    public func appBecameActive() {
+        manager.startLink()
+    }
+
+    /// Drops standby when the app leaves the screen (a running workout keeps its own link).
+    public func appResignedActive() {
+        manager.stopLink()
+    }
+
+    /// Answers the heads-up: tells the Mac which circuit, and starts the heart-rate workout right away so
+    /// the first station already has a pulse.
+    public func choose(_ choice: WatchSessionChoice) async {
+        pendingChoice = choice
+        manager.send(.choose(choice, at: Date().timeIntervalSince1970))
+        if !phase.isActive {
+            await startWorkout()
+        }
+    }
+
+    /// Asks the Mac for its snooze (the Mac decides whether one is left).
+    public func snooze() {
+        manager.send(.snooze(at: Date().timeIntervalSince1970))
+    }
+
+    /// Closes the proof screen.
+    public func dismissProof() {
+        manager.clearSessionCue()
+        sessionCue = nil
+        sessionCueReceivedAt = nil
+        pendingChoice = nil
+    }
+
+    /// Starts a workout the watch runs on its own, counting wrist cadence.
+    public func startWatchOnly() async {
+        await startWorkout()
+        manager.resetWristCadence()
     }
 
     // MARK: - Actions
@@ -99,6 +170,10 @@ public final class WatchSessionViewModel {
                 autoStartTicker: autoStartTicker
             )
             sessionStartedAt = Date()
+            heartRateSum = 0
+            heartRateSampleCount = 0
+            lastAveragedSampleTimestamp = nil
+            averageHeartRateBPM = nil
         } catch {
             errorMessage = error.localizedDescription
         }
@@ -241,6 +316,48 @@ public final class WatchSessionViewModel {
 
         if errorMessage != snapshot.lastErrorMessage {
             errorMessage = snapshot.lastErrorMessage
+        }
+
+        if let sample = snapshot.latestSample, snapshot.phase.isActive,
+           sample.timestamp != lastAveragedSampleTimestamp, !sample.isWristArtifactSuspected {
+            lastAveragedSampleTimestamp = sample.timestamp
+            heartRateSum += sample.heartRateBPM
+            heartRateSampleCount += 1
+            averageHeartRateBPM = heartRateSum / Double(heartRateSampleCount)
+        }
+
+        if wristCadenceCount != snapshot.wristCadenceCount {
+            wristCadenceCount = snapshot.wristCadenceCount
+        }
+        if isLinkStandby != snapshot.isLinkStandby {
+            isLinkStandby = snapshot.isLinkStandby
+        }
+        applyCue(snapshot.sessionCue, receivedAt: snapshot.sessionCueReceivedAt)
+    }
+
+    /// The Mac drives the workout: a station starts the heart-rate session if the person chose on the Mac,
+    /// and the verified finish ends it so HealthKit saves exactly what the proof screen shows.
+    private func applyCue(_ cue: WatchSessionCue?, receivedAt: TimeInterval?) {
+        let previousStage = sessionCue?.stage
+        if sessionCue != cue { sessionCue = cue }
+        if sessionCueReceivedAt != receivedAt { sessionCueReceivedAt = receivedAt }
+        guard let cue, cue.stage != previousStage else { return }
+
+        switch cue.stage {
+        case .work, .rest:
+            pendingChoice = nil
+            if !phase.isActive, !isTransitioning {
+                Task { await self.startWorkout() }
+            }
+        case .finish:
+            pendingChoice = nil
+            if phase.isActive {
+                Task { await self.endWorkout() }
+            }
+        case .idle:
+            pendingChoice = nil
+        case .headsUp:
+            break
         }
     }
 }

@@ -7,18 +7,22 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
+		39FD886757C16C78F69856BC /* WristCadenceCounter.swift in Sources */ = {isa = PBXBuildFile; fileRef = E6F98D72D33A7E8E5DD0C7FD /* WristCadenceCounter.swift */; };
 		406D7829AFA826AC2C04EDDA /* MacBonjourStreamer.swift in Sources */ = {isa = PBXBuildFile; fileRef = 51807C8B4D76CFB921E804EC /* MacBonjourStreamer.swift */; };
 		429CE8548827B5E574894DEB /* WatchSessionViewModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 30CED49A7880B3CFBB116853 /* WatchSessionViewModel.swift */; };
 		596674AE3B2730F1FDEDD379 /* HeartRateArtifactFilter.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8499C474303041119AE64CD5 /* HeartRateArtifactFilter.swift */; };
 		701F3F0850FF8BC8ED0074DF /* CalisthenicsWorkoutManager.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9CCD1D5489478A8F4222D64E /* CalisthenicsWorkoutManager.swift */; };
+		773DD07F9E318107417C817D /* CaliLockStudio in Frameworks */ = {isa = PBXBuildFile; productRef = 58219CF501EE1867BF4791C1 /* CaliLockStudio */; };
 		7D165AB8037E56675C236D58 /* WristMotionRMSCalculator.swift in Sources */ = {isa = PBXBuildFile; fileRef = 400109899040C86C502B2E26 /* WristMotionRMSCalculator.swift */; };
 		945BA3F0E417643743ACB078 /* WatchWorkoutView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4155BA55B5392CAF3569BBA1 /* WatchWorkoutView.swift */; };
 		AD0E73E01B1B14286CB6EF47 /* CaliLockWatchApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 97D385871302809650DA30A2 /* CaliLockWatchApp.swift */; };
 		E1EBC0152C2D6415F25B1543 /* WatchServiceContracts.swift in Sources */ = {isa = PBXBuildFile; fileRef = 16088D70B5E418C37549FE66 /* WatchServiceContracts.swift */; };
+		EE2D30689AF094509F053067 /* WatchScreen.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0A83ABD3173311DF6DFBDDDC /* WatchScreen.swift */; };
 		F19AC05E03A284F2E87FCE67 /* CaliLockCore in Frameworks */ = {isa = PBXBuildFile; productRef = 5BA7725F55FA1211AF5339E6 /* CaliLockCore */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
+		0A83ABD3173311DF6DFBDDDC /* WatchScreen.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WatchScreen.swift; sourceTree = "<group>"; };
 		16088D70B5E418C37549FE66 /* WatchServiceContracts.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WatchServiceContracts.swift; sourceTree = "<group>"; };
 		1AC03CD81E8A995C2E5C33AF /* CaliLockCore */ = {isa = PBXFileReference; lastKnownFileType = folder; name = CaliLockCore; path = ../../Packages/CaliLockCore; sourceTree = SOURCE_ROOT; };
 		30CED49A7880B3CFBB116853 /* WatchSessionViewModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WatchSessionViewModel.swift; sourceTree = "<group>"; };
@@ -29,6 +33,8 @@
 		8499C474303041119AE64CD5 /* HeartRateArtifactFilter.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HeartRateArtifactFilter.swift; sourceTree = "<group>"; };
 		97D385871302809650DA30A2 /* CaliLockWatchApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CaliLockWatchApp.swift; sourceTree = "<group>"; };
 		9CCD1D5489478A8F4222D64E /* CalisthenicsWorkoutManager.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CalisthenicsWorkoutManager.swift; sourceTree = "<group>"; };
+		C8811B88EF18DB1BE4999EA6 /* CaliLockStudio */ = {isa = PBXFileReference; lastKnownFileType = folder; name = CaliLockStudio; path = ../../Packages/CaliLockStudio; sourceTree = SOURCE_ROOT; };
+		E6F98D72D33A7E8E5DD0C7FD /* WristCadenceCounter.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WristCadenceCounter.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -37,6 +43,7 @@
 			buildActionMask = 2147483647;
 			files = (
 				F19AC05E03A284F2E87FCE67 /* CaliLockCore in Frameworks */,
+				773DD07F9E318107417C817D /* CaliLockStudio in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -54,6 +61,7 @@
 		4A7B894003824C785AAA97AD /* UI */ = {
 			isa = PBXGroup;
 			children = (
+				0A83ABD3173311DF6DFBDDDC /* WatchScreen.swift */,
 				30CED49A7880B3CFBB116853 /* WatchSessionViewModel.swift */,
 				4155BA55B5392CAF3569BBA1 /* WatchWorkoutView.swift */,
 			);
@@ -64,6 +72,7 @@
 			isa = PBXGroup;
 			children = (
 				1AC03CD81E8A995C2E5C33AF /* CaliLockCore */,
+				C8811B88EF18DB1BE4999EA6 /* CaliLockStudio */,
 			);
 			name = Packages;
 			sourceTree = "<group>";
@@ -81,6 +90,7 @@
 			children = (
 				9CCD1D5489478A8F4222D64E /* CalisthenicsWorkoutManager.swift */,
 				8499C474303041119AE64CD5 /* HeartRateArtifactFilter.swift */,
+				E6F98D72D33A7E8E5DD0C7FD /* WristCadenceCounter.swift */,
 				400109899040C86C502B2E26 /* WristMotionRMSCalculator.swift */,
 			);
 			path = Workout;
@@ -132,6 +142,7 @@
 			name = CaliLockWatch;
 			packageProductDependencies = (
 				5BA7725F55FA1211AF5339E6 /* CaliLockCore */,
+				58219CF501EE1867BF4791C1 /* CaliLockStudio */,
 			);
 			productName = CaliLockWatch;
 			productReference = 74BE2F2741ACDE451AA01052 /* CaliLockWatch.app */;
@@ -159,6 +170,7 @@
 			minimizedProjectReferenceProxies = 1;
 			packageReferences = (
 				AECEF9CBA82AF515DD8BBC0D /* XCLocalSwiftPackageReference "../../Packages/CaliLockCore" */,
+				68D3869198D71EA4310959DF /* XCLocalSwiftPackageReference "../../Packages/CaliLockStudio" */,
 			);
 			preferredProjectObjectVersion = 77;
 			productRefGroup = 9CD55D7F2A4D28260FF470E3 /* Products */;
@@ -179,9 +191,11 @@
 				701F3F0850FF8BC8ED0074DF /* CalisthenicsWorkoutManager.swift in Sources */,
 				596674AE3B2730F1FDEDD379 /* HeartRateArtifactFilter.swift in Sources */,
 				406D7829AFA826AC2C04EDDA /* MacBonjourStreamer.swift in Sources */,
+				EE2D30689AF094509F053067 /* WatchScreen.swift in Sources */,
 				E1EBC0152C2D6415F25B1543 /* WatchServiceContracts.swift in Sources */,
 				429CE8548827B5E574894DEB /* WatchSessionViewModel.swift in Sources */,
 				945BA3F0E417643743ACB078 /* WatchWorkoutView.swift in Sources */,
+				39FD886757C16C78F69856BC /* WristCadenceCounter.swift in Sources */,
 				7D165AB8037E56675C236D58 /* WristMotionRMSCalculator.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
@@ -374,6 +388,10 @@
 /* End XCConfigurationList section */
 
 /* Begin XCLocalSwiftPackageReference section */
+		68D3869198D71EA4310959DF /* XCLocalSwiftPackageReference "../../Packages/CaliLockStudio" */ = {
+			isa = XCLocalSwiftPackageReference;
+			relativePath = ../../Packages/CaliLockStudio;
+		};
 		AECEF9CBA82AF515DD8BBC0D /* XCLocalSwiftPackageReference "../../Packages/CaliLockCore" */ = {
 			isa = XCLocalSwiftPackageReference;
 			relativePath = ../../Packages/CaliLockCore;
@@ -381,6 +399,10 @@
 /* End XCLocalSwiftPackageReference section */
 
 /* Begin XCSwiftPackageProductDependency section */
+		58219CF501EE1867BF4791C1 /* CaliLockStudio */ = {
+			isa = XCSwiftPackageProductDependency;
+			productName = CaliLockStudio;
+		};
 		5BA7725F55FA1211AF5339E6 /* CaliLockCore */ = {
 			isa = XCSwiftPackageProductDependency;
 			productName = CaliLockCore;

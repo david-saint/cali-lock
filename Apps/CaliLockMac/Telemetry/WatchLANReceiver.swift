@@ -22,6 +22,9 @@ public struct WatchPacketLineParser: Sendable, Equatable {
     /// Total number of malformed or oversized lines safely skipped since creation or last `reset()`.
     public private(set) var droppedPacketCount: Int = 0
 
+    /// Total number of valid `WatchSessionCommand` lines (circuit choices, snoozes) decoded.
+    public private(set) var decodedCommandCount: Int = 0
+
     private var buffer = Data()
     private var discardingUntilNewline: Bool = false
 
@@ -43,12 +46,22 @@ public struct WatchPacketLineParser: Sendable, Equatable {
     }
 
     /// Appends raw TCP chunk bytes and returns all complete, valid `WatchTelemetrySample` packets
-    /// framed within the stream so far.
+    /// framed within the stream so far. Command lines are consumed but not returned; use
+    /// `appendMessages(_:)` to receive them too.
     public mutating func append(_ chunk: Data) -> [WatchTelemetrySample] {
+        appendMessages(chunk).compactMap { message in
+            if case .sample(let sample) = message { return sample }
+            return nil
+        }
+    }
+
+    /// Appends raw TCP chunk bytes and returns every complete, valid link message in stream order:
+    /// telemetry samples (legacy untagged lines) and `WatchSessionCommand`s. A cue line is invalid from
+    /// the watch and counts as dropped.
+    public mutating func appendMessages(_ chunk: Data) -> [WatchLinkMessage] {
         guard !chunk.isEmpty else { return [] }
 
-        var decodedSamples: [WatchTelemetrySample] = []
-        var decoder: JSONDecoder?
+        var decodedSamples: [WatchLinkMessage] = []
         var cursor = chunk.startIndex
 
         while cursor < chunk.endIndex {
@@ -93,23 +106,18 @@ public struct WatchPacketLineParser: Sendable, Equatable {
                     continue
                 }
 
-                let activeDecoder: JSONDecoder
-                if let existing = decoder {
-                    activeDecoder = existing
-                } else {
-                    let fresh = JSONDecoder()
-                    decoder = fresh
-                    activeDecoder = fresh
-                }
-
-                if let sample = try? activeDecoder.decode(WatchTelemetrySample.self, from: lineData),
-                   sample.timestamp.isFinite,
-                   sample.heartRateBPM.isFinite,
-                   sample.wristAccelRMS.isFinite,
-                   sample.activeKcal.isFinite {
+                switch try? WatchLinkCodec.decodeLine(lineData) {
+                case .sample(let sample)?
+                    where sample.timestamp.isFinite
+                    && sample.heartRateBPM.isFinite
+                    && sample.wristAccelRMS.isFinite
+                    && sample.activeKcal.isFinite:
                     decodedPacketCount += 1
-                    decodedSamples.append(sample)
-                } else {
+                    decodedSamples.append(.sample(sample))
+                case .command(let command)?:
+                    decodedCommandCount += 1
+                    decodedSamples.append(.command(command))
+                default:
                     droppedPacketCount += 1
                 }
             } else {
@@ -134,6 +142,7 @@ public struct WatchPacketLineParser: Sendable, Equatable {
         discardingUntilNewline = false
         decodedPacketCount = 0
         droppedPacketCount = 0
+        decodedCommandCount = 0
     }
 
     private static func isASCIIWhitespaceOnly(_ data: Data) -> Bool {
@@ -182,6 +191,9 @@ public final class WatchLANReceiver: WatchTelemetryReceiving, @unchecked Sendabl
     private var lastReportedState: WatchConnectionState?
     private var onSampleCallback: (@Sendable (WatchTelemetrySample) -> Void)?
     private var onStateChangeCallback: (@Sendable (WatchConnectionState) -> Void)?
+    /// Watch actions (heads-up choice, snooze). Survives `start()`/`stop()`; set with `setCommandHandler(_:)`.
+    private var onCommandCallback: (@Sendable (WatchSessionCommand) -> Void)?
+    private var cuesSent: Int = 0
 
     public init() {
         self.serviceType = Self.bonjourServiceType
@@ -274,6 +286,35 @@ public final class WatchLANReceiver: WatchTelemetryReceiving, @unchecked Sendabl
             self.generation &+= 1
             self.teardownLocked(emitDisconnected: true)
         }
+    }
+
+    // MARK: - Session Link (cues down, commands up)
+
+    /// Registers the handler for commands the watch sends (`nil` to clear). Called on the receiver queue.
+    public func setCommandHandler(_ handler: (@Sendable (WatchSessionCommand) -> Void)?) {
+        queue.async { [weak self] in
+            self?.onCommandCallback = handler
+        }
+    }
+
+    /// Pushes the lock session's state to the connected watch. Dropped silently when no watch is connected
+    /// or the cue fails validation; the next cue repairs any gap. Send on every stage change and at least
+    /// every 5 seconds while a phase runs.
+    public func send(cue: WatchSessionCue) {
+        guard let line = try? WatchLinkCodec.encodeLine(cue) else { return }
+        queue.async { [weak self] in
+            guard let self,
+                  self.isRunning,
+                  let connection = self.activeConnection,
+                  self.lastReportedState?.isConnected == true else { return }
+            self.cuesSent += 1
+            connection.send(content: line, completion: .contentProcessed { _ in })
+        }
+    }
+
+    /// Number of cues written to a connected watch since creation.
+    public var sentCueCount: Int {
+        queue.sync { cuesSent }
     }
 
     // MARK: - Internal Networking State Machine (`queue`-isolated)
@@ -419,10 +460,14 @@ public final class WatchLANReceiver: WatchTelemetryReceiving, @unchecked Sendabl
             }
 
             if let data, !data.isEmpty {
-                let samples = self.parser.append(data)
-                if let sampleCallback = self.onSampleCallback {
-                    for sample in samples {
-                        sampleCallback(sample)
+                for message in self.parser.appendMessages(data) {
+                    switch message {
+                    case .sample(let sample):
+                        self.onSampleCallback?(sample)
+                    case .command(let command):
+                        self.onCommandCallback?(command)
+                    case .cue:
+                        break
                     }
                 }
             }

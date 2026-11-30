@@ -680,3 +680,112 @@ struct MacBonjourStreamerTests {
         #expect(streamer.deliveryStats.dropped == 3)
     }
 }
+
+// MARK: - Session Link (Mac cues down, watch commands up)
+
+private final class CueRecorder: @unchecked Sendable {
+    private let lock = NSLock()
+    private var received: [WatchSessionCue] = []
+
+    func append(_ cue: WatchSessionCue) {
+        lock.withLock { received.append(cue) }
+    }
+
+    var cues: [WatchSessionCue] {
+        lock.withLock { received }
+    }
+}
+
+@Suite("MacBonjourStreamer session link")
+struct MacBonjourStreamerSessionLinkTests {
+    private func makeStreamer(name: String) throws -> MacBonjourStreamer {
+        MacBonjourStreamer(
+            serviceName: name,
+            lanFallbackDelaySeconds: 0.12,
+            listenerRetrySeconds: 1.0,
+            pairingCredential: try WatchLANPairingCredential(passcode: "cali-pair-2026")
+        )
+    }
+
+    private func headsUpCue() -> WatchSessionCue {
+        WatchSessionCue(
+            stage: .headsUp,
+            sessionTitle: "Reset",
+            secondsRemaining: 108,
+            phaseDurationSeconds: 120,
+            sentAt: 1_796_000_000
+        )
+    }
+
+    private func waitUntil(_ condition: () async -> Bool) async throws {
+        let deadline = Date().addingTimeInterval(1.5)
+        while Date() < deadline {
+            if await condition() { return }
+            try await Task.sleep(for: .milliseconds(15))
+        }
+    }
+
+    @Test("Cues split across chunks reach the handler; junk and echoed samples are ignored")
+    func cuesAreFramedAndFiltered() async throws {
+        let streamer = try makeStreamer(name: "TestWatchLinkCues")
+        let recorder = CueRecorder()
+        streamer.setLinkHandler { recorder.append($0) }
+        streamer.start(mirroringFallback: nil) { _ in }
+        defer { streamer.stop() }
+
+        let peerID = try #require(streamer.attachSyntheticPeerForTesting(FakeLANPeerChannel()))
+        let line = try WatchLinkCodec.encodeLine(headsUpCue())
+        let cut = line.count / 2
+        streamer.injectInboundDataForTesting(Data(line.prefix(cut)), from: peerID)
+        streamer.injectInboundDataForTesting(Data(line.dropFirst(cut)), from: peerID)
+        streamer.injectInboundDataForTesting(Data("{not json}\n{\"kind\":\"reboot\"}\n".utf8), from: peerID)
+        let sample = WatchTelemetrySample(timestamp: 1, heartRateBPM: 100, restingHeartRateBPM: 60, wristAccelRMS: 0.1, activeKcal: 1)
+        streamer.injectInboundDataForTesting(try WatchTelemetryPacketEncoder.encodeNDJSONLine(sample), from: peerID)
+
+        try await waitUntil { recorder.cues.count >= 1 }
+        #expect(recorder.cues == [headsUpCue()])
+        #expect(streamer.linkStats.cuesReceived == 1)
+    }
+
+    @Test("Commands go to every ready peer as tagged lines and are dropped when no Mac is connected")
+    func commandsReachReadyPeers() async throws {
+        let streamer = try makeStreamer(name: "TestWatchLinkCommands")
+        streamer.start(mirroringFallback: nil) { _ in }
+        defer { streamer.stop() }
+
+        streamer.send(.snooze(at: 10))
+        try await waitUntil { streamer.deliveryStats.dropped >= 1 }
+        #expect(streamer.linkStats.commandsSent == 0)
+
+        let peer = FakeLANPeerChannel()
+        _ = try #require(streamer.attachSyntheticPeerForTesting(peer))
+        let command = WatchSessionCommand.choose(.gentle, at: 11)
+        streamer.send(command)
+        try await waitUntil { streamer.linkStats.commandsSent == 1 }
+
+        let lines = peer.sentChunks.compactMap { try? WatchLinkCodec.decodeLine($0.dropLast()) }
+        #expect(lines.contains(.command(command)))
+    }
+
+    @Test("Adding a mirroring fallback to an idle link starts it; removing it keeps the listener up")
+    func fallbackSwapKeepsLinkRunning() async throws {
+        let streamer = try makeStreamer(name: "TestWatchLinkFallbackSwap")
+        let mirroring = FakeMirroringTransport()
+        let recorder = RouteRecorder()
+        streamer.start(mirroringFallback: nil) { recorder.append($0) }
+        defer { streamer.stop() }
+
+        streamer.setMirroringFallback(mirroring)
+        try await waitUntil { recorder.latest?.isMirroringFallback == true }
+        #expect(await mirroring.startCount == 1)
+
+        streamer.setMirroringFallback(nil)
+        try await waitUntil { await mirroring.stopCount >= 1 }
+        #expect(await mirroring.stopCount >= 1)
+        #expect(streamer.currentRoute.isMirroringFallback == false)
+
+        // The listener is still running: a Mac can still connect and get a direct route.
+        _ = try #require(streamer.attachSyntheticPeerForTesting(FakeLANPeerChannel()))
+        #expect(streamer.currentRoute == .directLAN(peerCount: 1))
+    }
+}

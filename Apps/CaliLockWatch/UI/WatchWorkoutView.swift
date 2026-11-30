@@ -1,27 +1,16 @@
 import CaliLockCore
+import CaliLockStudio
 import SwiftUI
 
-// MARK: - Watch Palette (OLED Calm Editorial)
+// MARK: - Root (Coach + Pulse)
 
-private enum WatchPalette {
-    static let canvas = Color.black
-    static let surface = Color(white: 0.12)
-    static let surfaceRaised = Color(white: 0.17)
-    static let inkPrimary = Color(red: 0.96, green: 0.95, blue: 0.92)
-    static let inkSecondary = Color(red: 0.67, green: 0.66, blue: 0.62)
-    static let accentWarm = Color(red: 0.93, green: 0.62, blue: 0.24)
-    static let linkGreen = Color(red: 0.36, green: 0.78, blue: 0.54)
-    static let mirrorSlate = Color(red: 0.54, green: 0.73, blue: 0.84)
-    static let cautionRed = Color(red: 0.90, green: 0.36, blue: 0.33)
-}
-
-// MARK: - Root Watch Workout View
-
-/// Primary watchOS companion view for CaliLock.
-/// Designed for instant glanceability mid-set: large tabular BPM readout, live LAN / Mirroring
-/// link status, proactive wrist-placement guidance on high-risk exercises, and direct session controls.
+/// The CaliLock watch app: one full-bleed Studio Black screen at a time, chosen by ``WatchScreenResolver``.
+/// The screen edge is the clock (bone heads-up, Volt work, Ember rest), CALI demonstrates on every
+/// screen, and the session closes on the verified score.
 public struct WatchWorkoutView: View {
     @Bindable private var viewModel: WatchSessionViewModel
+    @Environment(\.scenePhase) private var scenePhase
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var isShowingExercisePicker = false
     @State private var isShowingPairingSheet = false
 
@@ -31,403 +20,917 @@ public struct WatchWorkoutView: View {
 
     public var body: some View {
         NavigationStack {
-            ScrollView {
-                VStack(alignment: .leading, spacing: 10) {
-                    WatchStatusHeader(
-                        route: viewModel.transportRoute,
-                        phase: viewModel.phase
-                    )
-
-                    if let reminder = viewModel.activeReminder {
-                        WristPlacementBanner(
-                            reminder: reminder,
-                            onDismiss: viewModel.dismissReminder
-                        )
-                    }
-
-                    LiveBiometricsSection(
-                        heartRateBPM: viewModel.filteredHeartRateBPM,
-                        restingHeartRateBPM: viewModel.restingHeartRateBPM,
-                        wristAccelRMS: viewModel.wristAccelRMS,
-                        activeKcal: viewModel.activeKcal,
-                        isArtifactSuspected: viewModel.isWristArtifactSuspected,
-                        isSessionActive: viewModel.isWorkoutRunning
-                    )
-
-                    ExerciseSelectionRow(
-                        exercise: viewModel.activeExercise,
-                        onTap: openExercisePicker
-                    )
-
-                    PairingStatusRow(
-                        isPaired: viewModel.isLANPaired,
-                        onTap: openPairingSheet
-                    )
-
-                    if let errorMessage = viewModel.errorMessage {
-                        Text(errorMessage)
-                            .font(.caption2)
-                            .foregroundStyle(WatchPalette.cautionRed)
-                            .fixedSize(horizontal: false, vertical: true)
-                    }
-
-                    WatchSessionControls(
-                        phase: viewModel.phase,
-                        isTransitioning: viewModel.isTransitioning,
-                        onStart: startSession,
-                        onTogglePause: togglePauseSession,
-                        onEnd: endSession
-                    )
-                }
-                .padding(.horizontal, 6)
-                .padding(.vertical, 4)
-            }
-            .scrollIndicators(.hidden)
-            .background(WatchPalette.canvas)
-            .navigationTitle("CaliLock")
-            .sheet(isPresented: $isShowingExercisePicker) {
-                WatchExercisePickerSheet(
-                    exercises: viewModel.catalogExercises,
-                    selectedExerciseID: viewModel.activeExercise?.id,
-                    onSelect: selectExercise
+            TimelineView(.periodic(from: .now, by: 1)) { timeline in
+                let screen = viewModel.screen(at: timeline.date)
+                WatchScreenView(
+                    screen: screen,
+                    context: context,
+                    now: timeline.date,
+                    actions: actions
                 )
-            }
-            .sheet(isPresented: $isShowingPairingSheet) {
-                WatchPairingSheet(
-                    isPaired: viewModel.isLANPaired,
-                    errorMessage: viewModel.pairingErrorMessage,
-                    onSave: savePairingCode,
-                    onClear: clearPairingCode
-                )
+                .id(screen.kind)
+                .transition(.opacity)
+                .animation(StudioMotion.resolved(StudioMotion.base, reduceMotion: reduceMotion), value: screen.kind)
             }
         }
-    }
-
-    private func openExercisePicker() {
-        isShowingExercisePicker = true
-    }
-
-    private func openPairingSheet() {
-        isShowingPairingSheet = true
-    }
-
-    private func selectExercise(_ exercise: ExerciseSpec) {
-        viewModel.selectExercise(exercise)
-    }
-
-    private func savePairingCode(_ code: String) -> Bool {
-        viewModel.savePairingPasscode(code)
-    }
-
-    private func clearPairingCode() {
-        viewModel.clearPairingPasscode()
-    }
-
-    private func startSession() {
-        Task {
-            await viewModel.startWorkout()
+        .sheet(isPresented: $isShowingExercisePicker) {
+            WatchExercisePickerSheet(
+                exercises: viewModel.catalogExercises,
+                selectedExerciseID: viewModel.activeExercise?.id,
+                onSelect: { viewModel.selectExercise($0) }
+            )
         }
-    }
-
-    private func togglePauseSession() {
-        Task {
-            await viewModel.togglePause()
+        .sheet(isPresented: $isShowingPairingSheet) {
+            WatchPairingSheet(
+                isPaired: viewModel.isLANPaired,
+                errorMessage: viewModel.pairingErrorMessage,
+                onSave: { viewModel.savePairingPasscode($0) },
+                onClear: { viewModel.clearPairingPasscode() }
+            )
         }
-    }
-
-    private func endSession() {
-        Task {
-            await viewModel.endWorkout()
-        }
-    }
-}
-
-// MARK: - Subviews
-
-private struct WatchStatusHeader: View {
-    let route: WatchTransportRoute
-    let phase: WatchWorkoutPhase
-
-    var body: some View {
-        HStack(spacing: 6) {
-            Circle()
-                .fill(indicatorColor)
-                .frame(width: 7, height: 7)
-
-            Text(route.compactLabel)
-                .font(.caption2)
-                .bold()
-                .foregroundStyle(WatchPalette.inkPrimary)
-
-            Spacer(minLength: 4)
-
-            Text(phaseLabel)
-                .font(.caption2)
-                .foregroundStyle(WatchPalette.inkSecondary)
-        }
-        .padding(.horizontal, 8)
-        .padding(.vertical, 5)
-        .background(WatchPalette.surface, in: .rect(cornerRadius: 10))
-        .accessibilityElement(children: .combine)
-        .accessibilityLabel("Connection \(route.statusLabel), session \(phaseLabel)")
-    }
-
-    private var indicatorColor: Color {
-        switch route {
-        case .directLAN:
-            return WatchPalette.linkGreen
-        case .healthKitMirroringFallback:
-            return WatchPalette.mirrorSlate
-        case .advertisingLAN:
-            return WatchPalette.accentWarm
-        case .failed:
-            return WatchPalette.cautionRed
-        case .idle:
-            return WatchPalette.inkSecondary
-        }
-    }
-
-    private var phaseLabel: String {
-        switch phase {
-        case .idle, .ended: "Ready"
-        case .authorizing, .starting: "Starting"
-        case .running: "Live"
-        case .paused: "Paused"
-        case .stopping: "Ending"
-        case .failed: "Retry"
-        }
-    }
-}
-
-private struct WristPlacementBanner: View {
-    let reminder: WristPlacementReminder
-    let onDismiss: () -> Void
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 5) {
-            HStack(spacing: 5) {
-                Image(systemName: "applewatch.radiowaves.left.and.right")
-                    .font(.caption2)
-                    .foregroundStyle(WatchPalette.accentWarm)
-
-                Text(reminder.headline)
-                    .font(.caption2)
-                    .bold()
-                    .foregroundStyle(WatchPalette.inkPrimary)
-
-                Spacer(minLength: 2)
-
-                Button(action: onDismiss) {
-                    Image(systemName: "xmark")
-                        .font(.system(size: 10, weight: .semibold))
-                        .foregroundStyle(WatchPalette.inkSecondary)
-                }
-                .buttonStyle(.plain)
-                .accessibilityLabel("Dismiss wrist placement reminder")
+        .onAppear { viewModel.appBecameActive() }
+        .onChange(of: scenePhase) { _, phase in
+            switch phase {
+            case .active: viewModel.appBecameActive()
+            case .background: viewModel.appResignedActive()
+            default: break
             }
-
-            Text(reminder.message)
-                .font(.caption2)
-                .foregroundStyle(WatchPalette.inkSecondary)
-                .fixedSize(horizontal: false, vertical: true)
         }
-        .padding(8)
-        .background(WatchPalette.surfaceRaised, in: .rect(cornerRadius: 10))
-        .overlay(
-            RoundedRectangle(cornerRadius: 10)
-                .strokeBorder(WatchPalette.accentWarm.opacity(0.45), lineWidth: 1)
+    }
+
+    private var context: WatchScreenContext {
+        WatchScreenContext(
+            cueReceivedAt: viewModel.sessionCueReceivedAt,
+            heartRateBPM: viewModel.filteredHeartRateBPM,
+            deltaOverResting: viewModel.heartRateDeltaOverResting,
+            averageHeartRateBPM: viewModel.averageHeartRateBPM,
+            activeKcal: viewModel.activeKcal,
+            wristCadenceCount: viewModel.wristCadenceCount,
+            watchOnlyTarget: WatchSessionViewModel.watchOnlyTargetBeats,
+            exercise: viewModel.activeExercise,
+            catalog: viewModel.catalogExercises,
+            pendingChoice: viewModel.pendingChoice,
+            isPaused: viewModel.phase == .paused,
+            isTransitioning: viewModel.isTransitioning,
+            errorMessage: viewModel.errorMessage
+        )
+    }
+
+    private var actions: WatchScreenActions {
+        WatchScreenActions(
+            choose: { choice in Task { await viewModel.choose(choice) } },
+            snooze: { viewModel.snooze() },
+            dismissProof: { viewModel.dismissProof() },
+            dismissReminder: { viewModel.dismissReminder() },
+            startWatchOnly: { Task { await viewModel.startWatchOnly() } },
+            togglePause: { Task { await viewModel.togglePause() } },
+            end: { Task { await viewModel.endWorkout() } },
+            openPairing: { isShowingPairingSheet = true },
+            openExercisePicker: { isShowingExercisePicker = true }
         )
     }
 }
 
-private struct LiveBiometricsSection: View {
-    let heartRateBPM: Double?
-    let restingHeartRateBPM: Double?
-    let wristAccelRMS: Double
-    let activeKcal: Double
-    let isArtifactSuspected: Bool
-    let isSessionActive: Bool
+// MARK: - Screen Inputs
 
-    var body: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            HStack(alignment: .firstTextBaseline, spacing: 4) {
-                if let heartRateBPM {
-                    Text(Int(heartRateBPM.rounded()), format: .number)
-                        .font(.system(size: 38, weight: .semibold, design: .rounded))
-                        .monospacedDigit()
-                        .foregroundStyle(WatchPalette.inkPrimary)
-                } else {
-                    Text(isSessionActive ? "--" : "00")
-                        .font(.system(size: 38, weight: .semibold, design: .rounded))
-                        .monospacedDigit()
-                        .foregroundStyle(WatchPalette.inkSecondary)
-                }
+/// Readouts the screens need besides the resolved ``WatchScreen``.
+struct WatchScreenContext {
+    var cueReceivedAt: TimeInterval?
+    var heartRateBPM: Double?
+    var deltaOverResting: Int?
+    var averageHeartRateBPM: Double?
+    var activeKcal: Double
+    var wristCadenceCount: Int
+    var watchOnlyTarget: Int
+    var exercise: ExerciseSpec?
+    var catalog: [ExerciseSpec]
+    var pendingChoice: WatchSessionChoice?
+    var isPaused: Bool
+    var isTransitioning: Bool
+    var errorMessage: String?
 
-                VStack(alignment: .leading, spacing: 1) {
-                    Text("BPM")
-                        .font(.caption2)
-                        .bold()
-                        .foregroundStyle(
-                            isArtifactSuspected ? WatchPalette.accentWarm : WatchPalette.inkSecondary
-                        )
-
-                    if isArtifactSuspected {
-                        Text("Settling")
-                            .font(.system(size: 10, weight: .medium))
-                            .foregroundStyle(WatchPalette.accentWarm)
-                    } else if let restingHeartRateBPM {
-                        Text("RHR \(Int(restingHeartRateBPM.rounded()))")
-                            .font(.system(size: 10, weight: .regular))
-                            .monospacedDigit()
-                            .foregroundStyle(WatchPalette.inkSecondary)
-                    }
-                }
-            }
-
-            HStack(spacing: 12) {
-                VStack(alignment: .leading, spacing: 1) {
-                    Text("MOTION")
-                        .font(.system(size: 9, weight: .semibold))
-                        .foregroundStyle(WatchPalette.inkSecondary)
-                    HStack(alignment: .firstTextBaseline, spacing: 2) {
-                        Text(wristAccelRMS, format: .number.precision(.fractionLength(2)))
-                            .font(.caption)
-                            .bold()
-                            .monospacedDigit()
-                            .foregroundStyle(WatchPalette.inkPrimary)
-                        Text("G")
-                            .font(.caption2)
-                            .foregroundStyle(WatchPalette.inkSecondary)
-                    }
-                }
-
-                Spacer(minLength: 4)
-
-                VStack(alignment: .trailing, spacing: 1) {
-                    Text("ACTIVE")
-                        .font(.system(size: 9, weight: .semibold))
-                        .foregroundStyle(WatchPalette.inkSecondary)
-                    HStack(alignment: .firstTextBaseline, spacing: 2) {
-                        Text(Int(activeKcal.rounded()), format: .number)
-                            .font(.caption)
-                            .bold()
-                            .monospacedDigit()
-                            .foregroundStyle(WatchPalette.inkPrimary)
-                        Text("kcal")
-                            .font(.caption2)
-                            .foregroundStyle(WatchPalette.inkSecondary)
-                    }
-                }
-            }
-        }
-        .padding(.vertical, 4)
+    func spec(for id: String?) -> ExerciseSpec? {
+        guard let id else { return nil }
+        return catalog.first { $0.id == id }
     }
 }
 
-private struct ExerciseSelectionRow: View {
-    let exercise: ExerciseSpec?
-    let onTap: () -> Void
+struct WatchScreenActions {
+    var choose: (WatchSessionChoice) -> Void
+    var snooze: () -> Void
+    var dismissProof: () -> Void
+    var dismissReminder: () -> Void
+    var startWatchOnly: () -> Void
+    var togglePause: () -> Void
+    var end: () -> Void
+    var openPairing: () -> Void
+    var openExercisePicker: () -> Void
+
+    @MainActor static let none = WatchScreenActions(
+        choose: { _ in }, snooze: {}, dismissProof: {}, dismissReminder: {}, startWatchOnly: {},
+        togglePause: {}, end: {}, openPairing: {}, openExercisePicker: {}
+    )
+}
+
+extension EnvironmentValues {
+    /// Set by the render harness: `ImageRenderer` can't draw scroll views, so screens lay out flat.
+    @Entry var watchStaticRender: Bool = false
+}
+
+/// A vertical scroll view on the wrist, a plain stack in static renders.
+private struct WatchScroll<Content: View>: View {
+    @Environment(\.watchStaticRender) private var isStatic
+    @ViewBuilder var content: Content
 
     var body: some View {
-        Button(action: onTap) {
-            HStack(spacing: 6) {
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(exercise?.name ?? "Select Exercise")
-                        .font(.caption)
-                        .bold()
-                        .foregroundStyle(WatchPalette.inkPrimary)
-                        .lineLimit(1)
+        if isStatic {
+            VStack(spacing: 0) { content; Spacer(minLength: 0) }
+        } else {
+            ScrollView { content }.scrollIndicators(.hidden)
+        }
+    }
+}
 
-                    if let exercise {
-                        Text(riskCaption(for: exercise.watchSpec.wristFlexionArtifactRisk))
-                            .font(.system(size: 10))
-                            .foregroundStyle(
-                                exercise.watchSpec.wristFlexionArtifactRisk == .high
-                                    ? WatchPalette.accentWarm
-                                    : WatchPalette.inkSecondary
-                            )
-                            .lineLimit(1)
-                    }
-                }
+/// Sizes shared by every screen, tuned for the 41–49 mm screens (design board ÷ 1.5).
+enum WatchMetrics {
+    static let edgeLineWidth: CGFloat = 4
+    static let edgeCornerRadius: CGFloat = 46
+    static let labelSize: CGFloat = 11
+    /// Inset for rows that sit near the rounded bottom corners.
+    static let cornerInset: CGFloat = 16
+}
 
-                Spacer(minLength: 4)
+// MARK: - Screen Switch
 
-                Image(systemName: "chevron.right")
-                    .font(.caption2)
-                    .foregroundStyle(WatchPalette.inkSecondary)
+struct WatchScreenView: View {
+    let screen: WatchScreen
+    let context: WatchScreenContext
+    let now: Date
+    let actions: WatchScreenActions
+    /// Extra content insets; the render harness passes the 46 mm safe area here.
+    var simulatedSafeArea = EdgeInsets()
+
+    var body: some View {
+        ZStack {
+            StudioPalette.ground.ignoresSafeArea()
+            content
+                .safeAreaPadding(simulatedSafeArea)
+        }
+    }
+
+    @ViewBuilder private var content: some View {
+        let nowSeconds = now.timeIntervalSince1970
+        switch screen {
+        case .linked(let status):
+            LinkedScreen(status: status, actions: actions)
+        case .headsUp(let cue):
+            HeadsUpScreen(
+                cue: cue,
+                remaining: WatchScreenResolver.secondsRemaining(for: cue, receivedAt: context.cueReceivedAt, now: nowSeconds),
+                edge: WatchScreenResolver.edgeRemaining(for: cue, receivedAt: context.cueReceivedAt, now: nowSeconds),
+                pendingChoice: context.pendingChoice,
+                actions: actions
+            )
+        case .work(let cue):
+            WorkScreen(
+                cue: cue,
+                spec: context.spec(for: cue.exerciseID),
+                edge: WatchScreenResolver.edgeRemaining(for: cue, receivedAt: context.cueReceivedAt, now: nowSeconds),
+                remaining: WatchScreenResolver.secondsRemaining(for: cue, receivedAt: context.cueReceivedAt, now: nowSeconds),
+                context: context
+            )
+        case .rest(let cue):
+            RestScreen(
+                cue: cue,
+                remaining: WatchScreenResolver.secondsRemaining(for: cue, receivedAt: context.cueReceivedAt, now: nowSeconds),
+                edge: WatchScreenResolver.edgeRemaining(for: cue, receivedAt: context.cueReceivedAt, now: nowSeconds)
+            )
+        case .watchOnly:
+            WatchOnlyScreen(context: context, actions: actions)
+        case .fitCheck(let reminder):
+            FitCheckScreen(reminder: reminder, actions: actions)
+        case .proof(let cue):
+            ProofScreen(cue: cue, context: context, actions: actions)
+        }
+    }
+}
+
+// MARK: - Shared Pieces
+
+/// The full-bleed edge clock, drawn under the content and outside the safe area.
+private struct ScreenEdge: View {
+    var progress: Double
+    var color: Color
+    var style: EdgeClockStyle = .progress
+
+    var body: some View {
+        EdgeClock(
+            progress: progress,
+            color: color,
+            style: style,
+            cornerRadius: WatchMetrics.edgeCornerRadius,
+            lineWidth: WatchMetrics.edgeLineWidth
+        )
+        .ignoresSafeArea()
+    }
+}
+
+private struct Eyebrow: View {
+    var text: String
+    var color: Color = StudioPalette.boneLabel
+
+    var body: some View {
+        Text(text)
+            .studioLabel(WatchMetrics.labelSize, color: color)
+            .lineLimit(1)
+            .minimumScaleFactor(0.8)
+    }
+}
+
+private func caliName(for exerciseID: String?) -> String {
+    guard let exerciseID, CaliArt.hasRender(for: exerciseID) else { return CaliArt.waiting }
+    return exerciseID
+}
+
+// MARK: - 01 Linked (Pulse)
+
+private struct LinkedScreen: View {
+    let status: WatchLinkStatus
+    let actions: WatchScreenActions
+
+    var body: some View {
+        ZStack {
+            ScreenEdge(progress: 0, color: StudioPalette.bone)
+            VStack(spacing: 0) {
+                LinkIllustration(state: illustrationState)
+                    .frame(width: 150, height: 62)
+                    .padding(.top, 2)
+                Eyebrow(text: eyebrow, color: eyebrowColor)
+                    .padding(.top, 10)
+                Text(title)
+                    .coachStyle(16, weight: .semibold)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.75)
+                    .padding(.top, 4)
+                Text(detail)
+                    .font(StudioType.ui(12.5, weight: .regular))
+                    .foregroundStyle(StudioPalette.boneLabel)
+                    .multilineTextAlignment(.center)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .padding(.top, 5)
+                Spacer(minLength: 6)
+                footer
             }
-            .padding(.horizontal, 8)
-            .padding(.vertical, 7)
-            .background(WatchPalette.surface, in: .rect(cornerRadius: 10))
+            .multilineTextAlignment(.center)
+            .padding(.horizontal, 10)
+            .padding(.bottom, 4)
+        }
+        #if os(watchOS)
+        .toolbar {
+            ToolbarItemGroup(placement: .bottomBar) {
+                Button(action: actions.openPairing) {
+                    Image(systemName: "key.horizontal")
+                }
+                .accessibilityLabel("Mac pairing code")
+                Spacer()
+                Button(action: actions.startWatchOnly) {
+                    Image(systemName: "figure.walk")
+                }
+                .accessibilityLabel("Move on the watch only")
+            }
+        }
+        #endif
+    }
+
+    @ViewBuilder private var footer: some View {
+        if status == .unpaired {
+            Button("Enter Mac code", action: actions.openPairing)
+                .buttonStyle(StudioPrimaryButtonStyle(fill: StudioPalette.bone, height: 36))
+                .padding(.horizontal, 6)
+        } else {
+            Text(footerText)
+                .studioLabel(10, color: StudioPalette.boneSecondary)
+        }
+    }
+
+    private var illustrationState: LinkIllustration.State {
+        switch status {
+        case .linked: return .linked
+        case .searching: return .searching
+        case .unpaired, .unavailable: return .off
+        }
+    }
+
+    private var eyebrow: String {
+        switch status {
+        case .linked: return "Linked"
+        case .searching: return "Listening"
+        case .unpaired: return "Not paired"
+        case .unavailable: return "Link off"
+        }
+    }
+
+    private var eyebrowColor: Color {
+        switch status {
+        case .linked: return StudioPalette.volt
+        case .searching, .unpaired: return StudioPalette.boneLabel
+        case .unavailable: return StudioPalette.coral
+        }
+    }
+
+    private var title: String {
+        switch status {
+        case .linked: return "Streaming to your Mac"
+        case .searching: return "Waiting for your Mac"
+        case .unpaired: return "Pair with your Mac"
+        case .unavailable: return "Can’t reach Wi-Fi"
+        }
+    }
+
+    private var detail: String {
+        switch status {
+        case .linked:
+            return "Heart rate and wrist motion, once a second, only while you’re locked."
+        case .searching:
+            return "Keep CaliLock open on the Mac. It finds this watch on the same Wi-Fi."
+        case .unpaired:
+            return "Use the code from Watch settings in CaliLock on the Mac."
+        case .unavailable(let message):
+            return message
+        }
+    }
+
+    private var footerText: String {
+        switch status {
+        case .linked: return "Encrypted · same Wi-Fi"
+        case .searching: return "Code saved · same Wi-Fi"
+        case .unpaired, .unavailable: return "Watch-only still works"
+        }
+    }
+}
+
+/// Laptop ↔ watch line drawing from the Pulse board. Dots are Volt when linked, pulse when listening.
+private struct LinkIllustration: View {
+    enum State { case linked, searching, off }
+    let state: State
+
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @SwiftUI.State private var pulse = false
+
+    var body: some View {
+        Canvas { context, size in
+            let s = min(size.width / 236, size.height / 96)
+            func r(_ x: CGFloat, _ y: CGFloat, _ w: CGFloat, _ h: CGFloat) -> CGRect {
+                CGRect(x: x * s, y: y * s, width: w * s, height: h * s)
+            }
+            let bone = GraphicsContext.Shading.color(StudioPalette.bone)
+            let stroke = StrokeStyle(lineWidth: 2.5 * s, lineCap: .round, lineJoin: .round)
+
+            // Laptop: screen, base, and a small mountain chart.
+            context.stroke(Path(roundedRect: r(8, 22, 88, 56), cornerRadius: 6 * s), with: bone, style: stroke)
+            var base = Path()
+            base.move(to: CGPoint(x: 0, y: 84 * s))
+            base.addLine(to: CGPoint(x: 104 * s, y: 84 * s))
+            context.stroke(base, with: bone, style: stroke)
+            var chart = Path()
+            chart.move(to: CGPoint(x: 30 * s, y: 60 * s))
+            for (x, y) in [(40, 46), (50, 55), (62, 37), (74, 60)] as [(CGFloat, CGFloat)] {
+                chart.addLine(to: CGPoint(x: x * s, y: y * s))
+            }
+            context.stroke(chart, with: .color(StudioPalette.boneSecondary), style: StrokeStyle(lineWidth: 2 * s, lineCap: .round, lineJoin: .round))
+
+            // Watch: bands, case, pulse trace.
+            for y in [CGFloat(10), 76] {
+                context.fill(Path(roundedRect: r(176, y, 20, 14), cornerRadius: 4 * s), with: .color(StudioPalette.bone.opacity(0.2)))
+            }
+            context.stroke(Path(roundedRect: r(168, 24, 36, 52), cornerRadius: 11 * s), with: bone, style: stroke)
+            var trace = Path()
+            trace.move(to: CGPoint(x: 178 * s, y: 52 * s))
+            for (x, y) in [(182, 52), (185, 45), (190, 58), (193, 52), (197, 52)] as [(CGFloat, CGFloat)] {
+                trace.addLine(to: CGPoint(x: x * s, y: y * s))
+            }
+            let traceColor = state == .off ? StudioPalette.boneTertiary : StudioPalette.volt
+            context.stroke(trace, with: .color(traceColor), style: StrokeStyle(lineWidth: 2 * s, lineCap: .round, lineJoin: .round))
+        }
+        .overlay {
+            GeometryReader { proxy in
+                let s = min(proxy.size.width / 236, proxy.size.height / 96)
+                ForEach(0..<3, id: \.self) { index in
+                    Circle()
+                        .fill(dotColor)
+                        .frame(width: 6 * s, height: 6 * s)
+                        .opacity(dotOpacity(index))
+                        .position(x: (122 + CGFloat(index) * 16) * s, y: 50 * s)
+                }
+            }
+        }
+        .accessibilityElement()
+        .accessibilityLabel(state == .linked ? "Watch linked to a Mac" : "Watch not linked to a Mac yet")
+        .onAppear {
+            guard state == .searching, !reduceMotion else { return }
+            withAnimation(.easeInOut(duration: 1.1).repeatForever(autoreverses: true)) { pulse = true }
+        }
+    }
+
+    private var dotColor: Color {
+        state == .linked ? StudioPalette.volt : StudioPalette.bone
+    }
+
+    private func dotOpacity(_ index: Int) -> Double {
+        switch state {
+        case .linked: return [1.0, 0.7, 0.4][index]
+        case .searching: return pulse ? [0.25, 0.5, 0.9][index] : [0.9, 0.5, 0.25][index]
+        case .off: return 0.18
+        }
+    }
+}
+
+// MARK: - 02 Heads-up (Coach + Pulse)
+
+private struct HeadsUpScreen: View {
+    let cue: WatchSessionCue
+    let remaining: Double
+    let edge: Double
+    let pendingChoice: WatchSessionChoice?
+    let actions: WatchScreenActions
+
+    var body: some View {
+        ZStack {
+            ScreenEdge(progress: edge, color: StudioPalette.bone)
+            WatchScroll {
+                VStack(alignment: .leading, spacing: 0) {
+                    Text("Reset in \(WatchScreenResolver.clockText(remaining))")
+                        .font(StudioType.ui(15))
+                        .monospacedDigit()
+                        .foregroundStyle(StudioPalette.bone)
+                        .padding(.leading, 6)
+                    Text(pendingChoice == nil ? "How do you want to move?" : "Got it. Starting soon.")
+                        .coachStyle(14)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .padding(.top, 6)
+                        .padding(.horizontal, 4)
+                    VStack(spacing: 4) {
+                        ForEach(ChoiceRow.Option.all, id: \.choice) { option in
+                            ChoiceRow(
+                                option: option,
+                                state: rowState(option.choice),
+                                action: { actions.choose(option.choice) }
+                            )
+                        }
+                    }
+                    .padding(.top, 8)
+                    Button("Snooze 15 min", action: actions.snooze)
+                        .buttonStyle(StudioSecondaryButtonStyle(outlined: true, height: 36))
+                        .padding(.top, 10)
+                        .padding(.horizontal, 6)
+                }
+                .padding(.horizontal, 10)
+            }
+        }
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel("Reset in \(Int(remaining.rounded(.up))) seconds")
+    }
+
+    private func rowState(_ choice: WatchSessionChoice) -> ChoiceRow.RowState {
+        guard let pendingChoice else { return .open }
+        return pendingChoice == choice ? .chosen : .dimmed
+    }
+}
+
+private struct ChoiceRow: View {
+    struct Option {
+        let choice: WatchSessionChoice
+        let title: String
+        let detail: String
+        let cali: String?
+
+        static let all: [Option] = [
+            Option(choice: .floor, title: "Floor", detail: "Dead bug, bridge", cali: "dead_bug_t1"),
+            Option(choice: .standingQuiet, title: "Standing quiet", detail: "Hinge, squat, march", cali: "hinge_standing_t1"),
+            Option(choice: .gentle, title: "Go gentle", detail: "Active recovery", cali: nil),
+        ]
+    }
+
+    enum RowState { case open, chosen, dimmed }
+
+    let option: Option
+    let state: RowState
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            HStack(spacing: 8) {
+                thumb
+                VStack(alignment: .leading, spacing: 1) {
+                    Text(option.title)
+                        .font(StudioType.ui(14))
+                        .foregroundStyle(option.cali == nil ? StudioPalette.ember : StudioPalette.bone)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.8)
+                    Text(option.detail)
+                        .font(StudioType.ui(11, weight: .regular))
+                        .foregroundStyle(StudioPalette.boneLabel)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.8)
+                }
+                Spacer(minLength: 0)
+                if state == .chosen {
+                    Image(systemName: "checkmark")
+                        .font(.system(size: 13, weight: .bold))
+                        .foregroundStyle(StudioPalette.volt)
+                }
+            }
+            .padding(.leading, 4)
+            .padding(.trailing, 10)
+            .frame(height: 40)
+            .background(StudioPalette.wristWell, in: .rect(cornerRadius: 20))
+            .overlay {
+                if state == .chosen {
+                    RoundedRectangle(cornerRadius: 20).stroke(StudioPalette.volt, lineWidth: 1.5)
+                }
+            }
+            .opacity(state == .dimmed ? 0.4 : 1)
+            .contentShape(.rect(cornerRadius: 20))
         }
         .buttonStyle(.plain)
+        .disabled(state != .open)
+        .accessibilityLabel("\(option.title), \(option.detail)")
     }
 
-    private func riskCaption(for risk: WristFlexionArtifactRisk) -> String {
-        switch risk {
-        case .high: "High wrist flex · Slide Watch up"
-        case .medium: "Moderate wrist flex"
-        case .low: "Steady optical wrist tracking"
+    @ViewBuilder private var thumb: some View {
+        ZStack {
+            Circle().fill(option.cali == nil ? StudioPalette.ember.opacity(0.14) : StudioPalette.raised)
+            if let cali = option.cali {
+                CaliArt.image(named: cali)
+                    .resizable()
+                    .interpolation(.high)
+                    .scaledToFit()
+                    .frame(width: 50, height: 50)
+                    .blendMode(.lighten)
+            } else {
+                Image(systemName: "leaf")
+                    .font(.system(size: 14, weight: .semibold))
+                    .foregroundStyle(StudioPalette.ember)
+            }
         }
+        .frame(width: 32, height: 32)
+        .clipShape(Circle())
+        .accessibilityHidden(true)
     }
 }
 
-private struct WatchSessionControls: View {
-    let phase: WatchWorkoutPhase
-    let isTransitioning: Bool
-    let onStart: () -> Void
-    let onTogglePause: () -> Void
-    let onEnd: () -> Void
+// MARK: - 03 Work (Coach + Pulse)
+
+private struct WorkScreen: View {
+    let cue: WatchSessionCue
+    let spec: ExerciseSpec?
+    let edge: Double
+    let remaining: Double
+    let context: WatchScreenContext
 
     var body: some View {
-        if phase == .running || phase == .paused {
-            HStack(spacing: 6) {
-                Button(action: onTogglePause) {
-                    Label(
-                        phase == .paused ? "Resume" : "Pause",
-                        systemImage: phase == .paused ? "play.fill" : "pause.fill"
-                    )
-                    .font(.caption2)
-                    .bold()
-                    .frame(maxWidth: .infinity)
-                    .padding(.vertical, 8)
-                    .background(WatchPalette.surfaceRaised, in: .rect(cornerRadius: 12))
-                    .foregroundStyle(WatchPalette.inkPrimary)
+        ZStack {
+            ScreenEdge(progress: edge, color: StudioPalette.volt)
+            VStack(spacing: 0) {
+                Eyebrow(text: eyebrow)
+                CaliFigure(
+                    caliName(for: cue.exerciseID),
+                    glow: StudioPalette.volt,
+                    accessibilityLabel: Text("CALI demonstrating \(cue.exerciseName ?? "the movement")")
+                )
+                .frame(height: 96)
+                .padding(.top, 2)
+                Text(cue.exerciseName ?? spec?.name ?? "Station")
+                    .posterStyle(21)
+                    .lineLimit(1)
+                    .padding(.top, 2)
+                Spacer(minLength: 2)
+                HStack(alignment: .lastTextBaseline) {
+                    countReadout
+                    Spacer(minLength: 4)
+                    cornerProof
                 }
-                .buttonStyle(.plain)
-                .disabled(isTransitioning)
+                .padding(.horizontal, WatchMetrics.cornerInset - 8)
+            }
+            .padding(.horizontal, 8)
+            .padding(.bottom, 6)
+        }
+    }
 
-                Button(action: onEnd) {
-                    Label("End", systemImage: "stop.fill")
-                        .font(.caption2)
-                        .bold()
-                        .frame(maxWidth: .infinity)
-                        .padding(.vertical, 8)
-                        .background(WatchPalette.cautionRed.opacity(0.24), in: .rect(cornerRadius: 12))
-                        .foregroundStyle(WatchPalette.cautionRed)
-                }
-                .buttonStyle(.plain)
-                .disabled(isTransitioning)
+    private var eyebrow: String {
+        let pattern = spec?.pattern.displayName ?? cue.sessionTitle
+        let station = cue.stationCount > 0 ? " · \(cue.stationIndex) of \(cue.stationCount)" : ""
+        return pattern + station + (cue.isCameraActive ? "" : " · wrist")
+    }
+
+    @ViewBuilder private var countReadout: some View {
+        if let target = cue.repTarget {
+            let count = cue.isCameraActive ? (cue.repCount ?? 0) : context.wristCadenceCount
+            HStack(alignment: .lastTextBaseline, spacing: 3) {
+                Text(String(format: "%02d", min(count, 99)))
+                    .posterStyle(58, color: StudioPalette.volt)
+                    .monospacedDigit()
+                    .contentTransition(.numericText(value: Double(count)))
+                Text("/\(target)")
+                    .posterStyle(16, color: StudioPalette.boneSecondary)
             }
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel("\(count) of \(target) reps")
+        } else if let hold = cue.holdSeconds {
+            HStack(alignment: .lastTextBaseline, spacing: 3) {
+                Text("\(Int(hold))")
+                    .posterStyle(58, color: StudioPalette.volt)
+                    .monospacedDigit()
+                Text("s held")
+                    .posterStyle(16, color: StudioPalette.boneSecondary)
+            }
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel("\(Int(hold)) seconds held")
         } else {
-            Button(action: onStart) {
-                HStack(spacing: 6) {
-                    Image(systemName: "play.fill")
-                        .font(.caption)
-                    Text(isTransitioning ? "Starting…" : "Start Session")
-                        .font(.caption)
-                        .bold()
-                }
-                .frame(maxWidth: .infinity)
-                .padding(.vertical, 10)
-                .background(WatchPalette.accentWarm, in: .rect(cornerRadius: 14))
-                .foregroundStyle(WatchPalette.canvas)
+            Text(WatchScreenResolver.clockText(remaining))
+                .posterStyle(50, color: StudioPalette.volt)
+                .monospacedDigit()
+        }
+    }
+
+    @ViewBuilder private var cornerProof: some View {
+        if let delta = context.deltaOverResting {
+            VStack(alignment: .trailing, spacing: 3) {
+                Text("Over rest").studioLabel(9.5)
+                Text(delta >= 0 ? "+\(delta)" : "\(delta)").posterStyle(19)
             }
-            .buttonStyle(.plain)
-            .disabled(isTransitioning)
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel("Heart rate \(delta) over resting")
+        } else if let bpm = context.heartRateBPM {
+            VStack(alignment: .trailing, spacing: 3) {
+                Text("BPM").studioLabel(9.5)
+                Text("\(Int(bpm.rounded()))").posterStyle(19)
+            }
         }
     }
 }
+
+// MARK: - 04 Rest (Coach + Pulse)
+
+private struct RestScreen: View {
+    let cue: WatchSessionCue
+    let remaining: Double
+    let edge: Double
+
+    var body: some View {
+        ZStack {
+            RadialGradient(
+                colors: [StudioPalette.ember.opacity(0.16), .clear],
+                center: UnitPoint(x: 0.5, y: 1.05),
+                startRadius: 0,
+                endRadius: 150
+            )
+            .ignoresSafeArea()
+            ScreenEdge(progress: edge, color: StudioPalette.ember)
+            VStack(alignment: .leading, spacing: 0) {
+                Eyebrow(text: "Rest · next up", color: StudioPalette.ember)
+                    .frame(maxWidth: .infinity)
+                HStack(alignment: .center, spacing: 0) {
+                    Text(WatchScreenResolver.clockText(remaining))
+                        .posterStyle(50, color: StudioPalette.ember)
+                        .monospacedDigit()
+                        .lineLimit(1)
+                        .layoutPriority(1)
+                    Spacer(minLength: 0)
+                    CaliFigure(
+                        caliName(for: cue.nextExerciseID ?? cue.exerciseID),
+                        glow: nil,
+                        accessibilityLabel: Text("CALI previewing \(cue.nextExerciseName ?? "the next station")")
+                    )
+                    .frame(width: 80, height: 80)
+                    .padding(.trailing, -12)
+                }
+                .padding(.top, 4)
+                Text(cue.nextExerciseName ?? "Last station done")
+                    .posterStyle(20)
+                    .lineLimit(1)
+                    .padding(.top, 2)
+                Text(cue.coachLine ?? "Breathe in for four, out for six.")
+                    .coachStyle(13, color: StudioPalette.bone.opacity(0.78))
+                    .fixedSize(horizontal: false, vertical: true)
+                    .padding(.top, 5)
+                Spacer(minLength: 0)
+            }
+            .padding(.horizontal, 12)
+        }
+        .accessibilityElement(children: .contain)
+    }
+}
+
+// MARK: - 05 Watch Only (Coach)
+
+private struct WatchOnlyScreen: View {
+    let context: WatchScreenContext
+    let actions: WatchScreenActions
+
+    var body: some View {
+        let target = max(1, context.watchOnlyTarget)
+        let count = context.wristCadenceCount
+        ZStack {
+            ScreenEdge(
+                progress: Double(min(count, target)) / Double(target),
+                color: context.isPaused ? StudioPalette.bone : StudioPalette.volt
+            )
+            VStack(alignment: .leading, spacing: 0) {
+                Eyebrow(
+                    text: context.isPaused ? "Paused" : "Watch only",
+                    color: context.isPaused ? StudioPalette.boneLabel : StudioPalette.volt
+                )
+                .frame(maxWidth: .infinity)
+                HStack(alignment: .center, spacing: 2) {
+                    CaliFigure(
+                        caliName(for: context.exercise?.id ?? CaliArt.waiting),
+                        glow: nil,
+                        accessibilityLabel: Text("CALI demonstrating \(context.exercise?.name ?? "a march")")
+                    )
+                    .frame(width: 84, height: 84)
+                    .padding(.leading, -14)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("\(count)")
+                            .posterStyle(62, color: StudioPalette.volt)
+                            .monospacedDigit()
+                            .lineLimit(1)
+                            .contentTransition(.numericText(value: Double(count)))
+                        Text("/\(target) \(unit)")
+                            .posterStyle(14, color: StudioPalette.boneSecondary)
+                            .lineLimit(1)
+                    }
+                    .accessibilityElement(children: .ignore)
+                    .accessibilityLabel("\(count) of \(target) \(unit)")
+                }
+                .padding(.top, 2)
+                Text("Knees soft, arms loose. Camera’s off, so your wrist keeps count.")
+                    .coachStyle(13)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .padding(.top, 4)
+                Spacer(minLength: 4)
+                HStack {
+                    Button(action: actions.openExercisePicker) {
+                        Text(context.exercise?.name ?? "March")
+                            .font(StudioType.ui(13))
+                            .foregroundStyle(StudioPalette.bone)
+                            .lineLimit(1)
+                            .truncationMode(.tail)
+                    }
+                    .buttonStyle(.plain)
+                    Spacer(minLength: 4)
+                    HStack(spacing: 4) {
+                        Image(systemName: "heart.fill").font(.system(size: 10))
+                        Text(context.heartRateBPM.map { "\(Int($0.rounded()))" } ?? "--")
+                            .font(StudioType.ui(13))
+                            .monospacedDigit()
+                    }
+                    .foregroundStyle(StudioPalette.bone)
+                    .accessibilityElement(children: .ignore)
+                    .accessibilityLabel(context.heartRateBPM.map { "Heart rate \(Int($0.rounded()))" } ?? "Heart rate not available")
+                }
+                .padding(.horizontal, WatchMetrics.cornerInset - 8)
+            }
+            .padding(.horizontal, 12)
+            .padding(.bottom, 6)
+        }
+        #if os(watchOS)
+        .toolbar {
+            ToolbarItemGroup(placement: .bottomBar) {
+                Button(action: actions.togglePause) {
+                    Image(systemName: context.isPaused ? "play.fill" : "pause.fill")
+                }
+                .accessibilityLabel(context.isPaused ? "Resume" : "Pause")
+                .disabled(context.isTransitioning)
+                Spacer()
+                Button(action: actions.end) {
+                    Image(systemName: "xmark")
+                }
+                .accessibilityLabel("End workout")
+                .disabled(context.isTransitioning)
+            }
+        }
+        #endif
+    }
+
+    private var unit: String {
+        let id = context.exercise?.id ?? ""
+        return id.contains("march") || id.contains("step") ? "steps" : "reps"
+    }
+}
+
+// MARK: - Fit Check
+
+private struct FitCheckScreen: View {
+    let reminder: WristPlacementReminder
+    let actions: WatchScreenActions
+
+    var body: some View {
+        ZStack {
+            ScreenEdge(progress: 1, color: StudioPalette.coral, style: .dashed)
+            WatchScroll {
+                VStack(spacing: 0) {
+                    ZStack {
+                        Image(systemName: "applewatch")
+                            .font(.system(size: 34, weight: .regular))
+                            .foregroundStyle(StudioPalette.bone)
+                        Image(systemName: "arrow.up")
+                            .font(.system(size: 15, weight: .bold))
+                            .foregroundStyle(StudioPalette.coral)
+                            .offset(x: 30, y: -12)
+                    }
+                    .frame(height: 44)
+                    .accessibilityHidden(true)
+                    Eyebrow(text: "Fit check", color: StudioPalette.coral)
+                        .padding(.top, 6)
+                    Text(reminder.headline)
+                        .posterStyle(20)
+                        .multilineTextAlignment(.center)
+                        .padding(.top, 4)
+                    Text(reminder.message)
+                        .coachStyle(13, color: StudioPalette.boneLabel)
+                        .multilineTextAlignment(.center)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .padding(.top, 5)
+                    Button("Done", action: actions.dismissReminder)
+                        .buttonStyle(StudioPrimaryButtonStyle(fill: StudioPalette.bone, height: 38))
+                        .padding(.top, 10)
+                }
+                .padding(.horizontal, 10)
+            }
+        }
+    }
+}
+
+// MARK: - 06 Proof (Pulse + Coach)
+
+private struct ProofScreen: View {
+    let cue: WatchSessionCue
+    let context: WatchScreenContext
+    let actions: WatchScreenActions
+
+    var body: some View {
+        ZStack {
+            ScreenEdge(progress: 1, color: StudioPalette.volt, style: .closed)
+            VStack(spacing: 0) {
+                CaliFigure(
+                    CaliArt.victory,
+                    glow: StudioPalette.volt,
+                    accessibilityLabel: Text("CALI celebrating with arms raised")
+                )
+                .frame(height: 72)
+                Eyebrow(text: "Verified", color: StudioPalette.volt)
+                    .padding(.top, 4)
+                Text(cue.verifiedPercent.map { "\($0)%" } ?? "Done")
+                    .posterStyle(48)
+                    .monospacedDigit()
+                    .lineLimit(1)
+                    .padding(.top, 2)
+                HStack(spacing: 0) {
+                    stat(context.averageHeartRateBPM.map { "\(Int($0.rounded()))" } ?? "--", "Avg bpm")
+                    stat(cue.totalReps.map(String.init) ?? "--", "Reps")
+                    stat("\(Int(context.activeKcal.rounded()))", "Kcal")
+                }
+                .padding(.top, 6)
+                .overlay(alignment: .top) {
+                    Rectangle().fill(StudioPalette.hairline).frame(height: 1)
+                }
+                Spacer(minLength: 2)
+                Label {
+                    Text(footer)
+                } icon: {
+                    Image(systemName: "checkmark").font(.system(size: 11, weight: .heavy))
+                }
+                .font(StudioType.ui(12.5))
+                .foregroundStyle(StudioPalette.volt)
+                .lineLimit(1)
+                .minimumScaleFactor(0.8)
+            }
+            .padding(.horizontal, 12)
+            .padding(.bottom, 6)
+        }
+        .contentShape(.rect)
+        .onTapGesture(perform: actions.dismissProof)
+        .accessibilityAction(named: "Done", actions.dismissProof)
+    }
+
+    private var footer: String {
+        guard let day = cue.dayNumber else { return "Mac unlocked" }
+        return "Mac unlocked · day \(day)"
+    }
+
+    private func stat(_ value: String, _ label: String) -> some View {
+        VStack(spacing: 3) {
+            Text(value).posterStyle(16).monospacedDigit().lineLimit(1)
+            Text(label).studioLabel(9)
+        }
+        .padding(.top, 6)
+        .frame(maxWidth: .infinity)
+        .accessibilityElement(children: .combine)
+    }
+}
+
+// MARK: - Sheets
 
 private struct WatchExercisePickerSheet: View {
     let exercises: [ExerciseSpec]
@@ -444,65 +947,45 @@ private struct WatchExercisePickerSheet: View {
                         onSelect(exercise)
                         dismiss()
                     } label: {
-                        HStack(spacing: 6) {
-                            VStack(alignment: .leading, spacing: 2) {
+                        HStack(spacing: 8) {
+                            CaliArt.image(named: caliName(for: exercise.id))
+                                .resizable()
+                                .interpolation(.high)
+                                .scaledToFit()
+                                .frame(width: 44, height: 44)
+                                .frame(width: 30, height: 30)
+                                .clipShape(Circle())
+                                .background(StudioPalette.raised, in: Circle())
+                                .accessibilityHidden(true)
+                            VStack(alignment: .leading, spacing: 1) {
                                 Text(exercise.name)
-                                    .font(.caption)
-                                    .foregroundStyle(WatchPalette.inkPrimary)
-                                Text("Tier \(exercise.tier) · \(exercise.pattern.displayName)")
-                                    .font(.caption2)
-                                    .foregroundStyle(WatchPalette.inkSecondary)
+                                    .font(StudioType.ui(14))
+                                    .foregroundStyle(StudioPalette.bone)
+                                    .lineLimit(1)
+                                    .minimumScaleFactor(0.8)
+                                Text(exercise.pattern.displayName)
+                                    .font(StudioType.ui(11, weight: .regular))
+                                    .foregroundStyle(StudioPalette.boneLabel)
                             }
-
-                            Spacer(minLength: 4)
-
+                            Spacer(minLength: 2)
                             if exercise.watchSpec.wristFlexionArtifactRisk == .high {
-                                Image(systemName: "hand.raised.fill")
-                                    .font(.caption2)
-                                    .foregroundStyle(WatchPalette.accentWarm)
-                                    .accessibilityLabel("High wrist flexion risk")
+                                Image(systemName: "hand.raised")
+                                    .font(.system(size: 11))
+                                    .foregroundStyle(StudioPalette.ember)
+                                    .accessibilityLabel("Bent wrist: heart rate may drop out")
                             }
-
                             if exercise.id == selectedExerciseID {
                                 Image(systemName: "checkmark")
-                                    .font(.caption2)
-                                    .foregroundStyle(WatchPalette.linkGreen)
+                                    .font(.system(size: 12, weight: .bold))
+                                    .foregroundStyle(StudioPalette.volt)
                             }
                         }
                     }
+                    .listRowBackground(StudioPalette.wristWell.clipShape(.rect(cornerRadius: 16)))
                 }
             }
             .navigationTitle("Movement")
         }
-    }
-}
-
-private struct PairingStatusRow: View {
-    let isPaired: Bool
-    let onTap: () -> Void
-
-    var body: some View {
-        Button(action: onTap) {
-            HStack(spacing: 6) {
-                Image(systemName: isPaired ? "lock.shield.fill" : "lock.open.fill")
-                    .font(.caption2)
-                    .foregroundStyle(isPaired ? WatchPalette.linkGreen : WatchPalette.accentWarm)
-
-                Text(isPaired ? "Mac LAN Paired" : "Pair Mac LAN Code")
-                    .font(.caption2)
-                    .foregroundStyle(WatchPalette.inkPrimary)
-
-                Spacer(minLength: 4)
-
-                Image(systemName: "chevron.right")
-                    .font(.caption2)
-                    .foregroundStyle(WatchPalette.inkSecondary)
-            }
-            .padding(.horizontal, 8)
-            .padding(.vertical, 6)
-            .background(WatchPalette.surface, in: .rect(cornerRadius: 10))
-        }
-        .buttonStyle(.plain)
     }
 }
 
@@ -518,53 +1001,41 @@ private struct WatchPairingSheet: View {
     var body: some View {
         NavigationStack {
             ScrollView {
-                VStack(alignment: .leading, spacing: 8) {
-                    Text("Enter the 6+ character pairing code shared with CaliLock on Mac for encrypted TLS-PSK LAN streaming.")
-                        .font(.caption2)
-                        .foregroundStyle(WatchPalette.inkSecondary)
+                VStack(alignment: .leading, spacing: 10) {
+                    Eyebrow(text: isPaired ? "Paired" : "Pair", color: isPaired ? StudioPalette.volt : StudioPalette.boneLabel)
+                    Text("Type the code from Watch settings in CaliLock on the Mac. It encrypts the link on your Wi-Fi.")
+                        .coachStyle(13, color: StudioPalette.boneLabel)
                         .fixedSize(horizontal: false, vertical: true)
 
                     SecureField("Pairing code", text: $passcode)
-                        .font(.caption)
+                        .font(StudioType.ui(15, weight: .regular))
 
                     if let errorMessage {
                         Text(errorMessage)
-                            .font(.caption2)
-                            .foregroundStyle(WatchPalette.cautionRed)
+                            .font(StudioType.ui(12, weight: .regular))
+                            .foregroundStyle(StudioPalette.coral)
+                            .fixedSize(horizontal: false, vertical: true)
                     }
 
-                    Button {
+                    Button("Save code") {
                         if onSave(passcode) {
                             dismiss()
                         }
-                    } label: {
-                        Text("Save Pairing Code")
-                            .font(.caption2)
-                            .bold()
-                            .frame(maxWidth: .infinity)
-                            .padding(.vertical, 8)
-                            .background(WatchPalette.accentWarm, in: .rect(cornerRadius: 10))
-                            .foregroundStyle(WatchPalette.canvas)
                     }
-                    .buttonStyle(.plain)
+                    .buttonStyle(StudioPrimaryButtonStyle(fill: StudioPalette.bone, height: 40))
+                    .disabled(passcode.count < 6)
 
                     if isPaired {
-                        Button {
+                        Button("Forget this Mac") {
                             onClear()
                             dismiss()
-                        } label: {
-                            Text("Remove Pairing")
-                                .font(.caption2)
-                                .frame(maxWidth: .infinity)
-                                .padding(.vertical, 6)
-                                .foregroundStyle(WatchPalette.cautionRed)
                         }
-                        .buttonStyle(.plain)
+                        .buttonStyle(StudioSecondaryButtonStyle(outlined: false, height: 36, tint: StudioPalette.coral))
                     }
                 }
                 .padding(.horizontal, 6)
             }
-            .navigationTitle("Mac Pairing")
+            .navigationTitle("Mac code")
         }
     }
 }

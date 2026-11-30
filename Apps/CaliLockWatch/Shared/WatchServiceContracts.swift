@@ -351,11 +351,23 @@ public protocol WatchTelemetryStreaming: Sendable {
 
     /// Stops advertising, closes connected peers, and tears down fallback state.
     func stop()
+
+    /// Registers the handler for session cues the Mac sends back over the link (`nil` to clear).
+    func setLinkHandler(_ onCue: (@Sendable (WatchSessionCue) -> Void)?)
+
+    /// Sends a user action (a circuit choice or a snooze) to the connected Mac.
+    func send(_ command: WatchSessionCommand)
+
+    /// Replaces the mirroring fallback on a running link without restarting it.
+    func setMirroringFallback(_ fallback: (any WorkoutMirroringTransport)?)
 }
 
 public extension WatchTelemetryStreaming {
     func clearLatestSample() {}
     func updatePairingCredential(_ credential: WatchLANPairingCredential?) {}
+    func setLinkHandler(_ onCue: (@Sendable (WatchSessionCue) -> Void)?) {}
+    func send(_ command: WatchSessionCommand) {}
+    func setMirroringFallback(_ fallback: (any WorkoutMirroringTransport)?) {}
 }
 
 /// Haptic cues played on Apple Watch (e.g., workout start, wrist-placement nudge, workout end).
@@ -364,6 +376,25 @@ public enum WatchHapticEvent: String, Sendable, Equatable {
     case wristPlacementWarning
     case macConnected
     case workoutEnded
+    /// The Mac says a reset is coming (the heads-up screen).
+    case resetHeadsUp
+    /// A work station begins.
+    case stationStarted
+    /// Rest begins.
+    case restStarted
+    /// The circuit is verified and the Mac unlocked.
+    case resetComplete
+
+    /// The haptic that announces a Mac cue stage, or `nil` for stages that stay silent.
+    public init?(stage: WatchSessionCue.Stage) {
+        switch stage {
+        case .headsUp: self = .resetHeadsUp
+        case .work: self = .stationStarted
+        case .rest: self = .restStarted
+        case .finish: self = .resetComplete
+        case .idle: return nil
+        }
+    }
 }
 
 /// Abstraction over `WKInterfaceDevice.current().play(...)` for testable haptics.

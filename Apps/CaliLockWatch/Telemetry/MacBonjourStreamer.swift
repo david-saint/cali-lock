@@ -168,6 +168,8 @@ public final class MacBonjourStreamer: WatchTelemetryStreaming, @unchecked Senda
         var isReady: Bool = false
         var inFlightWrites: Int = 0
         var handshakeTimeoutItem: DispatchWorkItem?
+        /// Reassembles session cues the Mac sends back on this connection.
+        var inbound = WatchLinkLineBuffer()
     }
 
     private struct CachedSample {
@@ -202,6 +204,10 @@ public final class MacBonjourStreamer: WatchTelemetryStreaming, @unchecked Senda
     private var routeMachine = WatchTransportRouteStateMachine()
     private var lastEmittedRoute: WatchTransportRoute?
     private var onRouteChange: (@Sendable (WatchTransportRoute) -> Void)?
+    /// Receives Mac session cues. Survives `start()`/`stop()`; replaced only by `setLinkHandler(_:)`.
+    private var onCue: (@Sendable (WatchSessionCue) -> Void)?
+    private var commandsSent: Int = 0
+    private var cuesReceived: Int = 0
     private var mirroringFallback: (any WorkoutMirroringTransport)?
     private var isMirroringStartInFlight: Bool = false
     private var isMirrorSendInFlight: Bool = false
@@ -275,6 +281,11 @@ public final class MacBonjourStreamer: WatchTelemetryStreaming, @unchecked Senda
         queue.sync { (rejectedOverflowPeerCount, timedOutHandshakePeerCount, peers.count) }
     }
 
+    /// Session link counters: commands written to ready Mac peers and valid cues received.
+    public var linkStats: (commandsSent: Int, cuesReceived: Int) {
+        queue.sync { (commandsSent, cuesReceived) }
+    }
+
     /// Current transport route snapshot.
     public var currentRoute: WatchTransportRoute {
         queue.sync { routeMachine.currentRoute }
@@ -320,6 +331,14 @@ public final class MacBonjourStreamer: WatchTelemetryStreaming, @unchecked Senda
             }
             markPeerReadyLocked(peerID: peerID, generation: generation)
             return peerID
+        }
+    }
+
+    /// Feeds bytes as if the Mac had written them on `peerID`'s connection.
+    internal func injectInboundDataForTesting(_ data: Data, from peerID: UUID) {
+        queue.sync {
+            guard routeMachine.isRunning else { return }
+            ingestInboundLocked(data, from: peerID)
         }
     }
 
@@ -416,6 +435,64 @@ public final class MacBonjourStreamer: WatchTelemetryStreaming, @unchecked Senda
     public func clearLatestSample() {
         queue.async { [weak self] in
             self?.latestSample = nil
+        }
+    }
+
+    // MARK: - Session Link
+
+    public func setLinkHandler(_ onCue: (@Sendable (WatchSessionCue) -> Void)?) {
+        queue.async { [weak self] in
+            self?.onCue = onCue
+        }
+    }
+
+    /// Sends a user action to every ready Mac peer. Commands never travel over the mirroring fallback (the Mac
+    /// can't receive them there), so with no LAN peer the command is dropped and counted.
+    public func send(_ command: WatchSessionCommand) {
+        queue.async { [weak self] in
+            guard let self, self.routeMachine.isRunning else { return }
+            guard let line = try? WatchLinkCodec.encodeLine(command) else {
+                self.droppedPackets += 1
+                return
+            }
+            let readyPeers = self.peers.values.filter(\.isReady)
+            guard !readyPeers.isEmpty else {
+                self.droppedPackets += 1
+                return
+            }
+            for peer in readyPeers {
+                self.sendLineLocked(line, to: peer.id, generation: self.generation)
+            }
+            self.commandsSent += 1
+        }
+    }
+
+    /// Swaps the mirroring fallback on a running link without restarting the listener, so a Mac that is already
+    /// connected stays connected when a workout starts or ends.
+    public func setMirroringFallback(_ fallback: (any WorkoutMirroringTransport)?) {
+        queue.async { [weak self] in
+            guard let self, self.routeMachine.isRunning else { return }
+            let activeGeneration = self.generation
+            if fallback == nil {
+                let wasMirroring = self.routeMachine.isMirroringFallbackActive || self.isMirroringStartInFlight
+                self.fallbackTimer?.cancel()
+                self.fallbackTimer = nil
+                if wasMirroring {
+                    self.stopMirroringFallbackLocked()
+                    let route = self.routeMachine.deactivateMirroringFallback()
+                    self.emitRouteIfChangedLocked(route)
+                }
+                self.mirroringFallback = nil
+                return
+            }
+            self.mirroringFallback = fallback
+            if self.readyPeerCountLocked() == 0 {
+                if self.resolvePairingCredentialLocked() == nil {
+                    self.activateMirroringFallbackNowLocked(generation: activeGeneration, reason: Self.pairingRequiredMessage)
+                } else {
+                    self.scheduleFallbackTimerLocked(generation: activeGeneration, reason: "Mac not found on local network")
+                }
+            }
         }
     }
 
@@ -675,7 +752,7 @@ public final class MacBonjourStreamer: WatchTelemetryStreaming, @unchecked Senda
         channel: NWConnectionPeerChannel,
         generation: UInt64
     ) {
-        channel.connection.receive(minimumIncompleteLength: 1, maximumLength: 1024) { [weak self, weak channel] _, _, isComplete, error in
+        channel.connection.receive(minimumIncompleteLength: 1, maximumLength: WatchLinkCodec.maxLineBytes) { [weak self, weak channel] data, _, isComplete, error in
             guard let self,
                   let channel,
                   self.routeMachine.isRunning,
@@ -684,12 +761,33 @@ public final class MacBonjourStreamer: WatchTelemetryStreaming, @unchecked Senda
                 return
             }
 
+            if let data, !data.isEmpty {
+                self.ingestInboundLocked(data, from: peerID)
+            }
+
             if error != nil || isComplete {
                 self.removePeerLocked(peerID: peerID, generation: generation)
                 return
             }
 
             self.monitorPeerClosureLocked(peerID: peerID, channel: channel, generation: generation)
+        }
+    }
+
+    /// Frames bytes from a ready, authenticated Mac peer and delivers valid session cues. Anything else the Mac
+    /// writes (unknown kinds, malformed lines, samples or commands echoed back) is ignored.
+    private func ingestInboundLocked(_ data: Data, from peerID: UUID) {
+        guard var peer = peers[peerID], peer.isReady else { return }
+        let lines = peer.inbound.append(data)
+        peers[peerID] = peer
+        for line in lines {
+            guard case .cue(let cue)? = try? WatchLinkCodec.decodeLine(line) else { continue }
+            cuesReceived += 1
+            if let handler = onCue {
+                callbackQueue.async {
+                    handler(cue)
+                }
+            }
         }
     }
 

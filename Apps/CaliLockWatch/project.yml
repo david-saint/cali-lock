@@ -9,6 +9,8 @@ options:
 packages:
   CaliLockCore:
     path: ../../Packages/CaliLockCore
+  CaliLockStudio:
+    path: ../../Packages/CaliLockStudio
 
 settings:
   base:
@@ -31,6 +33,8 @@ targets:
     dependencies:
       - package: CaliLockCore
         product: CaliLockCore
+      - package: CaliLockStudio
+        product: CaliLockStudio
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.saint.calilock.watchkitapp

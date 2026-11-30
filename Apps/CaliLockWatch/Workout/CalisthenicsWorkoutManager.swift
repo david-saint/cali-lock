@@ -66,6 +66,13 @@ public final class CalisthenicsWorkoutManager: @unchecked Sendable {
         public let totalActiveKcal: Double
         public let activeReminder: WristPlacementReminder?
         public let lastErrorMessage: String?
+        /// `true` while the app keeps the Mac link up between workouts (foreground standby).
+        public let isLinkStandby: Bool
+        /// Latest session cue from the Mac, and when it arrived (manager clock). The UI decides freshness.
+        public let sessionCue: WatchSessionCue?
+        public let sessionCueReceivedAt: TimeInterval?
+        /// Wrist beats counted this session (watch-only circuits).
+        public let wristCadenceCount: Int
 
         public static let idle = StateSnapshot(
             phase: .idle,
@@ -90,7 +97,11 @@ public final class CalisthenicsWorkoutManager: @unchecked Sendable {
             currentWristAccelRMS: Double,
             totalActiveKcal: Double,
             activeReminder: WristPlacementReminder?,
-            lastErrorMessage: String?
+            lastErrorMessage: String?,
+            isLinkStandby: Bool = false,
+            sessionCue: WatchSessionCue? = nil,
+            sessionCueReceivedAt: TimeInterval? = nil,
+            wristCadenceCount: Int = 0
         ) {
             self.phase = phase
             self.transportRoute = transportRoute
@@ -102,6 +113,10 @@ public final class CalisthenicsWorkoutManager: @unchecked Sendable {
             self.totalActiveKcal = totalActiveKcal
             self.activeReminder = activeReminder
             self.lastErrorMessage = lastErrorMessage
+            self.isLinkStandby = isLinkStandby
+            self.sessionCue = sessionCue
+            self.sessionCueReceivedAt = sessionCueReceivedAt
+            self.wristCadenceCount = wristCadenceCount
         }
     }
 
@@ -140,6 +155,13 @@ public final class CalisthenicsWorkoutManager: @unchecked Sendable {
     private var latestSample: WatchTelemetrySample?
     private var lastErrorMessage: String?
     private var telemetryTimer: DispatchSourceTimer?
+    private var cadenceCounter = WristCadenceCounter()
+    private var isLinkStandby: Bool = false
+    private var isStreamerRunning: Bool = false
+    /// Bumped on every streamer start/stop so route callbacks from an earlier run are ignored.
+    private var streamerEpoch: UInt64 = 0
+    private var sessionCue: WatchSessionCue?
+    private var sessionCueReceivedAt: TimeInterval?
 
     private var onTelemetryUpdate: (@Sendable (WatchLiveTelemetryUpdate) -> Void)?
     private var onStateChange: (@Sendable (StateSnapshot) -> Void)?
@@ -221,6 +243,81 @@ public final class CalisthenicsWorkoutManager: @unchecked Sendable {
         streamer.updatePairingCredential(credential)
     }
 
+    // MARK: - Mac Session Link
+
+    /// Keeps the Bonjour listener up while the app is in the foreground so the Mac can send a heads-up
+    /// before any workout starts. Safe to call repeatedly; a running workout keeps its own streamer.
+    public func startLink() {
+        queue.sync {
+            guard !isLinkStandby else { return }
+            isLinkStandby = true
+            streamer.setLinkHandler { [weak self] cue in
+                self?.handleSessionCue(cue)
+            }
+            if !isStreamerRunning {
+                startStreamerLocked(mirroringFallback: nil)
+            }
+            notifyStateLocked()
+        }
+    }
+
+    /// Leaves standby. The listener stays up only while a workout is active.
+    public func stopLink() {
+        queue.sync {
+            guard isLinkStandby else { return }
+            isLinkStandby = false
+            streamer.setLinkHandler(nil)
+            sessionCue = nil
+            sessionCueReceivedAt = nil
+            if !phase.isActive {
+                stopStreamerLocked()
+                transportRoute = .idle
+            }
+            notifyStateLocked()
+        }
+    }
+
+    /// Sends a circuit choice or snooze to the Mac. Delivered only over a direct LAN peer.
+    public func send(_ command: WatchSessionCommand) {
+        streamer.send(command)
+    }
+
+    /// Forgets the last cue (for example after the person dismisses the proof screen).
+    public func clearSessionCue() {
+        queue.sync {
+            sessionCue = nil
+            sessionCueReceivedAt = nil
+            notifyStateLocked()
+        }
+    }
+
+    /// Restarts the wrist beat count (a new watch-only station).
+    public func resetWristCadence() {
+        queue.sync {
+            cadenceCounter.reset()
+            notifyStateLocked()
+        }
+    }
+
+    /// Applies a cue from the Mac. Exposed for tests; live cues arrive through the streamer's link handler.
+    public func handleSessionCue(_ cue: WatchSessionCue) {
+        queue.async { [weak self] in
+            guard let self, self.isLinkStandby || self.phase.isActive else { return }
+            guard (try? cue.validated()) != nil else { return }
+            if let current = self.sessionCue, cue.sentAt < current.sentAt { return }
+            let previousStage = self.sessionCue?.stage
+            self.sessionCue = cue
+            self.sessionCueReceivedAt = self.clock()
+            self.notifyStateLocked()
+
+            guard previousStage != cue.stage, let event = WatchHapticEvent(stage: cue.stage) else { return }
+            let hapticsPlayer = self.haptics
+            self.callbackQueue.async {
+                hapticsPlayer.play(event)
+            }
+        }
+    }
+
     // MARK: - Session Lifecycle
 
     /// Requests HealthKit permission, starts `.functionalStrengthTraining` collection, begins
@@ -245,7 +342,10 @@ public final class CalisthenicsWorkoutManager: @unchecked Sendable {
             totalActiveKcal = 0.0
             latestSample = nil
             lastErrorMessage = nil
-            transportRoute = .idle
+            cadenceCounter.reset()
+            if !isStreamerRunning {
+                transportRoute = .idle
+            }
             activeExercise = exercise
             isAutoTickerEnabled = autoStartTicker
             phase = .authorizing
@@ -327,18 +427,20 @@ public final class CalisthenicsWorkoutManager: @unchecked Sendable {
             self?.ingestWristAcceleration(vector)
         }
 
-        streamer.start(mirroringFallback: workoutBackend) { [weak self] route in
-            self?.handleTransportRouteChange(route, generation: activeGeneration)
-        }
-
         // Guard against a concurrent stopSession() racing between setting `.running` and starting sensors.
+        // Attaching the streamer happens in the same critical section so a racing stop can't leak it.
         let stillActive: Bool = queue.sync {
-            sessionGeneration == activeGeneration && phase.isActive
+            guard sessionGeneration == activeGeneration && phase.isActive else { return false }
+            if isStreamerRunning {
+                // Linked standby: keep the Mac connection and only arm the mirroring fallback.
+                streamer.setMirroringFallback(workoutBackend)
+            } else {
+                startStreamerLocked(mirroringFallback: workoutBackend)
+            }
+            return true
         }
         guard stillActive else {
             motionSampler.stopSampling()
-            streamer.clearLatestSample()
-            streamer.stop()
             return
         }
 
@@ -411,15 +513,14 @@ public final class CalisthenicsWorkoutManager: @unchecked Sendable {
         guard let stopGeneration else { return }
 
         motionSampler.stopSampling()
-        streamer.clearLatestSample()
-        streamer.stop()
+        queue.sync { releaseStreamerAfterSessionLocked() }
 
         do {
             try await workoutBackend.endWorkoutSession()
             let finalized: Bool = queue.sync {
                 guard sessionGeneration == stopGeneration else { return false }
                 phase = .ended
-                transportRoute = .idle
+                if !isStreamerRunning { transportRoute = .idle }
                 notifyStateLocked()
                 return true
             }
@@ -431,7 +532,7 @@ public final class CalisthenicsWorkoutManager: @unchecked Sendable {
                 guard sessionGeneration == stopGeneration else { return }
                 phase = .failed
                 lastErrorMessage = error.localizedDescription
-                transportRoute = .idle
+                if !isStreamerRunning { transportRoute = .idle }
                 notifyStateLocked()
             }
             throw error
@@ -471,6 +572,9 @@ public final class CalisthenicsWorkoutManager: @unchecked Sendable {
         queue.async { [weak self] in
             guard let self, self.phase == .running else { return }
             self.motionCalculator.ingestUserAcceleration(vector)
+            if self.cadenceCounter.ingest(vector) {
+                self.notifyStateLocked()
+            }
         }
     }
 
@@ -623,7 +727,7 @@ public final class CalisthenicsWorkoutManager: @unchecked Sendable {
                 isAutoTickerEnabled = false
                 phase = newPhase
                 latestSample = nil
-                transportRoute = .idle
+                if !isLinkStandby { transportRoute = .idle }
                 stopTelemetryTimerLocked()
                 notifyStateLocked()
                 dispatchExternalResourceCleanupLocked()
@@ -636,7 +740,7 @@ public final class CalisthenicsWorkoutManager: @unchecked Sendable {
             lastErrorMessage = message
             phase = .failed
             latestSample = nil
-            transportRoute = .idle
+            if !isLinkStandby { transportRoute = .idle }
             stopTelemetryTimerLocked()
             notifyStateLocked()
             dispatchExternalResourceCleanupLocked()
@@ -645,18 +749,46 @@ public final class CalisthenicsWorkoutManager: @unchecked Sendable {
 
     private func dispatchExternalResourceCleanupLocked() {
         let sampler = motionSampler
-        let activeStreamer = streamer
         callbackQueue.async {
             sampler.stopSampling()
-            activeStreamer.clearLatestSample()
-            activeStreamer.stop()
+        }
+        releaseStreamerAfterSessionLocked()
+    }
+
+    // MARK: - Streamer Ownership
+
+    private func startStreamerLocked(mirroringFallback: (any WorkoutMirroringTransport)?) {
+        streamerEpoch &+= 1
+        let epoch = streamerEpoch
+        isStreamerRunning = true
+        streamer.start(mirroringFallback: mirroringFallback) { [weak self] route in
+            self?.handleTransportRouteChange(route, epoch: epoch)
         }
     }
 
-    private func handleTransportRouteChange(_ route: WatchTransportRoute, generation: UInt64) {
+    private func stopStreamerLocked() {
+        guard isStreamerRunning else { return }
+        streamerEpoch &+= 1
+        isStreamerRunning = false
+        streamer.clearLatestSample()
+        streamer.stop()
+    }
+
+    /// After a workout: a linked app keeps the Mac connection and only drops the mirroring fallback.
+    private func releaseStreamerAfterSessionLocked() {
+        guard isStreamerRunning else { return }
+        if isLinkStandby {
+            streamer.clearLatestSample()
+            streamer.setMirroringFallback(nil)
+        } else {
+            stopStreamerLocked()
+        }
+    }
+
+    private func handleTransportRouteChange(_ route: WatchTransportRoute, epoch: UInt64) {
         queue.async { [weak self] in
             guard let self else { return }
-            guard self.sessionGeneration == generation, self.phase.isActive else { return }
+            guard self.streamerEpoch == epoch, self.isStreamerRunning else { return }
             let wasDirectLAN = self.transportRoute.isDirectLAN
             self.transportRoute = route
             self.notifyStateLocked()
@@ -758,7 +890,11 @@ public final class CalisthenicsWorkoutManager: @unchecked Sendable {
             currentWristAccelRMS: motionCalculator.latestRMS,
             totalActiveKcal: totalActiveKcal,
             activeReminder: heartRateFilter.activeReminder,
-            lastErrorMessage: lastErrorMessage
+            lastErrorMessage: lastErrorMessage,
+            isLinkStandby: isLinkStandby,
+            sessionCue: sessionCue,
+            sessionCueReceivedAt: sessionCueReceivedAt,
+            wristCadenceCount: cadenceCounter.count
         )
     }
 
@@ -1124,6 +1260,14 @@ public struct WatchKitHapticsPlayer: WatchHapticsPlaying {
             hapticType = .click
         case .workoutEnded:
             hapticType = .stop
+        case .resetHeadsUp:
+            hapticType = .notification
+        case .stationStarted:
+            hapticType = .start
+        case .restStarted:
+            hapticType = .directionDown
+        case .resetComplete:
+            hapticType = .success
         }
         DispatchQueue.main.async {
             WKInterfaceDevice.current().play(hapticType)
