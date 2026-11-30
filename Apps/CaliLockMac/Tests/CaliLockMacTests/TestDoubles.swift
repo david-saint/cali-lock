@@ -289,6 +289,25 @@ final class MockWatchTelemetryReceiver: WatchTelemetryReceiving, @unchecked Send
         let handler = lock.withLock { _onSample }
         handler?(sample)
     }
+
+    private var _sentCues: [WatchSessionCue] = []
+    private var _onCommand: (@Sendable (WatchSessionCommand) -> Void)?
+
+    var sentCues: [WatchSessionCue] { lock.withLock { _sentCues } }
+    var isRunning: Bool { lock.withLock { _onSample != nil } }
+
+    func send(cue: WatchSessionCue) {
+        lock.withLock { _sentCues.append(cue) }
+    }
+
+    func setCommandHandler(_ handler: (@Sendable (WatchSessionCommand) -> Void)?) {
+        lock.withLock { _onCommand = handler }
+    }
+
+    func simulateCommand(_ command: WatchSessionCommand) {
+        let handler = lock.withLock { _onCommand }
+        handler?(command)
+    }
 }
 
 @MainActor
@@ -441,6 +460,7 @@ struct CoordinatorFixture {
             watchReceiver: watch,
             audioCoach: audio,
             ttsSecretStore: ttsSecretStore,
+            watchPairingStore: InMemoryWatchPairingStore(),
             nowProvider: { clock.now },
             monotonicNowProvider: { clock.monotonic },
             calendar: cal,
@@ -472,4 +492,14 @@ struct CoordinatorFixture {
         coordinator.shutdownForTermination()
         try? FileManager.default.removeItem(at: tempDir)
     }
+}
+
+
+final class InMemoryWatchPairingStore: WatchLANPairingProviding, @unchecked Sendable {
+    private let lock = NSLock()
+    private var credential: WatchLANPairingCredential?
+
+    func loadCredential() -> WatchLANPairingCredential? { lock.withLock { credential } }
+    func saveCredential(_ credential: WatchLANPairingCredential) throws { lock.withLock { self.credential = credential } }
+    func clearCredential() throws { lock.withLock { credential = nil } }
 }

@@ -223,11 +223,14 @@ struct UISnapshotHarness {
 
     @Test("Lock overlay: round two (repeated move lit, finished move checked)")
     func lockRound2() async throws {
-        let f = try SnapshotScenario.ignitionFixture()
+        // Ignition runs one round of different moves, so round two is shown on Momentum (5 moves x 2).
+        let f = try SnapshotScenario.splitBMomentumFixture()
         defer { f.cleanup() }
         try await SnapshotScenario.startLockedSession(f, kind: .anchor)
-        SnapshotScenario.advance(f, toStation: 3)
-        try #require(f.coordinator.currentStationIndex == 3)
+        let plan = try #require(f.coordinator.activePlan)
+        let station = try #require(plan.stations.firstIndex { $0.roundIndex == 2 }) + 1
+        SnapshotScenario.advance(f, toStation: station)
+        try #require(f.coordinator.currentStationIndex == station)
         try #require(f.coordinator.stationPhase == .work)
         SnapshotScenario.streamWork(f, seconds: 10)
 

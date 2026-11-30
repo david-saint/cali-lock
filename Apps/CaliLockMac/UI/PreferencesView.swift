@@ -636,6 +636,8 @@ struct SensorsAndAudioPreferencesTab: View {
                         .foregroundStyle(watchStatusColor)
                         .help(coordinator.watchConnectionState.statusLabel)
                 }
+
+                watchPairingRow
             }
 
             Section("Audio coach") {
@@ -764,6 +766,46 @@ struct SensorsAndAudioPreferencesTab: View {
             coordinator.refreshTTSCredentialStatus()
             useCustomGeminiVoice = !TTSCatalog.isPresetGeminiVoice(audioConfig.geminiVoice)
             useCustomOpenRouterModel = !TTSCatalog.isPresetOpenRouterModel(audioConfig.openRouterModel)
+        }
+    }
+
+    /// Pairing: create a code here, type it on the watch. Only the derived key is kept, so the code shows once.
+    @ViewBuilder
+    private var watchPairingRow: some View {
+        if let code = coordinator.displayedWatchPairingCode {
+            VStack(alignment: .leading, spacing: 10) {
+                Text("On the watch, open CaliLock, tap the key and type:")
+                    .prefsCaption()
+                Text(code)
+                    .font(DirectionCTheme.displayHeavy(34))
+                    .tracking(3)
+                    .foregroundStyle(DirectionCTheme.volt)
+                    .textSelection(.enabled)
+                    .accessibilityLabel("Pairing code \(code.map(String.init).joined(separator: " "))")
+                HStack(spacing: 10) {
+                    Button("Done") { coordinator.dismissWatchPairingCode() }
+                        .keyboardShortcut(.defaultAction)
+                    Text("This code isn’t stored and won’t show again.")
+                        .prefsCaption()
+                }
+            }
+            .padding(.vertical, 4)
+        } else {
+            LabeledContent("Pairing") {
+                HStack(spacing: 10) {
+                    Text(coordinator.isWatchPaired ? "Paired" : "Not paired")
+                        .foregroundStyle(coordinator.isWatchPaired ? DirectionCTheme.volt : DirectionCTheme.boneSecondary)
+                    Button(coordinator.isWatchPaired ? "New code…" : "Create code…") {
+                        coordinator.createWatchPairingCode()
+                    }
+                    if coordinator.isWatchPaired {
+                        Button("Forget", role: .destructive) { coordinator.forgetWatchPairing() }
+                    }
+                }
+            }
+            if let error = coordinator.watchPairingError {
+                Text(error).prefsCaption().foregroundStyle(DirectionCTheme.coral)
+            }
         }
     }
 

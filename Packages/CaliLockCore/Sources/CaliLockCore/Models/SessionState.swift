@@ -195,6 +195,8 @@ public struct WorkoutPlan: Codable, Sendable, Equatable, Identifiable {
     public let debtMinutesIncluded: Int
     public let isDeloadAdjusted: Bool
     public let isRegressionAdjusted: Bool
+    /// The patterns this plan trains, which start their 48 h recovery once logged. Gentle top-up moves from other
+    /// patterns (an Ignition round with too few unlocked moves) aren't listed, so they don't shift the split.
     public let scheduledPatterns: [MovementPattern]
     public let framingMessage: String
 

@@ -725,7 +725,9 @@ struct SchedulingPauseCelebrationTests {
         #expect(f.kiosk.isLocked == true)
         #expect(f.kiosk.unlockCallCount == 0)
         #expect(f.vision.stopCallCount == 1)
-        #expect(f.watch.stopCallCount == 1)
+        // The watch link stays up through the celebration so the watch gets the proof screen.
+        #expect(f.watch.stopCallCount == 0)
+        #expect(f.watch.sentCues.last?.stage == .finish)
         #expect(f.coordinator.cameraSession == nil)
         #expect(f.victorySound.playedVolumes == [0.45])
         #expect(f.audio.immediateUtterances.isEmpty)
