@@ -407,7 +407,7 @@ public struct SessionFlowMachine: Sendable {
             kind: session.plan.kind,
             stageAtSession: session.plan.stage,
             exerciseIds: session.plan.stations.map(\.exerciseId),
-            patternsWorked: Array(Set(session.plan.stations.map(\.pattern))).sorted { $0.rawValue < $1.rawValue },
+            patternsWorked: Self.patternsWorked(by: session.plan),
             durationSeconds: duration,
             completed: true,
             averageFormScore: form,
@@ -443,5 +443,15 @@ public struct SessionFlowMachine: Sendable {
             unlockedLock: wasLocked
         ))
         return [.stopCamera, .publishToken(token), .clearShield, .persistProfile]
+    }
+}
+
+extension SessionFlowMachine {
+    /// The patterns a finished plan logs, which start their 48 h recovery. For an anchor that's only the patterns
+    /// the engine scheduled: Ignition's gentle top-up moves (and a standing swap's march) don't shift the split.
+    static func patternsWorked(by plan: WorkoutPlan) -> [MovementPattern] {
+        let done = Set(plan.stations.map(\.pattern))
+        let logged = plan.kind == .anchor ? done.intersection(plan.scheduledPatterns) : done
+        return logged.sorted { $0.rawValue < $1.rawValue }
     }
 }

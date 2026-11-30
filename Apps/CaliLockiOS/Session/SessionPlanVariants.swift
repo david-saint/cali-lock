@@ -23,6 +23,8 @@ public enum SessionSurface: String, Sendable, CaseIterable, Codable {
 /// tier; bodyweight-only exercises are preferred so the variant never asks for gear.
 public enum SessionPlanVariants {
     public static func plan(_ base: WorkoutPlan, for surface: SessionSurface, catalog: CalisthenicsCatalog) -> WorkoutPlan {
+        // Ignition runs one round of different moves; a swap mustn't bring a move back that's already in the plan.
+        var used = Set(base.stations.map(\.exerciseId))
         let stations = base.stations.map { station -> WorkoutStation in
             guard let current = catalog.exercise(withID: station.exerciseId) else { return station }
             let needsSwap: Bool
@@ -30,9 +32,12 @@ public enum SessionPlanVariants {
             case .standing: needsSwap = current.requiresFloorMat
             case .floor: needsSwap = !current.requiresFloorMat && (current.pattern == .core || current.pattern == .hinge)
             }
-            guard needsSwap, let replacement = replacement(for: current, tier: station.tier, surface: surface, catalog: catalog) else {
+            guard needsSwap,
+                  let replacement = replacement(for: current, tier: station.tier, surface: surface, avoiding: used, catalog: catalog)
+            else {
                 return station
             }
+            used.insert(replacement.id)
             return WorkoutStation(
                 id: station.id,
                 exerciseId: replacement.id,
@@ -74,14 +79,17 @@ public enum SessionPlanVariants {
         for exercise: ExerciseSpec,
         tier: Int,
         surface: SessionSurface,
+        avoiding used: Set<String>,
         catalog: CalisthenicsCatalog
     ) -> ExerciseSpec? {
         let wantsFloor = surface == .floor
         let pool = catalog.exercises.filter {
             $0.requiresFloorMat == wantsFloor && $0.equipment == [.none] && $0.quietApartmentSafe && $0.tier <= max(1, tier)
         }
+        /// The highest tier, preferring a move the plan doesn't already have.
         func best(_ candidates: [ExerciseSpec]) -> ExerciseSpec? {
-            candidates.max { lhs, rhs in
+            let fresh = candidates.filter { !used.contains($0.id) }
+            return (fresh.isEmpty ? candidates : fresh).max { lhs, rhs in
                 lhs.tier != rhs.tier ? lhs.tier < rhs.tier : lhs.id > rhs.id
             }
         }

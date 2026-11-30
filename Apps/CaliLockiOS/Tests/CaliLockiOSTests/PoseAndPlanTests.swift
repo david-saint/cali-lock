@@ -98,6 +98,27 @@ struct PoseAndPlanTests {
         #expect(SessionPlanVariants.summary(of: standing) == "March · hip hinge · box squat")
     }
 
+    @Test("Ignition's round stays all different moves on either surface, and logs only its split")
+    func ignitionVariantsStayVaried() throws {
+        for floorMat in [true, false] {
+            var profile = Fixture.profile()
+            profile.equipment.hasFloorMat = floorMat
+            let base = ProgressionEngine().generateWorkoutPlan(
+                kind: .anchor, for: profile, catalog: Fixture.catalog,
+                asOf: Fixture.date(hour: 10), calendar: Fixture.calendar
+            )
+            #expect(base.stations.count == 5)
+            for surface in SessionSurface.allCases {
+                let plan = SessionPlanVariants.plan(base, for: surface, catalog: Fixture.catalog)
+                let ids = plan.stations.map(\.exerciseId)
+                #expect(Set(ids).count == ids.count, "mat \(floorMat) \(surface): \(ids)")
+                let logged = SessionFlowMachine.patternsWorked(by: plan)
+                #expect(Set(logged).isSubset(of: base.scheduledPatterns), "mat \(floorMat) \(surface): \(logged)")
+                #expect(!logged.isEmpty)
+            }
+        }
+    }
+
     @Test("Short names and cues")
     func copy() {
         #expect(ExerciseCopy.shortName(for: "squat_bodyweight_t2", fallback: "x") == "Bodyweight squat")
