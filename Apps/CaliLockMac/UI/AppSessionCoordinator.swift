@@ -166,6 +166,14 @@ public final class AppSessionCoordinator {
     private var completedStationExerciseIDs: [String] = []
     private var completedStationPatterns: [MovementPattern] = []
 
+    // Watch session link: runs from the heads-up through the celebration so the watch shows the same session.
+    private var isWatchLinkRunning = false
+    private var lastSentWatchStage: WatchSessionCue.Stage?
+    /// A circuit chosen on the watch during the heads-up, applied when the session starts.
+    private var pendingWatchChoice: WatchSessionChoice?
+    /// Mean fused (camera + watch) confidence of the last completed session: the watch's "Verified" score.
+    private var lastVerifiedFraction: Double?
+
     /// `notBefore` contribution guaranteeing a 2-minute heads-up for a lock that came due unannounced.
     @ObservationIgnored private var headsUpGuardFloor: Date?
     /// First tick of the current, continuously observed heads-up.
@@ -610,6 +618,8 @@ public final class AppSessionCoordinator {
         if let celebration {
             if now >= celebration.endsAt {
                 finishCelebration()
+            } else {
+                publishWatchCue(at: now)
             }
             return
         }
@@ -622,6 +632,7 @@ public final class AppSessionCoordinator {
 
         if isLocked {
             advanceWorkoutTick()
+            publishWatchCue(at: now)
             return
         }
 
@@ -696,6 +707,7 @@ public final class AppSessionCoordinator {
             headsUpGuardFloor = nil
         }
 
+        syncWatchLinkWithSchedule(at: now)
         holdTickActivity(isLocked || decision.action == .headsUp || headsUpGuardFloor != nil)
     }
 
@@ -706,9 +718,10 @@ public final class AppSessionCoordinator {
         guard !isLocked, celebration == nil else { return }
 
         let now = nowProvider()
-        let initialMode: WorkoutEnvironmentMode = (preferStandingQuiet || !profile.equipment.hasFloorMat)
-            ? .standingQuiet
-            : .floor
+        let watchChoice = pendingWatchChoice
+        pendingWatchChoice = nil
+        let initialMode: WorkoutEnvironmentMode = watchChoice.flatMap(WatchCueBuilder.environmentMode(for:))
+            ?? ((preferStandingQuiet || !profile.equipment.hasFloorMat) ? .standingQuiet : .floor)
         environmentMode = initialMode
 
         let plan = buildPlan(kind: kind, environmentMode: initialMode, at: now)
@@ -773,18 +786,7 @@ public final class AppSessionCoordinator {
             }
         }
 
-        watchReceiver.start(
-            onSample: { [weak self] sample in
-                Task { @MainActor [weak self] in
-                    self?.ingestWatchSample(sample)
-                }
-            },
-            onStateChange: { [weak self] state in
-                Task { @MainActor [weak self] in
-                    self?.watchConnectionState = state
-                }
-            }
-        )
+        startWatchLinkIfNeeded()
 
         visionStartTask?.cancel()
         visionStartTask = Task { [weak self] in
@@ -802,6 +804,12 @@ public final class AppSessionCoordinator {
            ttsSecretStore.hasAPIKey(for: preferences.audioCoach.provider) {
             audioCoach.prewarmSessionCues(["3", "2", "1", "1", "2", "3", "4", "5"])
         }
+
+        // "Go gentle" on the watch is the same one-tap recovery swap as the lock screen's.
+        if watchChoice == .gentle {
+            swapToActiveRecovery()
+        }
+        publishWatchCue(at: now)
     }
 
     /// Starts the Vision pose pipeline for the active exercise (idempotent and callable directly in tests).
@@ -1072,6 +1080,134 @@ public final class AppSessionCoordinator {
         teardownActiveSession(stopSpeech: true, unlockKiosk: true)
         statusMessage = outcome.message
         refreshScheduleSnapshot(at: now)
+    }
+
+    // MARK: - Watch Session Link
+
+    /// Applies a watch action. A heads-up choice starts the session now ("choosing early just starts sooner");
+    /// during a session it switches Floor / Standing quiet or swaps to Active Recovery, exactly like the lock screen.
+    public func handleWatchCommand(_ command: WatchSessionCommand) {
+        guard celebration == nil else { return }
+        let now = nowProvider()
+        switch command.action {
+        case .choose:
+            guard let choice = command.choice else { return }
+            if isLocked {
+                if let mode = WatchCueBuilder.environmentMode(for: choice) {
+                    selectEnvironmentMode(mode)
+                } else if !usedActiveRecoverySwapInCurrentSession {
+                    swapToActiveRecovery()
+                }
+            } else if scheduleDecision.action == .headsUp {
+                pendingWatchChoice = choice
+                startSession(kind: scheduleDecision.sessionKind ?? .anchor)
+            }
+        case .snooze:
+            guard isLocked || scheduleDecision.action == .headsUp else { return }
+            requestSnooze(request: .freeOrDebtSnooze)
+        }
+        publishWatchCue(at: now)
+    }
+
+    private func startWatchLinkIfNeeded() {
+        guard !isWatchLinkRunning else { return }
+        isWatchLinkRunning = true
+        lastSentWatchStage = nil
+        watchReceiver.setCommandHandler { [weak self] command in
+            Task { @MainActor [weak self] in
+                self?.handleWatchCommand(command)
+            }
+        }
+        watchReceiver.start(
+            onSample: { [weak self] sample in
+                Task { @MainActor [weak self] in
+                    self?.ingestWatchSample(sample)
+                }
+            },
+            onStateChange: { [weak self] state in
+                Task { @MainActor [weak self] in
+                    guard let self else { return }
+                    let becameConnected = state.isConnected && !self.watchConnectionState.isConnected
+                    self.watchConnectionState = state
+                    // A watch that connects mid-session gets the current screen at once.
+                    if becameConnected { self.publishWatchCue(at: self.nowProvider()) }
+                }
+            }
+        )
+    }
+
+    /// Stops the link. A watch still showing a heads-up or a station is sent home first; a proof screen is left up.
+    private func stopWatchLink(at now: Date) {
+        guard isWatchLinkRunning else { return }
+        if let stage = lastSentWatchStage, stage != .finish, stage != .idle {
+            watchReceiver.send(cue: WatchCueBuilder.idle(now: now))
+        }
+        watchReceiver.stop()
+        isWatchLinkRunning = false
+        lastSentWatchStage = nil
+    }
+
+    /// Unlocked ticks: the link runs during a heads-up and stops once nothing is pending.
+    private func syncWatchLinkWithSchedule(at now: Date) {
+        guard !isLocked, celebration == nil else { return }
+        if scheduleDecision.action == .headsUp {
+            startWatchLinkIfNeeded()
+            publishWatchCue(at: now)
+        } else {
+            stopWatchLink(at: now)
+        }
+    }
+
+    /// The cue for what the Mac shows right now, or `nil` when nothing is pending.
+    public func currentWatchCue(at now: Date) -> WatchSessionCue? {
+        if let summary = celebration {
+            return finishCue(for: summary, at: now)
+        }
+        if isLocked, let plan = activePlan {
+            return WatchCueBuilder.station(
+                plan: plan,
+                stage: profile.currentStage,
+                index: currentStationIndex,
+                phase: stationPhase,
+                phaseRemainingSeconds: phaseRemainingSeconds,
+                repCount: currentRepCount,
+                heldSeconds: latestFusionSnapshot?.elapsedValidSeconds,
+                exercise: currentExercise,
+                nextExercise: nextStation.flatMap { catalog.exercise(withID: $0.exerciseId) },
+                isCameraActive: cameraSession != nil,
+                now: now
+            )
+        }
+        if scheduleDecision.action == .headsUp, let trigger = scheduleDecision.nextTriggerDate {
+            return WatchCueBuilder.headsUp(
+                kind: scheduleDecision.sessionKind ?? .anchor,
+                stage: profile.currentStage,
+                triggerAt: trigger,
+                now: now,
+                leadSeconds: scheduleDecision.headsUpLeadSeconds
+            )
+        }
+        return nil
+    }
+
+    private func finishCue(for summary: SessionCelebration, at now: Date) -> WatchSessionCue {
+        WatchCueBuilder.finish(
+            celebration: summary,
+            stage: profile.currentStage,
+            verifiedFraction: lastVerifiedFraction,
+            dayNumber: programDayNumber,
+            now: now
+        )
+    }
+
+    private func publishWatchCue(at now: Date) {
+        sendWatchCue(currentWatchCue(at: now))
+    }
+
+    private func sendWatchCue(_ cue: WatchSessionCue?) {
+        guard isWatchLinkRunning, let cue else { return }
+        watchReceiver.send(cue: cue)
+        lastSentWatchStage = cue.stage
     }
 
     // MARK: - Failsafe Termination Cleanup
@@ -1659,6 +1795,8 @@ public final class AppSessionCoordinator {
             token: token
         )
         lastCelebration = summary
+        lastVerifiedFraction = accumulatedFusedScores.isEmpty ? nil : min(1.0, max(0.0, avgFused))
+        sendWatchCue(finishCue(for: summary, at: now))
 
         // Zero-length celebration: unlock synchronously (sensors stopped once by the teardown).
         guard celebrationDuration > .zero else {
@@ -1671,7 +1809,7 @@ public final class AppSessionCoordinator {
         visionStartTask?.cancel()
         visionStartTask = nil
         visionPipeline.stop()
-        watchReceiver.stop()
+        // The watch link stays up until the unlock so the proof screen arrives; samples are ignored meanwhile.
         fusionEngine = nil
         cameraSession = nil
         latestVisionFrame = nil
@@ -1725,8 +1863,8 @@ public final class AppSessionCoordinator {
             sensorsStoppedForCelebration = false
         } else {
             visionPipeline.stop()
-            watchReceiver.stop()
         }
+        stopWatchLink(at: nowProvider())
         if unlockKiosk {
             kioskController.unlock(animated: animatedUnlock)
         }

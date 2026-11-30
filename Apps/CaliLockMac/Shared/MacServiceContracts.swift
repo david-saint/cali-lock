@@ -1181,10 +1181,18 @@ public protocol WatchTelemetryReceiving: Sendable {
     )
 
     func stop()
+
+    /// Pushes the lock session's state to the connected watch (dropped when no watch is connected).
+    func send(cue: WatchSessionCue)
+
+    /// Registers the handler for watch commands (heads-up choice, snooze). Survives `start()`/`stop()`.
+    func setCommandHandler(_ handler: (@Sendable (WatchSessionCommand) -> Void)?)
 }
 
 public extension WatchTelemetryReceiving {
     static var bonjourServiceType: String { "_calilock._tcp" }
+    func send(cue: WatchSessionCue) {}
+    func setCommandHandler(_ handler: (@Sendable (WatchSessionCommand) -> Void)?) {}
 }
 
 /// Cloud-first (Gemini 3.8 / OpenRouter) + on-device `AVSpeechSynthesizer` fallback voice coach

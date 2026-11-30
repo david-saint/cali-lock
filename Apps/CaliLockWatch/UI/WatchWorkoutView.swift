@@ -624,33 +624,31 @@ private struct WorkScreen: View {
     }
 
     @ViewBuilder private var countReadout: some View {
-        if let target = cue.repTarget {
-            let count = cue.isCameraActive ? (cue.repCount ?? 0) : context.wristCadenceCount
-            HStack(alignment: .lastTextBaseline, spacing: 3) {
-                Text(String(format: "%02d", min(count, 99)))
-                    .posterStyle(58, color: StudioPalette.volt)
-                    .monospacedDigit()
-                    .contentTransition(.numericText(value: Double(count)))
-                Text("/\(target)")
-                    .posterStyle(16, color: StudioPalette.boneSecondary)
-            }
-            .accessibilityElement(children: .ignore)
-            .accessibilityLabel("\(count) of \(target) reps")
-        } else if let hold = cue.holdSeconds {
-            HStack(alignment: .lastTextBaseline, spacing: 3) {
-                Text("\(Int(hold))")
-                    .posterStyle(58, color: StudioPalette.volt)
-                    .monospacedDigit()
-                Text("s held")
-                    .posterStyle(16, color: StudioPalette.boneSecondary)
-            }
-            .accessibilityElement(children: .ignore)
-            .accessibilityLabel("\(Int(hold)) seconds held")
+        if let hold = cue.holdSeconds {
+            bigCount(Int(hold), suffix: "s held", spoken: "\(Int(hold)) seconds held")
+        } else if cue.isCameraActive, let reps = cue.repCount {
+            bigCount(reps, suffix: cue.repTarget.map { "/\($0)" } ?? "reps", spoken: "\(reps) reps")
+        } else if !cue.isCameraActive {
+            bigCount(context.wristCadenceCount, suffix: "on wrist", spoken: "\(context.wristCadenceCount) counted on the wrist")
         } else {
             Text(WatchScreenResolver.clockText(remaining))
                 .posterStyle(50, color: StudioPalette.volt)
                 .monospacedDigit()
         }
+    }
+
+    private func bigCount(_ value: Int, suffix: String, spoken: String) -> some View {
+        HStack(alignment: .lastTextBaseline, spacing: 3) {
+            Text(String(format: "%02d", min(max(value, 0), 99)))
+                .posterStyle(58, color: StudioPalette.volt)
+                .monospacedDigit()
+                .contentTransition(.numericText(value: Double(value)))
+            Text(suffix)
+                .posterStyle(16, color: StudioPalette.boneSecondary)
+                .lineLimit(1)
+        }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(spoken)
     }
 
     @ViewBuilder private var cornerProof: some View {

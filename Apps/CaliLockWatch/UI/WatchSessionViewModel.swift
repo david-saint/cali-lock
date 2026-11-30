@@ -356,6 +356,10 @@ public final class WatchSessionViewModel {
             }
         case .idle:
             pendingChoice = nil
+            // The Mac ended the session early (snooze, escape): stop the heart-rate workout it started.
+            if previousStage == .work || previousStage == .rest, phase.isActive {
+                Task { await self.endWorkout() }
+            }
         case .headsUp:
             break
         }
