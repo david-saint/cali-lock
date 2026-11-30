@@ -32,9 +32,15 @@ public final class UnlockSyncController {
         listener?.cancel()
     }
 
-    /// Publishes a token earned on this phone.
+    /// Publishes a token earned on this phone and records its clearance horizon locally so pending
+    /// DeviceActivity slots immediately respect it even before CloudKit acknowledges.
     public func publish(_ token: WorkoutCompletionToken) async {
         store.markApplied(token.id)
+        store.updateState(now: token.completedAt) {
+            $0.clearedUntil = max($0.clearedUntil ?? token.validUntil, token.validUntil)
+            $0.lockEngagedAt = nil
+            $0.snoozedUntil = nil
+        }
         try? await sync.publish(token)
     }
 

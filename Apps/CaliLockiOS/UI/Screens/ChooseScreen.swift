@@ -6,15 +6,25 @@ import SwiftUI
 struct ChooseScreen: View {
     let context: ChooseContext
     let catalog: CalisthenicsCatalog
+    let stage: ProgressionStage
     let freeSnoozes: Int
+    let debtMinutes: Int
+    let maxDebtMinutes: Int
     var onSelect: (SessionSurface) -> Void
     var onBegin: () -> Void
     var onGentle: () -> Void
+    var onCancel: () -> Void
     var onSnooze: () -> Void
+    var onDebtOverride: (String) -> Void
+
+    @State private var showingOverrideReasons = false
 
     private var minutes: Int {
         max(1, Int((Double(context.selectedPlan?.totalDurationSeconds ?? 300) / 60).rounded()))
     }
+
+    private var isStrictStage: Bool { stage >= .resilience }
+    private var isAtDebtCap: Bool { debtMinutes >= maxDebtMinutes }
 
     var body: some View {
         ZStack {
@@ -55,12 +65,57 @@ struct ChooseScreen: View {
                 .frame(maxWidth: .infinity)
                 .padding(.top, 8)
 
-                Button(snoozeLine, action: onSnooze)
-                    .buttonStyle(StudioTextButtonStyle(color: StudioPalette.boneTertiary, size: 13))
-                    .frame(maxWidth: .infinity)
+                bottomAction
             }
             .padding(.horizontal, PhoneLayout.side)
             .padding(.bottom, 6)
+        }
+    }
+
+    @ViewBuilder
+    private var bottomAction: some View {
+        if context.isVoluntary {
+            Button("Back", action: onCancel)
+                .buttonStyle(StudioTextButtonStyle(color: StudioPalette.boneTertiary, size: 14))
+                .frame(maxWidth: .infinity)
+        } else if isStrictStage {
+            if isAtDebtCap {
+                Text("Debt at \(maxDebtMinutes)-min cap · complete reset to unlock")
+                    .font(StudioType.ui(13, weight: .medium))
+                    .foregroundStyle(StudioPalette.boneTertiary)
+                    .frame(maxWidth: .infinity, minHeight: 44)
+            } else if showingOverrideReasons {
+                VStack(spacing: 8) {
+                    Text("Log a reason for +2 min debt override")
+                        .font(StudioType.ui(12, weight: .medium))
+                        .foregroundStyle(StudioPalette.boneSecondary)
+                    HStack(spacing: 8) {
+                        ForEach(["Call", "Meeting", "Deploy"], id: \.self) { tag in
+                            Button(tag) {
+                                showingOverrideReasons = false
+                                onDebtOverride(tag.lowercased())
+                            }
+                            .buttonStyle(StudioSecondaryButtonStyle(outlined: true, height: 36))
+                        }
+                    }
+                }
+                .padding(.top, 4)
+            } else {
+                Button("Debt override · +2 min debt") {
+                    showingOverrideReasons = true
+                }
+                .buttonStyle(StudioTextButtonStyle(color: StudioPalette.boneTertiary, size: 13))
+                .frame(maxWidth: .infinity)
+            }
+        } else if freeSnoozes == 0 && isAtDebtCap {
+            Text("Debt at \(maxDebtMinutes)-min cap · complete reset to unlock")
+                .font(StudioType.ui(13, weight: .medium))
+                .foregroundStyle(StudioPalette.boneTertiary)
+                .frame(maxWidth: .infinity, minHeight: 44)
+        } else {
+            Button(snoozeLine, action: onSnooze)
+                .buttonStyle(StudioTextButtonStyle(color: StudioPalette.boneTertiary, size: 13))
+                .frame(maxWidth: .infinity)
         }
     }
 

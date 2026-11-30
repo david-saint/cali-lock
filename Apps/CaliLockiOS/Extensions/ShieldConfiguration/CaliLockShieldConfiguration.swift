@@ -25,7 +25,11 @@ final class CaliLockShieldConfiguration: ShieldConfigurationDataSource {
 
     private func make() -> ShieldConfiguration {
         let state = SharedLockStore().loadState() ?? SharedLockState()
-        let snooze = state.freeSnoozesRemaining > 0 ? "Snooze 15 min" : "Snooze 15 min · +2 min debt"
+        let secondaryButton: ShieldConfiguration.Label? = {
+            guard state.allowsDirectShieldSnooze else { return nil }
+            let text = state.freeSnoozesRemaining > 0 ? "Snooze 15 min" : "Snooze 15 min · +2 min debt"
+            return ShieldConfiguration.Label(text: text, color: ShieldPalette.boneLabel)
+        }()
         return ShieldConfiguration(
             backgroundBlurStyle: nil,
             backgroundColor: ShieldPalette.ground,
@@ -34,7 +38,7 @@ final class CaliLockShieldConfiguration: ShieldConfigurationDataSource {
             subtitle: ShieldConfiguration.Label(text: "\(state.stageLine)\n\(state.shieldSubtitle)", color: ShieldPalette.boneLabel),
             primaryButtonLabel: ShieldConfiguration.Label(text: "Start reset", color: ShieldPalette.ground),
             primaryButtonBackgroundColor: ShieldPalette.volt,
-            secondaryButtonLabel: ShieldConfiguration.Label(text: snooze, color: ShieldPalette.boneLabel)
+            secondaryButtonLabel: secondaryButton
         )
     }
 }

@@ -86,8 +86,23 @@ public struct SharedLockState: Codable, Equatable, Sendable {
         }
     }
 
+    /// Whether direct snooze from the system shield is permitted (Stages 1–2 with debt below cap or free snoozes left).
+    public var allowsDirectShieldSnooze: Bool {
+        guard stage < .resilience else { return false }
+        return freeSnoozesRemaining > 0 || debtMinutes < maxDebtMinutes
+    }
+
     /// The shield's subtitle: the snooze budget, with debt when it is carried.
     public var shieldSubtitle: String {
+        if stage >= .resilience {
+            if debtMinutes >= maxDebtMinutes {
+                return "Day \(dayNumber). \(stage.displayName) debt is at its \(maxDebtMinutes)-minute cap. Start the reset to unlock."
+            }
+            if debtMinutes > 0 {
+                return "Day \(dayNumber). \(stage.displayName) has no free snoozes · \(debtMinutes) min carried. Open CaliLock for a debt override."
+            }
+            return "Day \(dayNumber). \(stage.displayName) has no free snoozes. Open CaliLock for a debt override."
+        }
         if freeSnoozesRemaining == 0 && debtMinutes >= maxDebtMinutes {
             return "Day \(dayNumber). Debt is at its \(maxDebtMinutes)-minute cap, so the reset is the way through."
         }

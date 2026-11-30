@@ -83,9 +83,10 @@ func clockString(_ seconds: Int) -> String {
     return "\(s / 60):" + String(format: "%02d", s % 60)
 }
 
-/// "09:40" in the user's locale-neutral 24-hour form, as on the board.
-func timeString(_ date: Date) -> String {
-    date.formatted(.dateTime.hour(.twoDigits(amPM: .omitted)).minute(.twoDigits))
+/// "09:40" in locale-neutral 24-hour form, as on the board (never 12-hour without AM/PM).
+func timeString(_ date: Date, calendar: Calendar = .current) -> String {
+    let c = calendar.dateComponents([.hour, .minute], from: date)
+    return String(format: "%02d:%02d", c.hour ?? 0, c.minute ?? 0)
 }
 
 /// CALI's face, cropped from the victory render, for the shield icon.

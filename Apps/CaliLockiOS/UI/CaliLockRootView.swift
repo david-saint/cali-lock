@@ -73,11 +73,16 @@ public struct CaliLockRootView: View {
             ChooseScreen(
                 context: context,
                 catalog: model.catalog,
+                stage: model.machine.profile.currentStage,
                 freeSnoozes: model.freeSnoozesRemaining,
+                debtMinutes: model.machine.profile.exerciseDebtMinutes,
+                maxDebtMinutes: model.machine.profile.maxExerciseDebtMinutes,
                 onSelect: { model.send(.select($0)) },
                 onBegin: { model.send(.begin) },
                 onGentle: { model.send(.goGentle) },
-                onSnooze: { model.send(.snooze) }
+                onCancel: { model.send(.cancelChoose) },
+                onSnooze: { model.send(.snooze) },
+                onDebtOverride: { model.send(.debtOverride(reasonTag: $0)) }
             )
         case let .working(session):
             WorkScreen(
@@ -102,9 +107,11 @@ public struct CaliLockRootView: View {
             dayNumber: model.dayNumber,
             freeSnoozes: model.freeSnoozesRemaining,
             debtMinutes: model.machine.profile.exerciseDebtMinutes,
+            maxDebtMinutes: model.machine.profile.maxExerciseDebtMinutes,
             now: model.now,
             onStart: { model.send(.startReset) },
-            onSnooze: { model.send(.snooze) }
+            onSnooze: { model.send(.snooze) },
+            onDebtOverride: { model.send(.debtOverride(reasonTag: $0)) }
         )
     }
 

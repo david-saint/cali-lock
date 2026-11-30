@@ -18,27 +18,46 @@ final class CameraPosePipeline {
     private let sessionQueue = DispatchQueue(label: "com.saint.calilock.ios.pose.session", qos: .userInitiated)
     private let processor: PoseSampleProcessor
     private var configured = false
-    private var thermalObserver: NSObjectProtocol?
+    private var startGeneration: UInt64 = 0
+    private let startTaskBox = CameraTaskBox()
+    private let thermalObserverBox = ObserverTokenBox()
 
-    init(onFrame: @escaping @MainActor @Sendable (PoseFrame) -> Void) {
+    init(onFrame: @escaping @MainActor @Sendable (PoseFrame, Double, CameraThermalMode) -> Void) {
         processor = PoseSampleProcessor(thermalState: ProcessInfo.processInfo.thermalState, onFrame: onFrame)
     }
 
+    deinit {
+        startTaskBox.cancel()
+        thermalObserverBox.clear()
+    }
+
     func start() {
-        Task {
-            guard await Self.authorize() else { return }
-            if !configured { configure() }
-            observeThermalState()
-            let session = UncheckedSession(session: session)
-            sessionQueue.async { session.session.startRunning() }
-        }
+        startGeneration &+= 1
+        let generation = startGeneration
+        startTaskBox.replace(with: Task { [weak self] in
+            let authorized = await Self.authorize()
+            guard !Task.isCancelled, let self, self.startGeneration == generation, authorized else { return }
+            if !self.configured { self.configure() }
+            self.observeThermalState()
+            let session = UncheckedSession(session: self.session)
+            self.sessionQueue.async {
+                if !session.session.isRunning {
+                    session.session.startRunning()
+                }
+            }
+        })
     }
 
     func stop() {
-        if let thermalObserver { NotificationCenter.default.removeObserver(thermalObserver) }
-        thermalObserver = nil
+        startGeneration &+= 1
+        startTaskBox.cancel()
+        thermalObserverBox.clear()
         let session = UncheckedSession(session: session)
-        sessionQueue.async { session.session.stopRunning() }
+        sessionQueue.async {
+            if session.session.isRunning {
+                session.session.stopRunning()
+            }
+        }
     }
 
     private func configure() {
@@ -63,13 +82,14 @@ final class CameraPosePipeline {
     }
 
     private func observeThermalState() {
-        guard thermalObserver == nil else { return }
+        guard !thermalObserverBox.hasObserver else { return }
         let processor = self.processor
-        thermalObserver = NotificationCenter.default.addObserver(
+        let observer = NotificationCenter.default.addObserver(
             forName: ProcessInfo.thermalStateDidChangeNotification, object: nil, queue: nil
         ) { _ in
             processor.updateThermalState(ProcessInfo.processInfo.thermalState)
         }
+        thermalObserverBox.set(observer)
     }
 
     private static func authorize() async -> Bool {
@@ -110,14 +130,69 @@ private struct UncheckedSession: @unchecked Sendable {
     let session: AVCaptureSession
 }
 
+private final class CameraTaskBox: @unchecked Sendable {
+    private let lock = NSLock()
+    private var task: Task<Void, Never>?
+
+    func replace(with newTask: Task<Void, Never>) {
+        let old = lock.withLock { () -> Task<Void, Never>? in
+            let prev = task
+            task = newTask
+            return prev
+        }
+        old?.cancel()
+    }
+
+    func cancel() {
+        let old = lock.withLock { () -> Task<Void, Never>? in
+            let prev = task
+            task = nil
+            return prev
+        }
+        old?.cancel()
+    }
+
+    deinit { cancel() }
+}
+
+private final class ObserverTokenBox: @unchecked Sendable {
+    private let lock = NSLock()
+    private var token: NSObjectProtocol?
+
+    var hasObserver: Bool { lock.withLock { token != nil } }
+
+    func set(_ observer: NSObjectProtocol) {
+        let old = lock.withLock { () -> NSObjectProtocol? in
+            let prev = token
+            token = observer
+            return prev
+        }
+        if let old { NotificationCenter.default.removeObserver(old) }
+    }
+
+    func clear() {
+        let old = lock.withLock { () -> NSObjectProtocol? in
+            let prev = token
+            token = nil
+            return prev
+        }
+        if let old { NotificationCenter.default.removeObserver(old) }
+    }
+
+    deinit { clear() }
+}
+
 /// Runs on the video queue; state is guarded by a lock.
 private final class PoseSampleProcessor: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate, @unchecked Sendable {
     private let lock = NSLock()
     private var governor: PoseFrameGovernor
     private let request = VNDetectHumanBodyPoseRequest()
-    private let onFrame: @MainActor @Sendable (PoseFrame) -> Void
+    private let onFrame: @MainActor @Sendable (PoseFrame, Double, CameraThermalMode) -> Void
 
-    init(thermalState: ProcessInfo.ThermalState, onFrame: @escaping @MainActor @Sendable (PoseFrame) -> Void) {
+    init(
+        thermalState: ProcessInfo.ThermalState,
+        onFrame: @escaping @MainActor @Sendable (PoseFrame, Double, CameraThermalMode) -> Void
+    ) {
         self.governor = PoseFrameGovernor(thermalState: thermalState)
         self.onFrame = onFrame
     }
@@ -135,6 +210,8 @@ private final class PoseSampleProcessor: NSObject, AVCaptureVideoDataOutputSampl
 
         lock.lock()
         let admitted = governor.shouldProcessFrame(at: timestamp)
+        let fps = governor.currentFPS > 0 ? governor.currentFPS : governor.thermalMode.targetFPS
+        let thermalMode = governor.thermalMode
         lock.unlock()
         guard admitted else { return }
 
@@ -142,7 +219,7 @@ private final class PoseSampleProcessor: NSObject, AVCaptureVideoDataOutputSampl
         try? handler.perform([request])
         let frame = CameraPosePipeline.makePoseFrame(from: request.results?.first, timestamp: timestamp)
         let onFrame = self.onFrame
-        Task { @MainActor in onFrame(frame) }
+        Task { @MainActor in onFrame(frame, fps, thermalMode) }
     }
 }
 #endif

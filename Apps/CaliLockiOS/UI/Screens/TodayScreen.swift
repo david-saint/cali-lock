@@ -213,7 +213,7 @@ struct TimelineRowView: View {
     private var status: some View {
         switch row.status {
         case let .done(form):
-            Text("\(form)%")
+            Text(form.map { "\($0)%" } ?? "Done")
                 .posterStyle(24, color: StudioPalette.volt)
                 .monospacedDigit()
         case .snoozed:

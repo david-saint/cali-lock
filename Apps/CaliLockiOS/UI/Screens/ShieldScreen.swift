@@ -16,9 +16,16 @@ struct ShieldScreen: View {
     let dayNumber: Int
     let freeSnoozes: Int
     let debtMinutes: Int
+    let maxDebtMinutes: Int
     let now: Date
     var onStart: () -> Void
     var onSnooze: () -> Void
+    var onDebtOverride: (String) -> Void
+
+    @State private var showingOverrideReasons = false
+
+    private var isStrictStage: Bool { stage >= .resilience }
+    private var isAtDebtCap: Bool { debtMinutes >= maxDebtMinutes }
 
     var body: some View {
         ZStack {
@@ -49,12 +56,53 @@ struct ShieldScreen: View {
                 Spacer()
                 Button("Start reset", action: onStart)
                     .buttonStyle(StudioBlockButtonStyle())
-                Button(snoozeLabel, action: onSnooze)
-                    .buttonStyle(StudioTextButtonStyle(color: StudioPalette.boneLabel, size: 16))
+                snoozeControl
                     .padding(.top, 10)
             }
             .padding(.horizontal, 32)
             .padding(.bottom, 18)
+        }
+    }
+
+    @ViewBuilder
+    private var snoozeControl: some View {
+        if isStrictStage {
+            if isAtDebtCap {
+                Text("Debt at \(maxDebtMinutes)-min cap · complete reset to unlock")
+                    .font(StudioType.ui(14, weight: .medium))
+                    .foregroundStyle(StudioPalette.boneLabel)
+                    .multilineTextAlignment(.center)
+                    .frame(minHeight: 44)
+            } else if showingOverrideReasons {
+                VStack(spacing: 8) {
+                    Text("Log a reason for +2 min debt override")
+                        .font(StudioType.ui(12, weight: .medium))
+                        .foregroundStyle(StudioPalette.boneSecondary)
+                    HStack(spacing: 8) {
+                        ForEach(["Call", "Meeting", "Deploy"], id: \.self) { tag in
+                            Button(tag) {
+                                showingOverrideReasons = false
+                                onDebtOverride(tag.lowercased())
+                            }
+                            .buttonStyle(StudioSecondaryButtonStyle(outlined: true, height: 36))
+                        }
+                    }
+                }
+            } else {
+                Button("Debt override · +2 min debt") {
+                    showingOverrideReasons = true
+                }
+                .buttonStyle(StudioTextButtonStyle(color: StudioPalette.boneLabel, size: 16))
+            }
+        } else if freeSnoozes == 0 && isAtDebtCap {
+            Text("Debt at \(maxDebtMinutes)-min cap · complete reset to unlock")
+                .font(StudioType.ui(14, weight: .medium))
+                .foregroundStyle(StudioPalette.boneLabel)
+                .multilineTextAlignment(.center)
+                .frame(minHeight: 44)
+        } else {
+            Button(snoozeLabel, action: onSnooze)
+                .buttonStyle(StudioTextButtonStyle(color: StudioPalette.boneLabel, size: 16))
         }
     }
 
@@ -78,7 +126,13 @@ struct ShieldScreen: View {
         if case .headsUp = mode {
             return "Finish the thought. Your phone and Mac lock together."
         }
-        return SharedLockState(dayNumber: dayNumber, freeSnoozesRemaining: freeSnoozes, debtMinutes: debtMinutes).shieldSubtitle
+        return SharedLockState(
+            stage: stage,
+            dayNumber: dayNumber,
+            freeSnoozesRemaining: freeSnoozes,
+            debtMinutes: debtMinutes,
+            maxDebtMinutes: maxDebtMinutes
+        ).shieldSubtitle
     }
 
     private var snoozeLabel: String {

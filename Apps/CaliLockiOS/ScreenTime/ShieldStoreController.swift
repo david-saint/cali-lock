@@ -7,7 +7,7 @@ import ManagedSettings
 ///
 /// Shared by the app and the DeviceActivityMonitor / ShieldAction extensions: all of them write the same named
 /// store, so whichever process acts last wins and a token from the Mac lifts a shield the monitor raised.
-/// Every category is shielded except the user's allow-list (Phone, Messages, Maps and anything else they pick).
+/// Every category is shielded except system-protected apps (like Phone) and the user's picked allow-list.
 public struct ShieldStoreController: @unchecked Sendable {
     private let store: ManagedSettingsStore
     private let defaults: UserDefaults

@@ -28,7 +28,7 @@ public struct TimelineMark: Equatable, Sendable, Identifiable {
 /// A row under the Today timeline.
 public struct TimelineRow: Equatable, Sendable, Identifiable {
     public enum Status: Equatable, Sendable {
-        case done(formPercent: Int)
+        case done(formPercent: Int?)
         case snoozed
         case next
     }
@@ -66,12 +66,7 @@ public struct TodayModel: Equatable, Sendable {
         self.stage = profile.currentStage
         self.nextKind = decision.sessionKind
 
-        let start = calendar.startOfDay(for: now)
-        let weekend = calendar.isDateInWeekend(now)
-        let hours = profile.activeHours
-        let windowStart = start.addingTimeInterval(TimeInterval((weekend ? hours.weekendStartMinute : hours.weekdayStartMinute) * 60))
-        var windowEnd = start.addingTimeInterval(TimeInterval((weekend ? hours.weekendEndMinute : hours.weekdayEndMinute) * 60))
-        if windowEnd <= windowStart { windowEnd = windowEnd.addingTimeInterval(86_400) }
+        let (windowStart, windowEnd) = profile.activeHours.wallClockWindow(onDayOf: now, calendar: calendar)
         self.windowStart = windowStart
         self.windowEnd = windowEnd
         let span = max(1, windowEnd.timeIntervalSince(windowStart))
@@ -106,7 +101,7 @@ public struct TodayModel: Equatable, Sendable {
                     date: entry.date,
                     title: Self.title(for: entry.kind, stage: entry.stageAtSession),
                     detail: "\(Self.duration(entry.durationSeconds)) · \(Self.surface(of: entry, catalog: catalog))",
-                    status: .done(formPercent: Int((entry.averageFormScore * 100).rounded()))
+                    status: .done(formPercent: entry.formMeasured == false ? nil : Int((entry.averageFormScore * 100).rounded()))
                 ))
             } else if let reason = entry.overrideReason, !entry.usedEmergencyOverride {
                 marks.append(TimelineMark(id: entry.id.uuidString, date: entry.date, style: .snoozed, position: position(entry.date)))
@@ -195,7 +190,8 @@ public struct LedgerDay: Equatable, Sendable, Identifiable {
 public struct LedgerModel: Equatable, Sendable {
     public let debtMinutes: Int
     public let maxDebtMinutes: Int
-    public let anchorsToClear: Int
+    /// Minutes added onto the very next anchor session (full carried debt, capped at `maxDebtMinutes`).
+    public let nextAnchorDebtMinutes: Int
     public let week: [LedgerDay]
     public let entries: [LedgerEntry]
 
@@ -203,7 +199,7 @@ public struct LedgerModel: Equatable, Sendable {
         debtMinutes = max(0, profile.exerciseDebtMinutes)
         maxDebtMinutes = profile.maxExerciseDebtMinutes
         let perAnchor = LockPolicyEngine.debtPerBorrowMinutes
-        anchorsToClear = debtMinutes == 0 ? 0 : Int((Double(debtMinutes) / Double(perAnchor)).rounded(.up))
+        nextAnchorDebtMinutes = min(debtMinutes, maxDebtMinutes)
 
         // The last seven days, ending today (a calendar week would be nearly empty on a Monday).
         let today = calendar.startOfDay(for: now)
@@ -283,21 +279,35 @@ public struct LadderModel: Equatable, Sendable {
             gates = [
                 LadderGate(title: "Completed days", value: "\(completedDays) of \(target)", isMet: completedDays >= target,
                            meter: min(1, Double(completedDays) / Double(target))),
-                LadderGate(title: "Average effort", value: rpe.map { String(format: "RPE %.1f", $0) } ?? "RPE —",
-                           isMet: (rpe ?? 99) <= ProgressionEngine.stage1MaxAverageRPE, meter: nil),
+                LadderGate(title: "Average effort", value: rpe.map { String(format: "RPE %.1f", $0) } ?? "No RPE logged",
+                           isMet: rpe.map { $0 <= ProgressionEngine.stage1MaxAverageRPE } ?? true, meter: nil),
                 LadderGate(title: "Snooze rate", value: "\(snooze) %", isMet: evaluation.rollingSnoozeRate < ProgressionEngine.stage1MaxSnoozeRateExclusive, meter: nil)
             ]
-        case .momentum, .resilience:
+        case .momentum:
             let anchors = profile.history.filter {
-                $0.completed && $0.kind == .anchor && $0.stageAtSession == profile.currentStage && !$0.usedEmergencyOverride
+                $0.date <= now && $0.completed && !$0.usedEmergencyOverride && $0.kind == .anchor && $0.durationSeconds >= 10 * 60
             }.count
-            let target = profile.currentStage == .momentum ? ProgressionEngine.stage2MinCompletedAnchors : ProgressionEngine.stage3MinCompletedAnchors
+            let target = ProgressionEngine.stage2MinCompletedAnchors
             let form = Int((evaluation.rollingAverageFormScore * 100).rounded())
             gates = [
-                LadderGate(title: "Anchors at this stage", value: "\(anchors) of \(target)", isMet: anchors >= target,
+                LadderGate(title: "10-min anchors", value: "\(anchors) of \(target)", isMet: anchors >= target,
                            meter: min(1, Double(anchors) / Double(target))),
                 LadderGate(title: "Average form", value: "\(form) %", isMet: evaluation.rollingAverageFormScore >= ProgressionEngine.stage2MinAverageFormScore, meter: nil),
                 LadderGate(title: "Debt carried", value: "\(profile.exerciseDebtMinutes) min", isMet: profile.exerciseDebtMinutes <= ProgressionEngine.stage2MaxDebtMinutes, meter: nil)
+            ]
+        case .resilience:
+            let anchors = profile.history.filter {
+                $0.date <= now && $0.completed && !$0.usedEmergencyOverride && $0.kind == .anchor && $0.durationSeconds >= 15 * 60
+            }.count
+            let target = ProgressionEngine.stage3MinCompletedAnchors
+            let daysElapsed = max(0, calendar.dateComponents([.day], from: profile.startedAt, to: now).day ?? 0)
+            let tendonTarget = ProgressionEngine.minTendonPrepDaysForTier4
+            gates = [
+                LadderGate(title: "15-min anchors", value: "\(anchors) of \(target)", isMet: anchors >= target,
+                           meter: min(1, Double(anchors) / Double(target))),
+                LadderGate(title: "Tendon prep", value: "\(min(daysElapsed, tendonTarget)) of \(tendonTarget) days",
+                           isMet: evaluation.tier4Unlocked,
+                           meter: min(1, Double(daysElapsed) / Double(tendonTarget)))
             ]
         case .mastery:
             gates = []

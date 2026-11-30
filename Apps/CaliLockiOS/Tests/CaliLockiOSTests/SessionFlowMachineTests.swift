@@ -69,7 +69,11 @@ struct SessionFlowMachineTests {
         #expect(effects.contains(.publishToken(summary.token)))
         #expect(effects.contains(.clearShield))
         #expect(effects.contains(.stopCamera))
+        #expect(effects.contains(.reschedule))
+        #expect(m.remoteClearedUntil == summary.token.validUntil)
         #expect(m.profile.history.last?.completed == true)
+        #expect(m.profile.history.last?.formMeasured == true)
+        #expect(summary.averageFormScore != nil)
 
         #expect(m.send(.finishAcknowledged, now: Date()) == [.reschedule])
         #expect(m.state == .today)
@@ -140,18 +144,98 @@ struct SessionFlowMachineTests {
         #expect(m.send(.swapToActiveRecovery, now: t.addingTimeInterval(20)).isEmpty)
     }
 
-    @Test("A token from the Mac clears a pending lock but leaves a running session alone")
+    @Test("A token from the Mac clears a pending lock, prevents re-lock until validUntil, and leaves a running session alone")
     func remoteUnlock() {
         var m = machine()
         let t = Fixture.date(hour: 11)
         _ = m.evaluate(now: t)
-        #expect(m.send(.remoteUnlock(until: t.addingTimeInterval(7_200)), now: t) == [.clearShield, .reschedule])
+        let until = t.addingTimeInterval(7_200)
+        #expect(m.send(.remoteUnlock(until: until), now: t) == [.clearShield, .reschedule])
         #expect(m.state == .today)
+        #expect(m.remoteClearedUntil == until)
+        // Evaluating 15 seconds later must NOT re-engage the shield.
+        #expect(m.evaluate(now: t.addingTimeInterval(15)).isEmpty)
+        #expect(m.state == .today)
+
+        // Remote unlock while already in .today still emits .clearShield and records the horizon.
+        let laterUntil = t.addingTimeInterval(10_800)
+        #expect(m.send(.remoteUnlock(until: laterUntil), now: t.addingTimeInterval(20)) == [.clearShield, .reschedule])
+        #expect(m.remoteClearedUntil == laterUntil)
 
         _ = m.send(.startNow, now: t)
         _ = m.send(.begin, now: t)
-        #expect(m.send(.remoteUnlock(until: t.addingTimeInterval(7_200)), now: t) == [.clearShield])
+        #expect(m.send(.remoteUnlock(until: laterUntil), now: t) == [.clearShield, .reschedule])
         #expect(m.state.activeSession != nil)
+    }
+
+    @Test("Voluntary Start now can cancel back to Today without snoozing or adding debt")
+    func voluntaryCancel() {
+        var m = machine(debt: 2)
+        let t = Fixture.date(hour: 10)
+        _ = m.send(.startNow, now: t)
+        guard case let .choosing(context) = m.state else { Issue.record("expected choosing"); return }
+        #expect(context.isVoluntary)
+        #expect(m.send(.cancelChoose, now: t).isEmpty)
+        #expect(m.state == .today)
+        #expect(m.profile.exerciseDebtMinutes == 2)
+        #expect(m.snoozedUntil == nil)
+    }
+
+    @Test("Unmeasured sessions record formMeasured = false and degraded sensorMode instead of fabricating 100%")
+    func unmeasuredSessionIsHonest() {
+        var m = machine()
+        let start = Fixture.date(hour: 10)
+        _ = m.send(.startNow, now: start)
+        _ = m.send(.begin, now: start)
+        var t = start
+        while m.state.activeSession != nil, t < start.addingTimeInterval(3_600) {
+            t = t.addingTimeInterval(1)
+            _ = m.send(.tick, now: t)
+        }
+        guard case let .finished(summary) = m.state else { Issue.record("expected finish"); return }
+        #expect(summary.averageFormScore == nil)
+        #expect(summary.token.sensorMode == .degradedUnavailable)
+        #expect(m.profile.history.last?.formMeasured == false)
+        #expect(m.profile.history.last?.averageFormScore == 0)
+    }
+
+    @Test("Completing the 8th qualifying Ignition day promotes the profile to Momentum")
+    func progressionAdvancesOnFinish() {
+        let now = Fixture.date(hour: 11)
+        var profile = Fixture.profile()
+        profile.history = (1...7).map { offset in
+            SessionLogEntry(
+                date: Fixture.calendar.date(byAdding: .day, value: -offset, to: now)!,
+                kind: .anchor,
+                stageAtSession: .ignition,
+                exerciseIds: ["squat_box_t1"],
+                patternsWorked: [.squat],
+                durationSeconds: 300,
+                completed: true,
+                averageFormScore: 0.9,
+                averageFusedScore: 0.9
+            )
+        }
+        var m = SessionFlowMachine(profile: profile, catalog: Fixture.catalog, deviceName: "iPhone", calendar: Fixture.calendar)
+        _ = m.evaluate(now: now)
+        _ = m.send(.startReset, now: now)
+        _ = m.send(.begin, now: now)
+        _ = runToFinish(&m, from: now)
+        #expect(m.profile.currentStage == .momentum)
+    }
+
+    @Test("Stage 3 Resilience allows explicit debtOverride with reasonTag and lifts shield")
+    func resilienceDebtOverride() {
+        var profile = Fixture.profile(debt: 2)
+        profile.currentStage = .resilience
+        var m = SessionFlowMachine(profile: profile, catalog: Fixture.catalog, deviceName: "iPhone", calendar: Fixture.calendar)
+        let t = Fixture.date(hour: 11)
+        _ = m.evaluate(now: t)
+        let effects = m.send(.debtOverride(reasonTag: "call"), now: t)
+        #expect(effects.contains(.clearShield))
+        #expect(m.state == .today)
+        #expect(m.profile.exerciseDebtMinutes == 4)
+        #expect(m.snoozedUntil != nil)
     }
 
     @Test("Finishing an anchor that carried debt pays the debt back")

@@ -38,7 +38,9 @@ public enum ShieldActionResolver {
         guard outcome.granted else {
             return ShieldSnoozeResolution(outcome: outcome, profile: profile, state: newState, relock: nil)
         }
-        let until = now.addingTimeInterval(TimeInterval(outcome.deferralDurationMinutes * 60))
+        let rawUntil = now.addingTimeInterval(TimeInterval(outcome.deferralDurationMinutes * 60))
+        // Whole-second floor guarantees the DeviceActivity relock slot (ceiled) never fires before snoozedUntil.
+        let until = Date(timeIntervalSinceReferenceDate: floor(rawUntil.timeIntervalSinceReferenceDate))
         newState.snoozedUntil = until
         newState.lockEngagedAt = nil
         let relock = DeviceActivityScheduleBuilder(policy: policy, calendar: calendar).relockSlot(at: until)

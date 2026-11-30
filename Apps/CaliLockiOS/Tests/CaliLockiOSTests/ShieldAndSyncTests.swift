@@ -141,4 +141,39 @@ struct ShieldAndSyncTests {
         let until = await iterator.next()
         #expect(until == macToken.validUntil)
     }
+
+    @Test("Sub-second snoozes floor snoozedUntil and ceil schedule components so relock never fires early")
+    func subSecondSnoozeAlignment() throws {
+        let fractionalNow = Fixture.date(hour: 11).addingTimeInterval(0.75)
+        let state = SharedLockState(freeSnoozesRemaining: 2, lockEngagedAt: fractionalNow)
+        let resolution = ShieldActionResolver.snooze(profile: Fixture.profile(), state: state, now: fractionalNow, calendar: Fixture.calendar)
+        let snoozedUntil = try #require(resolution.state.snoozedUntil)
+        let relock = try #require(resolution.relock)
+        let scheduledDate = try #require(Fixture.calendar.date(from: relock.startComponents(calendar: Fixture.calendar)))
+        #expect(scheduledDate >= snoozedUntil)
+        #expect(resolution.state.shouldEngage(at: scheduledDate))
+    }
+
+    @Test("Publishing a local phone token immediately records clearedUntil in SharedLockStore")
+    @MainActor
+    func localPublishSetsClearedUntil() async {
+        let store = SharedLockStore(defaults: Fixture.isolatedDefaults())
+        let now = Fixture.date(hour: 11)
+        store.updateState(now: now) { $0.lockEngagedAt = now }
+        let controller = UnlockSyncController(sync: InMemoryUnlockTokenSync(), store: store) { _ in }
+        let local = token(completedAt: now, validFor: 7_200, device: "iPhone")
+        await controller.publish(local)
+        let saved = store.loadState()
+        #expect(saved?.clearedUntil == local.validUntil)
+        #expect(saved?.lockEngagedAt == nil)
+        #expect(saved?.shouldEngage(at: now.addingTimeInterval(300)) == false)
+    }
+
+    @Test("CaliLockAppModel constructs safely on macOS without CloudKit entitlements")
+    @MainActor
+    func appModelConstructsSafelyWithoutCloudKitEntitlement() {
+        let model = CaliLockAppModel(demo: DemoConfiguration(isEnabled: false, screen: nil), calendar: Fixture.calendar)
+        model.stop()
+        #expect(model.machine.state == .today)
+    }
 }

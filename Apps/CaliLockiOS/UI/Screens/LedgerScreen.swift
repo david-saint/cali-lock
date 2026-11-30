@@ -51,12 +51,11 @@ struct LedgerScreen: View {
     }
 
     private var headline: String {
-        switch model.anchorsToClear {
-        case 0: "Nothing carried. Every lock is just the reset."
-        case 1: "Lands on your next anchor, two minutes on top."
-        case 2: "Lands on your next two anchors, two minutes each."
-        default: "Lands on your next \(model.anchorsToClear) anchors, two minutes each."
+        let owed = model.nextAnchorDebtMinutes
+        guard owed > 0 else {
+            return "Nothing carried. Every lock is just the reset."
         }
+        return "Lands on your next anchor — \(owed) min added on top."
     }
 }
 

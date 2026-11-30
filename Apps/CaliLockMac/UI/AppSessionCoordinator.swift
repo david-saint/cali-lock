@@ -208,8 +208,8 @@ public final class AppSessionCoordinator {
     @ObservationIgnored private var timedWorkSeconds = 0
     /// When the current Mac kiosk lock engaged, or `nil` while unlocked (used by `UnlockClearingPolicy`).
     @ObservationIgnored private var lockEngagedAt: Date?
-    @ObservationIgnored private var unlockSyncListenerTask: Task<Void, Never>?
-    @ObservationIgnored private var unlockSyncCatchUpTask: Task<Void, Never>?
+    @ObservationIgnored private let unlockSyncListenerTask = CancellableTaskBox()
+    @ObservationIgnored private let unlockSyncCatchUpTask = CancellableTaskBox()
     @ObservationIgnored private var lastUnlockSyncCatchUpAt: Date?
 
     /// While locked, fall back to polling CloudKit at this cadence in case macOS drops a silent push.
@@ -377,6 +377,8 @@ public final class AppSessionCoordinator {
 
     deinit {
         headsUpActivity.setActive(false)
+        unlockSyncListenerTask.cancel()
+        unlockSyncCatchUpTask.cancel()
     }
 
     /// Production convenience initializer wiring real macOS services (`KioskLockController`,
@@ -1308,23 +1310,21 @@ public final class AppSessionCoordinator {
 
     /// Starts observing `unlockTokenSync.tokenUpdates()` and performs an initial catch-up fetch.
     public func startUnlockSyncIfNeeded() {
-        guard let sync = unlockTokenSync, unlockSyncListenerTask == nil else { return }
-        unlockSyncListenerTask = Task { [weak self] in
+        guard let sync = unlockTokenSync, !unlockSyncListenerTask.hasTask else { return }
+        unlockSyncListenerTask.replace(with: Task { [weak self] in
             let updates = await sync.tokenUpdates()
             for await token in updates {
-                guard !Task.isCancelled else { break }
-                self?.applyRemoteUnlockToken(token)
+                guard !Task.isCancelled, let self else { break }
+                self.applyRemoteUnlockToken(token)
             }
-        }
+        })
         scheduleUnlockSyncCatchUpIfDue(at: nowProvider(), force: true)
     }
 
     /// Cancels unlock-sync listener and catch-up tasks.
     public func stopUnlockSync() {
-        unlockSyncListenerTask?.cancel()
-        unlockSyncListenerTask = nil
-        unlockSyncCatchUpTask?.cancel()
-        unlockSyncCatchUpTask = nil
+        unlockSyncListenerTask.cancel()
+        unlockSyncCatchUpTask.cancel()
     }
 
     /// Foreground hook from `NSApplicationDelegate`: pulls any completion tokens earned while away.
@@ -1383,7 +1383,7 @@ public final class AppSessionCoordinator {
         let source = token.sourceDeviceName.trimmingCharacters(in: .whitespacesAndNewlines)
         let sourceLabel = source.isEmpty ? "another device" : source
         if isLocked, celebration == nil {
-            teardownActiveSession(stopSpeech: true, unlockKiosk: true, animatedUnlock: true)
+            teardownActiveSession(stopSpeech: true, unlockKiosk: true)
             audioCoach.speakImmediate("Unlocked from \(sourceLabel).")
             statusMessage = "Unlocked — workout completed on \(sourceLabel)."
         } else if !isLocked {
@@ -1397,17 +1397,17 @@ public final class AppSessionCoordinator {
     }
 
     private func scheduleUnlockSyncCatchUpIfDue(at now: Date, force: Bool = false) {
-        guard unlockTokenSync != nil, unlockSyncCatchUpTask == nil else { return }
+        guard unlockTokenSync != nil, !unlockSyncCatchUpTask.hasTask else { return }
         if !force,
            let last = lastUnlockSyncCatchUpAt,
            now.timeIntervalSince(last) < Self.lockedUnlockSyncPollSeconds {
             return
         }
         lastUnlockSyncCatchUpAt = now
-        unlockSyncCatchUpTask = Task { [weak self] in
-            defer { self?.unlockSyncCatchUpTask = nil }
+        unlockSyncCatchUpTask.replace(with: Task { [weak self] in
+            defer { self?.unlockSyncCatchUpTask.clear() }
             await self?.catchUpUnlockSync()
-        }
+        })
     }
 
     private func recordAppliedUnlockToken(_ id: UUID) {
@@ -2423,5 +2423,41 @@ private final class TickActivityHandle: @unchecked Sendable {
         if let (existing, end) = toEnd {
             end(existing)
         }
+    }
+}
+
+/// Thread-safe handle allowing `@MainActor` objects to cancel stored tasks cleanly in `deinit` under Swift 6.
+private final class CancellableTaskBox: @unchecked Sendable {
+    private let lock = NSLock()
+    private var task: Task<Void, Never>?
+
+    var hasTask: Bool {
+        lock.withLock { task != nil }
+    }
+
+    func replace(with newTask: Task<Void, Never>) {
+        let old = lock.withLock { () -> Task<Void, Never>? in
+            let previous = task
+            task = newTask
+            return previous
+        }
+        old?.cancel()
+    }
+
+    func clear() {
+        lock.withLock { task = nil }
+    }
+
+    func cancel() {
+        let old = lock.withLock { () -> Task<Void, Never>? in
+            let previous = task
+            task = nil
+            return previous
+        }
+        old?.cancel()
+    }
+
+    deinit {
+        cancel()
     }
 }

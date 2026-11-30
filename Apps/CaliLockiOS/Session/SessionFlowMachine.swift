@@ -17,8 +17,24 @@ public struct ChooseContext: Equatable, Sendable {
     public var kind: SessionKind
     public var plans: [SessionSurface: WorkoutPlan]
     public var selected: SessionSurface
-    /// Whether this choice was forced by a lock (true) or started from Today (false).
+    /// Whether this choice was forced by an engaged lock (true) or started before locking (false).
     public var fromLock: Bool
+    /// `true` when entered voluntarily from Today ("Start now"), allowing a free Back/Cancel without snoozing.
+    public var isVoluntary: Bool
+
+    public init(
+        kind: SessionKind,
+        plans: [SessionSurface: WorkoutPlan],
+        selected: SessionSurface,
+        fromLock: Bool,
+        isVoluntary: Bool = false
+    ) {
+        self.kind = kind
+        self.plans = plans
+        self.selected = selected
+        self.fromLock = fromLock
+        self.isVoluntary = isVoluntary
+    }
 
     public var selectedPlan: WorkoutPlan? { plans[selected] }
 }
@@ -51,7 +67,8 @@ public struct FinishSummary: Equatable, Sendable {
     public let path: SessionPath
     public let durationSeconds: Int
     public let totalReps: Int
-    public let averageFormScore: Double
+    /// Mean camera form score when form was measured, or `nil` when no pose reps/samples were measured.
+    public let averageFormScore: Double?
     public let averageHeartRate: Int?
     public let debtBefore: Int
     public let debtAfter: Int
@@ -92,11 +109,15 @@ public enum SessionEvent: Equatable, Sendable {
     case startReset
     case select(SessionSurface)
     case begin
+    /// Return to Today from a voluntary "Start now" Choose screen without snoozing or adding debt.
+    case cancelChoose
     /// "Sore or low energy? Go gentle" on Choose.
     case goGentle
     /// "Sore? Swap to active recovery" during work or rest.
     case swapToActiveRecovery
     case snooze
+    /// Strict-stage (Resilience / Mastery) debt-only override with an explicit reason tag.
+    case debtOverride(reasonTag: String)
     /// Clock tick: advances work → rest → next station → finish.
     case tick
     case repCounted(formScore: Double)
@@ -132,6 +153,8 @@ public struct SessionFlowMachine: Sendable {
     public private(set) var state: SessionFlowState = .today
     public private(set) var profile: UserProgressionProfile
     public private(set) var snoozedUntil: Date?
+    /// Clearance horizon from a completion token earned on either device (`notBefore` floor).
+    public private(set) var remoteClearedUntil: Date?
     public private(set) var lastSessionEndedAt: Date?
     public private(set) var lockEngagedAt: Date?
     /// The most recent denial or confirmation from the policy engine.
@@ -150,10 +173,14 @@ public struct SessionFlowMachine: Sendable {
         deviceName: String,
         calendar: Calendar = .current,
         progression: ProgressionEngine = ProgressionEngine(),
-        lastSessionEndedAt: Date? = nil
+        lastSessionEndedAt: Date? = nil,
+        snoozedUntil: Date? = nil,
+        remoteClearedUntil: Date? = nil
     ) {
         self.profile = profile
         self.lastSessionEndedAt = lastSessionEndedAt
+        self.snoozedUntil = snoozedUntil
+        self.remoteClearedUntil = remoteClearedUntil
         self.catalog = catalog
         self.deviceName = deviceName
         self.calendar = calendar
@@ -181,9 +208,60 @@ public struct SessionFlowMachine: Sendable {
             now: now,
             lastSessionEndedAt: lastSessionEndedAt,
             snoozedUntil: snoozedUntil,
+            notBefore: remoteClearedUntil,
             isInActiveCallOrMeeting: isInCall,
             calendar: calendar
         )
+    }
+
+    /// Applies any progression or missed-day regression updates due as of `now`.
+    /// Returns `true` when `profile` changed and should be persisted.
+    @discardableResult
+    public mutating func refreshProgression(at now: Date) -> Bool {
+        let updated = progression.applyProgressionUpdate(to: profile, asOf: now, calendar: calendar)
+        guard updated != profile else { return false }
+        profile = updated
+        return true
+    }
+
+    /// Reconciles in-memory state with updates written by the Screen Time extensions (`ShieldAction` /
+    /// `DeviceActivityMonitor`) so extension snoozes, debt entries, and cleared shields are never clobbered.
+    @discardableResult
+    public mutating func adoptSharedState(
+        profile storedProfile: UserProgressionProfile?,
+        sharedState: SharedLockState?,
+        now: Date
+    ) -> [SessionEffect] {
+        var effects: [SessionEffect] = []
+        if let storedProfile, storedProfile.history.count >= profile.history.count {
+            profile = storedProfile
+        }
+        if refreshProgression(at: now) {
+            effects.append(.persistProfile)
+        }
+        guard let sharedState else { return effects }
+
+        if let cleared = sharedState.clearedUntil {
+            remoteClearedUntil = max(remoteClearedUntil ?? cleared, cleared)
+        }
+        if let sharedSnooze = sharedState.snoozedUntil, sharedSnooze > now {
+            snoozedUntil = max(snoozedUntil ?? sharedSnooze, sharedSnooze)
+        }
+
+        if let engagedAt = sharedState.lockEngagedAt, sharedState.shouldEngage(at: now) {
+            effects += send(.lockRaisedElsewhere(since: engagedAt, kind: sharedState.upcomingKind), now: now)
+        } else if sharedState.lockEngagedAt == nil {
+            // Extension snoozed or a completion token cleared the lock while the app was backgrounded.
+            if case .shielded = state {
+                state = .today
+                lockEngagedAt = nil
+                snoozesThisLock = 0
+            } else if case .headsUp = state, !sharedState.shouldEngage(at: now) {
+                state = .today
+                lockEngagedAt = nil
+            }
+        }
+        return effects
     }
 
     /// Evaluates the schedule and feeds the decision through the machine.
@@ -205,13 +283,17 @@ public struct SessionFlowMachine: Sendable {
             return []
 
         case (.today, .startNow):
-            state = .choosing(makeChooseContext(kind: voluntaryKind(at: now), fromLock: false, now: now))
+            state = .choosing(makeChooseContext(kind: voluntaryKind(at: now), fromLock: false, isVoluntary: true, now: now))
             return []
 
         case let (.headsUp(_, kind), .startReset), let (.shielded(_, kind), .startReset):
             let fromLock: Bool
             if case .shielded = state { fromLock = true } else { fromLock = false }
-            state = .choosing(makeChooseContext(kind: kind, fromLock: fromLock, now: now))
+            state = .choosing(makeChooseContext(kind: kind, fromLock: fromLock, isVoluntary: false, now: now))
+            return []
+
+        case (.choosing(let context), .cancelChoose) where context.isVoluntary:
+            state = .today
             return []
 
         case (.choosing(var context), .select(let surface)):
@@ -233,8 +315,17 @@ public struct SessionFlowMachine: Sendable {
             guard !session.path.isGentle else { return [] }
             return swapToGentle(fromLock: session.fromLock, snoozes: session.snoozeCount, now: now)
 
-        case (.headsUp, .snooze), (.shielded, .snooze), (.choosing, .snooze):
-            return snooze(now: now)
+        case (.headsUp, .snooze), (.shielded, .snooze):
+            return snooze(request: .freeOrDebtSnooze, reasonTag: nil, now: now)
+
+        case (.choosing(let context), .snooze) where !context.isVoluntary:
+            return snooze(request: .freeOrDebtSnooze, reasonTag: nil, now: now)
+
+        case (.headsUp, .debtOverride(let tag)), (.shielded, .debtOverride(let tag)):
+            return snooze(request: .debtOnlyOverride, reasonTag: tag, now: now)
+
+        case (.choosing(let context), .debtOverride(let tag)) where !context.isVoluntary:
+            return snooze(request: .debtOnlyOverride, reasonTag: tag, now: now)
 
         case (.working(let session), .tick), (.resting(let session), .tick):
             return advance(session, now: now)
@@ -255,16 +346,28 @@ public struct SessionFlowMachine: Sendable {
             state = .today
             return [.reschedule]
 
-        case (.headsUp, .remoteUnlock), (.shielded, .remoteUnlock), (.choosing, .remoteUnlock):
-            state = .today
+        case let (.today, .remoteUnlock(until)),
+             let (.headsUp, .remoteUnlock(until)),
+             let (.shielded, .remoteUnlock(until)),
+             let (.choosing, .remoteUnlock(until)),
+             let (.finished, .remoteUnlock(until)):
+            remoteClearedUntil = max(remoteClearedUntil ?? until, until)
+            snoozedUntil = nil
             lockEngagedAt = nil
             snoozesThisLock = 0
+            if case .finished = state {
+                // Keep the local Finish screen visible while recording the remote clearance.
+            } else {
+                state = .today
+            }
             return [.clearShield, .reschedule]
 
-        case (.working, .remoteUnlock), (.resting, .remoteUnlock):
-            // Keep the session running (they started it), just lift the shield.
+        case let (.working, .remoteUnlock(until)), let (.resting, .remoteUnlock(until)):
+            // Keep the session running (they started it), just lift the shield and record clearance.
+            remoteClearedUntil = max(remoteClearedUntil ?? until, until)
+            snoozedUntil = nil
             lockEngagedAt = nil
-            return [.clearShield]
+            return [.clearShield, .reschedule]
 
         default:
             return []
@@ -300,13 +403,13 @@ public struct SessionFlowMachine: Sendable {
         return anchoredToday ? .exerciseSnack : .anchor
     }
 
-    private func makeChooseContext(kind: SessionKind, fromLock: Bool, now: Date) -> ChooseContext {
+    private func makeChooseContext(kind: SessionKind, fromLock: Bool, isVoluntary: Bool, now: Date) -> ChooseContext {
         let base = progression.generateWorkoutPlan(kind: kind, for: profile, catalog: catalog, asOf: now, calendar: calendar)
         var plans: [SessionSurface: WorkoutPlan] = [:]
         for surface in SessionSurface.allCases {
             plans[surface] = SessionPlanVariants.plan(base, for: surface, catalog: catalog)
         }
-        return ChooseContext(kind: kind, plans: plans, selected: .floor, fromLock: fromLock)
+        return ChooseContext(kind: kind, plans: plans, selected: .floor, fromLock: fromLock, isVoluntary: isVoluntary)
     }
 
     private mutating func startSession(plan: WorkoutPlan, path: SessionPath, fromLock: Bool, now: Date) -> [SessionEffect] {
@@ -341,16 +444,17 @@ public struct SessionFlowMachine: Sendable {
         return effects
     }
 
-    private mutating func snooze(now: Date) -> [SessionEffect] {
+    private mutating func snooze(request: SnoozeRequestKind, reasonTag: String?, now: Date) -> [SessionEffect] {
         let (outcome, updated) = policy.handleSnoozeOrOverride(
-            request: .freeOrDebtSnooze, reasonTag: nil, for: profile, now: now, calendar: calendar
+            request: request, reasonTag: reasonTag, for: profile, now: now, calendar: calendar
         )
         lastMessage = outcome.message
         guard outcome.granted else {
             return [.message(outcome.denialReason ?? outcome.message)]
         }
         profile = updated
-        snoozedUntil = now.addingTimeInterval(TimeInterval(outcome.deferralDurationMinutes * 60))
+        let rawUntil = now.addingTimeInterval(TimeInterval(outcome.deferralDurationMinutes * 60))
+        snoozedUntil = Date(timeIntervalSinceReferenceDate: floor(rawUntil.timeIntervalSinceReferenceDate))
         snoozesThisLock += 1
         lockEngagedAt = nil
         state = .today
@@ -398,10 +502,19 @@ public struct SessionFlowMachine: Sendable {
         // The flow skips the rest after the last station, so credit it: the plan's time was all spent moving.
         let skippedFinalRest = session.plan.stations.last?.restSeconds ?? 0
         let duration = max(0, Int(now.timeIntervalSince(session.startedAt).rounded()) + skippedFinalRest)
-        let form = session.formScores.isEmpty ? 1.0 : session.formScores.reduce(0, +) / Double(session.formScores.count)
+        let formMeasured = !session.formScores.isEmpty
+        let measuredForm: Double? = formMeasured
+            ? session.formScores.reduce(0, +) / Double(session.formScores.count)
+            : nil
         let averageHR = session.heartRateSamples.isEmpty
             ? nil
             : Int((session.heartRateSamples.reduce(0, +) / Double(session.heartRateSamples.count)).rounded())
+        let sensorMode: SensorMode = {
+            if formMeasured {
+                return session.heartRateSamples.isEmpty ? .poseOnly : .bothActive
+            }
+            return session.heartRateSamples.isEmpty ? .degradedUnavailable : .watchOnly
+        }()
         let entry = SessionLogEntry(
             date: now,
             kind: session.plan.kind,
@@ -410,21 +523,24 @@ public struct SessionFlowMachine: Sendable {
             patternsWorked: Self.patternsWorked(by: session.plan),
             durationSeconds: duration,
             completed: true,
-            averageFormScore: form,
-            averageFusedScore: form,
+            averageFormScore: measuredForm ?? 0,
+            formMeasured: formMeasured,
+            averageFusedScore: measuredForm ?? 0,
             snoozeCountBeforeCompletion: session.snoozeCount,
             usedActiveRecoverySwap: session.path.isGentle
         )
         let debtBefore = profile.exerciseDebtMinutes
-        let (token, updated) = policy.recordCompletion(
+        let (token, recorded) = policy.recordCompletion(
             entry: entry,
             for: profile,
             sourceDeviceName: deviceName,
-            sensorMode: session.heartRateSamples.isEmpty ? .poseOnly : .bothActive,
+            sensorMode: sensorMode,
             now: now
         )
-        profile = updated
+        let progressed = progression.applyProgressionUpdate(to: recorded, asOf: now, calendar: calendar)
+        profile = progressed
         lastSessionEndedAt = now
+        remoteClearedUntil = max(remoteClearedUntil ?? token.validUntil, token.validUntil)
         snoozedUntil = nil
         let wasLocked = lockEngagedAt != nil || session.fromLock
         lockEngagedAt = nil
@@ -435,14 +551,14 @@ public struct SessionFlowMachine: Sendable {
             path: session.path,
             durationSeconds: duration,
             totalReps: session.repsByStation.reduce(0, +),
-            averageFormScore: form,
+            averageFormScore: measuredForm,
             averageHeartRate: averageHR,
             debtBefore: debtBefore,
-            debtAfter: updated.exerciseDebtMinutes,
+            debtAfter: progressed.exerciseDebtMinutes,
             dayNumber: dayNumber(at: now),
             unlockedLock: wasLocked
         ))
-        return [.stopCamera, .publishToken(token), .clearShield, .persistProfile]
+        return [.stopCamera, .publishToken(token), .clearShield, .persistProfile, .reschedule]
     }
 }
 

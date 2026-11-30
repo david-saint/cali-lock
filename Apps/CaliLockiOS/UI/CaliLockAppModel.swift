@@ -1,6 +1,9 @@
 import CaliLockCore
 import Foundation
 import Observation
+#if os(iOS) && canImport(UserNotifications)
+import UserNotifications
+#endif
 
 /// The four tabs of the floating tab bar.
 public enum AppTab: String, CaseIterable, Sendable {
@@ -31,9 +34,9 @@ public final class CaliLockAppModel {
     #endif
     @ObservationIgnored private var clockOffset: TimeInterval = 0
     @ObservationIgnored private var clockFrozen = false
-    @ObservationIgnored private var timer: Task<Void, Never>?
+    @ObservationIgnored private let timerBox = ModelTaskBox()
     @ObservationIgnored private var lastScheduleCheck = Date.distantPast
-    @ObservationIgnored private var bannerTask: Task<Void, Never>?
+    @ObservationIgnored private let bannerTaskBox = ModelTaskBox()
 
     public init(demo: DemoConfiguration = .current, calendar: Calendar = .current, deviceName: String = "iPhone") {
         self.demo = demo
@@ -61,9 +64,16 @@ public final class CaliLockAppModel {
         } else {
             let store = SharedLockStore()
             self.store = store
+            let loadedProfile = store.loadProfile()
+            let initialProfile = loadedProfile ?? UserProgressionProfile(startedAt: realNow)
+            let shared = store.loadState()
             self.machine = SessionFlowMachine(
-                profile: store.loadProfile() ?? UserProgressionProfile(startedAt: realNow),
-                catalog: catalog, deviceName: deviceName, calendar: calendar
+                profile: initialProfile,
+                catalog: catalog,
+                deviceName: deviceName,
+                calendar: calendar,
+                snoozedUntil: shared?.snoozedUntil,
+                remoteClearedUntil: shared?.clearedUntil
             )
             self.now = realNow
             self.pose = PoseSessionDriver(mode: .camera, catalog: catalog)
@@ -72,6 +82,13 @@ public final class CaliLockAppModel {
             #else
             self.screenTime = DemoScreenTime()
             #endif
+            // Seed the App Group store on a fresh install so ShieldAction always finds a profile and state.
+            if loadedProfile == nil {
+                store.saveProfile(initialProfile)
+            }
+            if shared == nil {
+                writeSharedState()
+            }
         }
 
         pose.onRep = { [weak self] score in self?.send(.repCounted(formScore: score)) }
@@ -79,24 +96,32 @@ public final class CaliLockAppModel {
         if let screen = demo.screen { prepareDemo(screen) }
     }
 
+    deinit {
+        timerBox.cancel()
+        bannerTaskBox.cancel()
+    }
+
     // MARK: Lifecycle
 
     /// Starts the one-second clock and catches up on the shared state.
     public func start() {
-        if !demo.isEnabled { adoptSharedState() }
+        if !demo.isEnabled {
+            adoptSharedState()
+            requestNotificationAuthorizationIfNeeded()
+        }
         sync?.start()
-        guard timer == nil, !clockFrozen else { return }
-        timer = Task { [weak self] in
+        guard !timerBox.hasTask, !clockFrozen else { return }
+        timerBox.replace(with: Task { [weak self] in
             while !Task.isCancelled {
                 try? await Task.sleep(for: .seconds(1))
-                self?.tick()
+                guard !Task.isCancelled, let self else { break }
+                self.tick()
             }
-        }
+        })
     }
 
     public func stop() {
-        timer?.cancel()
-        timer = nil
+        timerBox.cancel()
     }
 
     /// Back in the foreground: pick up a lock the monitor raised, or a "Start reset" tapped on the shield.
@@ -108,6 +133,7 @@ public final class CaliLockAppModel {
 
     /// Forwarded from the app delegate's silent push (a token record changed in iCloud).
     public func handleRemoteNotification() async {
+        if !demo.isEnabled { adoptSharedState() }
         #if canImport(CloudKit)
         await cloud?.ingestRemoteNotification()
         #endif
@@ -123,7 +149,19 @@ public final class CaliLockAppModel {
 
     public func requestScreenTimeAccess() async {
         await screenTime.requestAuthorization()
+        requestNotificationAuthorizationIfNeeded()
         reschedule()
+    }
+
+    private func requestNotificationAuthorizationIfNeeded() {
+        #if os(iOS) && canImport(UserNotifications)
+        Task {
+            let center = UNUserNotificationCenter.current()
+            let settings = await center.notificationSettings()
+            guard settings.authorizationStatus == .notDetermined else { return }
+            _ = try? await center.requestAuthorization(options: [.alert, .sound])
+        }
+        #endif
     }
 
     // MARK: Derived screen models
@@ -198,7 +236,11 @@ public final class CaliLockAppModel {
     private func reschedule() {
         let builder = DeviceActivityScheduleBuilder(calendar: calendar)
         let slots = builder.slots(
-            for: machine.profile, now: now, lastSessionEndedAt: machine.lastSessionEndedAt, snoozedUntil: machine.snoozedUntil
+            for: machine.profile,
+            now: now,
+            lastSessionEndedAt: machine.lastSessionEndedAt,
+            snoozedUntil: machine.snoozedUntil,
+            notBefore: machine.remoteClearedUntil
         )
         var all = slots
         if let snoozedUntil = machine.snoozedUntil, !slots.contains(where: { $0.start == snoozedUntil }) {
@@ -211,6 +253,7 @@ public final class CaliLockAppModel {
         let decision = machine.decision(at: now, isInCall: false)
         let profile = machine.profile
         let kind = decision.sessionKind ?? .anchor
+        let cleared = machine.remoteClearedUntil
         store.updateState(now: now) {
             $0.stage = profile.currentStage
             $0.dayNumber = machine.dayNumber(at: now)
@@ -221,17 +264,22 @@ public final class CaliLockAppModel {
             $0.freeSnoozesRemaining = decision.freeSnoozesRemainingToday
             $0.debtMinutes = profile.exerciseDebtMinutes
             $0.maxDebtMinutes = profile.maxExerciseDebtMinutes
+            if let cleared {
+                $0.clearedUntil = max($0.clearedUntil ?? cleared, cleared)
+            }
             $0.snoozedUntil = machine.snoozedUntil
             $0.lockEngagedAt = machine.lockEngagedAt
         }
     }
 
     private func adoptSharedState() {
-        guard let state = store.loadState() else { return }
-        if let engagedAt = state.lockEngagedAt, state.shouldEngage(at: now) {
-            perform(machine.send(.lockRaisedElsewhere(since: engagedAt, kind: state.upcomingKind), now: now))
+        let shared = store.loadState()
+        let storedProfile = store.loadProfile()
+        let effects = machine.adoptSharedState(profile: storedProfile, sharedState: shared, now: now)
+        if !effects.isEmpty {
+            perform(effects)
         }
-        if state.pendingStartReset {
+        if shared?.pendingStartReset == true {
             store.updateState(now: now) { $0.pendingStartReset = false }
             perform(machine.send(.startReset, now: now))
         }
@@ -240,7 +288,7 @@ public final class CaliLockAppModel {
     private func configureSync() {
         let syncing: any UnlockTokenSyncing
         #if canImport(CloudKit)
-        if demo.isEnabled {
+        if demo.isEnabled || !CloudKitUnlockSync.hasCloudKitEntitlement() {
             syncing = InMemoryUnlockTokenSync()
         } else {
             let cloud = CloudKitUnlockSync()
@@ -258,12 +306,11 @@ public final class CaliLockAppModel {
 
     private func showBanner(_ text: String) {
         banner = text
-        bannerTask?.cancel()
-        bannerTask = Task { [weak self] in
+        bannerTaskBox.replace(with: Task { [weak self] in
             try? await Task.sleep(for: .seconds(4))
-            guard !Task.isCancelled else { return }
-            self?.banner = nil
-        }
+            guard !Task.isCancelled, let self else { return }
+            self.banner = nil
+        })
     }
 
     // MARK: Demo
@@ -319,5 +366,37 @@ public final class CaliLockAppModel {
                 now = t
             }
         }
+    }
+}
+
+/// Thread-safe handle allowing `@MainActor` models to cancel stored tasks cleanly in `deinit` under Swift 6.
+private final class ModelTaskBox: @unchecked Sendable {
+    private let lock = NSLock()
+    private var task: Task<Void, Never>?
+
+    var hasTask: Bool {
+        lock.withLock { task != nil }
+    }
+
+    func replace(with newTask: Task<Void, Never>) {
+        let old = lock.withLock { () -> Task<Void, Never>? in
+            let previous = task
+            task = newTask
+            return previous
+        }
+        old?.cancel()
+    }
+
+    func cancel() {
+        let old = lock.withLock { () -> Task<Void, Never>? in
+            let previous = task
+            task = nil
+            return previous
+        }
+        old?.cancel()
+    }
+
+    deinit {
+        cancel()
     }
 }

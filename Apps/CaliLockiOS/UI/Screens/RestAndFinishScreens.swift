@@ -146,7 +146,11 @@ struct FinishScreen: View {
             divider
             stat("\(summary.totalReps)", "Reps")
             divider
-            stat("\(Int((summary.averageFormScore * 100).rounded()))%", "Form", tint: StudioPalette.volt)
+            stat(
+                summary.averageFormScore.map { "\(Int(($0 * 100).rounded()))%" } ?? "—",
+                "Form",
+                tint: StudioPalette.volt
+            )
             divider
             stat(summary.averageHeartRate.map(String.init) ?? "—", "Avg BPM")
         }

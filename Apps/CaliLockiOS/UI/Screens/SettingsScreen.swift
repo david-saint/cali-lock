@@ -35,7 +35,7 @@ struct SettingsScreen: View {
                         }
                     }
                     Hairline()
-                    row(title: "Always allowed", detail: "Phone, Messages, Maps and anything you add") {
+                    row(title: "Always allowed", detail: "Phone stays allowed. Tap Edit to allow Messages, Maps, or other essentials.") {
                         Button("Edit") { showingPicker = true }
                             .buttonStyle(StudioSecondaryButtonStyle(outlined: true, height: 36))
                             .frame(width: 80)

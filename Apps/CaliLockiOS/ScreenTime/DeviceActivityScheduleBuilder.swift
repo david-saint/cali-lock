@@ -58,6 +58,7 @@ public struct DeviceActivityScheduleBuilder: Sendable {
         now: Date,
         lastSessionEndedAt: Date?,
         snoozedUntil: Date?,
+        notBefore: Date? = nil,
         horizonHours: Int = 24
     ) -> [PlannedLockSlot] {
         let decision = policy.evaluateSchedule(
@@ -65,6 +66,7 @@ public struct DeviceActivityScheduleBuilder: Sendable {
             now: now,
             lastSessionEndedAt: lastSessionEndedAt,
             snoozedUntil: snoozedUntil,
+            notBefore: notBefore,
             isInActiveCallOrMeeting: false,
             calendar: calendar
         )
@@ -145,7 +147,9 @@ public struct DeviceActivityScheduleBuilder: Sendable {
     }
 
     static func components(for date: Date, calendar: Calendar) -> DateComponents {
-        var components = calendar.dateComponents([.year, .month, .day, .hour, .minute, .second], from: date)
+        // Round up fractional sub-seconds so DeviceActivity never wakes before a sub-second snoozedUntil.
+        let ceiled = Date(timeIntervalSinceReferenceDate: ceil(date.timeIntervalSinceReferenceDate))
+        var components = calendar.dateComponents([.year, .month, .day, .hour, .minute, .second], from: ceiled)
         components.calendar = calendar
         components.timeZone = calendar.timeZone
         return components
