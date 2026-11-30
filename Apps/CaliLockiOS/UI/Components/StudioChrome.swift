@@ -8,18 +8,11 @@ enum PhoneLayout {
     static let tabBarClearance: CGFloat = 104
 }
 
-/// Black ground with a warm key light: "a studio, not a void".
+/// True black, edge to edge, matching the Mac lock screen. The only light on screen is what's baked into CALI's
+/// renders (composited with `caliComposite()`), so the phone never reads as grey next to the Mac.
 struct StudioBackdrop: View {
-    var light: Color = StudioPalette.keyLight
-    var intensity: Double = 0.10
-    var center: UnitPoint = UnitPoint(x: 0.5, y: 0.32)
-
     var body: some View {
-        ZStack {
-            StudioPalette.ground
-            StudioKeyLight(color: light, intensity: intensity, center: center)
-        }
-        .ignoresSafeArea()
+        StudioPalette.ground.ignoresSafeArea()
     }
 }
 

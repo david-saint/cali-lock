@@ -20,11 +20,7 @@ struct WorkScreen: View {
         GeometryReader { proxy in
             let size = proxy.size
             ZStack(alignment: .topLeading) {
-                StudioBackdrop(intensity: 0.13, center: UnitPoint(x: 0.42, y: 0.42))
-
-                FloorGlow(color: tint, intensity: 0.30)
-                    .frame(width: 300, height: 56)
-                    .position(x: size.width * 0.46, y: 150 + 420 * 0.86)
+                StudioBackdrop()
 
                 CaliArt.image(named: station.exerciseId)
                     .resizable()

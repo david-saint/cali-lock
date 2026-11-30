@@ -17,7 +17,7 @@ struct RestScreen: View {
 
     var body: some View {
         ZStack {
-            StudioBackdrop(light: StudioPalette.ember, intensity: 0.10, center: UnitPoint(x: 0.5, y: 0.45))
+            StudioBackdrop()
 
             VStack(spacing: 0) {
                 VStack(spacing: 4) {
@@ -102,10 +102,7 @@ struct FinishScreen: View {
 
     var body: some View {
         ZStack {
-            StudioBackdrop(intensity: 0.16, center: UnitPoint(x: 0.5, y: 0.36))
-            FloorGlow(color: StudioPalette.volt, intensity: 0.32)
-                .frame(width: 250, height: 50)
-                .offset(y: -38)
+            StudioBackdrop()
 
             VStack(spacing: 0) {
                 VStack(spacing: 6) {

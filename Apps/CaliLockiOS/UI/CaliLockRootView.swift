@@ -110,7 +110,7 @@ public struct CaliLockRootView: View {
 
     private var tabs: some View {
         ZStack(alignment: .bottom) {
-            StudioBackdrop(intensity: 0.06, center: UnitPoint(x: 0.85, y: 0.08))
+            StudioBackdrop()
             Group {
                 switch model.tab {
                 case .today:

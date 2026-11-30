@@ -27,7 +27,7 @@ final class CaliLockShieldConfiguration: ShieldConfigurationDataSource {
         let state = SharedLockStore().loadState() ?? SharedLockState()
         let snooze = state.freeSnoozesRemaining > 0 ? "Snooze 15 min" : "Snooze 15 min · +2 min debt"
         return ShieldConfiguration(
-            backgroundBlurStyle: .systemUltraThinMaterialDark,
+            backgroundBlurStyle: nil,
             backgroundColor: ShieldPalette.ground,
             icon: UIImage(named: "ShieldCali"),
             title: ShieldConfiguration.Label(text: state.shieldTitle, color: ShieldPalette.bone),

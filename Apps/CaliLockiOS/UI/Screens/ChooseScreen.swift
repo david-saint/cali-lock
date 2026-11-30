@@ -18,7 +18,7 @@ struct ChooseScreen: View {
 
     var body: some View {
         ZStack {
-            StudioBackdrop(intensity: 0.07, center: UnitPoint(x: 0.5, y: 0.5))
+            StudioBackdrop()
             VStack(alignment: .leading, spacing: 0) {
                 Text("\(context.selectedPlan?.stage.displayName ?? "Reset") · \(minutes) min")
                     .studioLabel(11.5, color: StudioPalette.volt)
@@ -89,7 +89,8 @@ struct ChooseScreen: View {
             ZStack(alignment: .bottomLeading) {
                 RoundedRectangle(cornerRadius: 24, style: .continuous)
                     .fill(StudioPalette.raised)
-                CaliFigure(render, glow: surface == .floor ? StudioPalette.volt : StudioPalette.keyLight,
+                // The floor render's mat sits above the figure's glow line, so its pool would float under the mat.
+                CaliFigure(render, glow: surface == .floor ? nil : StudioPalette.keyLight,
                            accessibilityLabel: Text("CALI demonstrating \(surface.title)"))
                     .frame(width: 176, height: 176)
                     .caliComposite()
@@ -100,8 +101,8 @@ struct ChooseScreen: View {
                     Text(plan.map(SessionPlanVariants.summary(of:)) ?? "")
                         .font(StudioType.ui(13, weight: .regular))
                         .foregroundStyle(StudioPalette.boneSecondary)
-                        .lineLimit(1)
-                        .minimumScaleFactor(0.85)
+                        .lineLimit(2, reservesSpace: true)
+                        .fixedSize(horizontal: false, vertical: true)
                 }
                 .padding(16)
             }

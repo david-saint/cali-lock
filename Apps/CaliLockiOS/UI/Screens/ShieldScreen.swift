@@ -22,7 +22,7 @@ struct ShieldScreen: View {
 
     var body: some View {
         ZStack {
-            StudioBackdrop(intensity: 0.08, center: UnitPoint(x: 0.5, y: 0.36))
+            StudioBackdrop()
             if case .locked = mode {
                 EdgeClock(progress: 1, color: StudioPalette.bone.opacity(0.5), style: .closed, cornerRadius: 56, lineWidth: 2)
                     .ignoresSafeArea()
