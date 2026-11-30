@@ -510,6 +510,34 @@ public struct ProgressionEngine: ProgressionManaging, Sendable {
             }
         }
 
+        // Ignition runs one round of different moves. Early on the split may unlock fewer moves than stations, so top
+        // the round up with gentle (active-recovery grade) moves from the other strength patterns. They need no
+        // recovery window, so they stay out of `scheduledPatterns` and don't shift the split.
+        var topUpPatterns = Set<MovementPattern>()
+        if stage == .ignition, !activePatterns.isEmpty {
+            let cycle = max(1, stage.workIntervalSeconds + stage.restIntervalSeconds)
+            let neededMoves = (targetDurationSeconds + cycle - 1) / cycle
+            var poolSize = Set(candidatesByPattern.values.flatMap { $0.map(\.id) }).count
+            for pattern in MovementPattern.allCases
+            where poolSize < neededMoves && pattern.isStrengthPattern && !activePatterns.contains(pattern) {
+                let gentle = eligibleExercises(
+                    for: pattern,
+                    minTier: minTier,
+                    maxTier: maxTier,
+                    equipment: profile.equipment,
+                    weeksTendonPrep: weeksTendonPrep,
+                    catalog: catalog,
+                    preferNonActiveRecovery: false,
+                    preferLowerTier: true
+                ).filter(\.isActiveRecovery)
+                guard let move = gentle.first else { continue }
+                candidatesByPattern[pattern] = [move]
+                activePatterns.append(pattern)
+                topUpPatterns.insert(pattern)
+                poolSize += 1
+            }
+        }
+
         // Last-resort fallback if strength patterns had no eligible entries in a minimal catalog.
         if activePatterns.isEmpty {
             let fallback = eligibleExercises(
@@ -548,11 +576,13 @@ public struct ProgressionEngine: ProgressionManaging, Sendable {
             candidatesByPattern: candidatesByPattern,
             targetDurationSeconds: targetDurationSeconds,
             workSeconds: workSec,
-            restSeconds: restSec
+            restSeconds: restSec,
+            // Ignition is short enough to run as one round of different moves instead of repeating them.
+            prefersSingleRound: stage == .ignition
         )
 
         let actualTotal = stations.reduce(0) { $0 + $1.totalSeconds }
-        let scheduledPatterns = Self.orderedUniquePatterns(from: stations)
+        let scheduledPatterns = Self.orderedUniquePatterns(from: stations).filter { !topUpPatterns.contains($0) }
         let framingMessage = Self.anchorFramingMessage(
             stage: stage,
             totalDurationSeconds: actualTotal,
@@ -992,13 +1022,15 @@ public struct ProgressionEngine: ProgressionManaging, Sendable {
     /// at least half the first and every station works at least half an interval: a short partial station folds into
     /// the last round; a short final round takes more moves when the catalog has them (7 stations: 4 + 3), or fewer at
     /// the same round count (15: 5 x 3), otherwise it folds into the round before it (7 stations, 3 moves: 3 + 3, a
-    /// little longer each). Totals never change.
+    /// little longer each). Totals never change. `prefersSingleRound` asks for a different move at every station
+    /// (Ignition); a catalog with too few eligible moves still falls back to rounds.
     private func assembleCircuitStations(
         patterns: [MovementPattern],
         candidatesByPattern: [MovementPattern: [ExerciseSpec]],
         targetDurationSeconds: Int,
         workSeconds: Int,
-        restSeconds: Int
+        restSeconds: Int,
+        prefersSingleRound: Bool = false
     ) -> [WorkoutStation] {
         let cycle = max(1, workSeconds + restSeconds)
         let workRatio = Double(workSeconds) / Double(cycle)
@@ -1018,7 +1050,9 @@ public struct ProgressionEngine: ProgressionManaging, Sendable {
         }
         guard stationCount > 0, !patterns.isEmpty else { return [] }
 
-        let desiredMoves = min(stationCount, max(patterns.count, (stationCount + 1) / 2))
+        let desiredMoves = prefersSingleRound
+            ? stationCount
+            : min(stationCount, max(patterns.count, (stationCount + 1) / 2))
         let maxDepth = patterns.map { candidatesByPattern[$0]?.count ?? 0 }.max() ?? 0
         var pool: [ExerciseSpec] = []
         var used = Set<String>()
@@ -1038,7 +1072,7 @@ public struct ProgressionEngine: ProgressionManaging, Sendable {
            let wider = (moveCount...min(pool.count, stationCount)).first(where: { isEven(stationCount, $0) }) {
             moveCount = wider
         }
-        if stationCount > moveCount, !isEven(stationCount, moveCount) {
+        if !prefersSingleRound, stationCount > moveCount, !isEven(stationCount, moveCount) {
             // Fewer moves, same rounds, when that evens them and keeps the circuit's three moves (15: 7 + 7 + 1 -> 5 x 3).
             let rounds = (stationCount + moveCount - 1) / moveCount
             let balanced = (stationCount + rounds - 1) / rounds

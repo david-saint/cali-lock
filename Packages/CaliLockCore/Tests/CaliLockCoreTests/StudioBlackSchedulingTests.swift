@@ -297,16 +297,17 @@ struct StudioBlackSchedulingTests {
 
     // MARK: - Circuits: moves x rounds
 
-    @Test func bundledStage1DayAIsThreeMovesTwoRounds() throws {
+    @Test func bundledStage1DayAIsOneRoundOfFiveMoves() throws {
         let catalog = try CalisthenicsCatalog.loadBundled()
         let plan = ProgressionEngine().generateWorkoutPlan(kind: .anchor, for: s1, catalog: catalog, asOf: Self.at(10, 30), calendar: Self.cal)
-        #expect(plan.stations.map(\.exerciseId) == ["pushup_wall_t1", "squat_box_t1", "march_shoulder_rolls_t1", "pushup_wall_t1", "squat_box_t1"])
-        #expect(plan.stations.map(\.roundIndex) == [1, 1, 1, 2, 2])
-        #expect(plan.moves.map(\.exerciseId) == ["pushup_wall_t1", "squat_box_t1", "march_shoulder_rolls_t1"])
-        #expect(plan.moves.map(\.stationIndices) == [[0, 3], [1, 4], [2]])
-        #expect(plan.moves.map(\.pattern) == [.push, .squat, .cardioMobility])
+        // Push, squat and march are the split; wall angels and the hip hinge are gentle top-ups so nothing repeats.
+        #expect(plan.stations.map(\.exerciseId) == ["pushup_wall_t1", "squat_box_t1", "march_shoulder_rolls_t1", "wall_angels_t1", "hinge_standing_t1"])
+        #expect(plan.stations.map(\.roundIndex) == [1, 1, 1, 1, 1])
+        #expect(plan.moves.map(\.stationIndices) == [[0], [1], [2], [3], [4]])
+        #expect(plan.moves.map(\.pattern) == [.push, .squat, .cardioMobility, .pull, .hinge])
         #expect(plan.moves.map(\.id) == plan.moves.map(\.exerciseId))
-        #expect(plan.roundCount == 2)
+        #expect(plan.scheduledPatterns == [.push, .squat, .cardioMobility])
+        #expect(plan.roundCount == 1)
         #expect(plan.totalDurationSeconds == 300)
         #expect(plan.stations.allSatisfy { $0.workSeconds == 30 && $0.restSeconds == 30 })
 
@@ -321,8 +322,8 @@ struct StudioBlackSchedulingTests {
     @Test func syntheticStage1DayAAddsMarchRollsThird() {
         let catalog = SyntheticCatalog.make()
         let plan = ProgressionEngine().generateWorkoutPlan(kind: .anchor, for: s1, catalog: catalog, asOf: Self.at(10, 30), calendar: Self.cal)
-        #expect(plan.stations.map(\.exerciseId) == ["pushup_wall_t1", "box_squat_t1", "march_rolls_t1", "pushup_wall_t1", "box_squat_t1"])
-        #expect(plan.stations.map(\.roundIndex) == [1, 1, 1, 2, 2])
+        #expect(plan.stations.map(\.exerciseId) == ["pushup_wall_t1", "box_squat_t1", "march_rolls_t1", "wall_angels_t1", "hip_hinge_t1"])
+        #expect(plan.stations.map(\.roundIndex) == [1, 1, 1, 1, 1])
         #expect(plan.scheduledPatterns == [.push, .squat, .cardioMobility])
         #expect(plan.totalDurationSeconds == 300)
         #expect(ProgressionEngine.minimumCircuitMoves == 3)
@@ -333,15 +334,16 @@ struct StudioBlackSchedulingTests {
         let now = Self.at(10, 30)
         let floorProfile = Self.profile(.ignition, daysIn: 3, floorMat: true, lastSplit: [.push, .squat], now: now)
         let floor = ProgressionEngine().generateWorkoutPlan(kind: .anchor, for: floorProfile, catalog: catalog, asOf: now, calendar: Self.cal)
-        #expect(floor.stations.map(\.exerciseId) == ["wall_angels_t1", "hinge_standing_t1", "dead_bug_t1", "wall_angels_t1", "hinge_standing_t1"])
-        #expect(floor.stations.map(\.roundIndex) == [1, 1, 1, 2, 2])
-        #expect(floor.moves.count == 3)
-        #expect(floor.roundCount == 2)
+        #expect(floor.stations.map(\.exerciseId) == ["wall_angels_t1", "hinge_standing_t1", "dead_bug_t1", "pushup_wall_t1", "squat_box_t1"])
+        #expect(floor.stations.map(\.roundIndex) == [1, 1, 1, 1, 1])
+        #expect(floor.moves.count == 5)
+        #expect(floor.roundCount == 1)
+        #expect(floor.scheduledPatterns == [.pull, .hinge, .core])
 
         let standingProfile = Self.profile(.ignition, daysIn: 3, floorMat: false, lastSplit: [.push, .squat], now: now)
         let standing = ProgressionEngine().generateWorkoutPlan(kind: .anchor, for: standingProfile, catalog: catalog, asOf: now, calendar: Self.cal)
-        #expect(standing.stations.map(\.exerciseId) == ["wall_angels_t1", "hinge_standing_t1", "march_shoulder_rolls_t1", "wall_angels_t1", "hinge_standing_t1"])
-        #expect(standing.stations.map(\.roundIndex) == [1, 1, 1, 2, 2])
+        #expect(standing.stations.map(\.exerciseId) == ["wall_angels_t1", "hinge_standing_t1", "march_shoulder_rolls_t1", "pushup_wall_t1", "squat_box_t1"])
+        #expect(standing.stations.map(\.roundIndex) == [1, 1, 1, 1, 1])
         #expect(standing.totalDurationSeconds == 300)
     }
 

@@ -1771,7 +1771,10 @@ public final class AppSessionCoordinator {
             ? 0
             : accumulatedFusedScores.reduce(0, +) / Double(accumulatedFusedScores.count)
 
-        let rawPatterns = completedStationPatterns.isEmpty ? plan.scheduledPatterns : completedStationPatterns
+        // Log only the patterns the plan trains: gentle top-up moves (Ignition) don't start a recovery window.
+        let rawPatterns = completedStationPatterns.isEmpty
+            ? plan.scheduledPatterns
+            : completedStationPatterns.filter { plan.kind != .anchor || plan.scheduledPatterns.contains($0) }
         let uniquePatterns = Self.orderedUniquePatterns(rawPatterns)
         let exerciseIDs = completedStationExerciseIDs.isEmpty
             ? plan.stations.map(\.exerciseId)
