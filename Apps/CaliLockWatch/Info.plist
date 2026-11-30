@@ -36,7 +36,7 @@
 	<array>
 		<string>workout-processing</string>
 	</array>
-	<key>WKRunsIndependentlyOfCompanionApp</key>
+	<key>WKWatchOnly</key>
 	<true/>
 </dict>
 </plist>

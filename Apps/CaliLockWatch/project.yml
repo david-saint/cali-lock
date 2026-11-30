@@ -47,11 +47,28 @@ targets:
         SWIFT_EMIT_LOC_STRINGS: YES
         ENABLE_PREVIEWS: YES
 
+  CaliLockWatchUITests:
+    type: bundle.ui-testing
+    platform: watchOS
+    deploymentTarget: "11.0"
+    sources:
+      - path: UITests
+    dependencies:
+      - target: CaliLockWatch
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.saint.calilock.watchkitapp.uitests
+        GENERATE_INFOPLIST_FILE: YES
+        TEST_TARGET_NAME: CaliLockWatch
+
 schemes:
   CaliLockWatch:
     build:
       targets:
         CaliLockWatch: all
+    test:
+      targets:
+        - CaliLockWatchUITests
     run:
       config: Debug
     archive:

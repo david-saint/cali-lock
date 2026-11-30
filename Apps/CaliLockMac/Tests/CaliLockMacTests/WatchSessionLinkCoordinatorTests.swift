@@ -125,3 +125,26 @@ struct WatchSessionLinkCoordinatorTests {
             heldSeconds: nil, exercise: nil, nextExercise: nil, isCameraActive: true, now: now) == nil)
     }
 }
+
+@Suite("Mac creates the watch pairing code")
+@MainActor
+struct WatchPairingCoordinatorTests {
+    @Test("A new code is shown once, saved only as its key, and can be forgotten")
+    func createAndForget() throws {
+        let f = try CoordinatorFixture.make()
+        defer { f.cleanup() }
+        #expect(f.coordinator.isWatchPaired == false)
+
+        let code = try #require(f.coordinator.createWatchPairingCode())
+        #expect(f.coordinator.isWatchPaired)
+        #expect(f.coordinator.displayedWatchPairingCode == code)
+        #expect(try WatchLANPairingCredential(pairingCode: code.lowercased()) == WatchLANPairingCredential(pairingCode: code))
+
+        f.coordinator.dismissWatchPairingCode()
+        #expect(f.coordinator.displayedWatchPairingCode == nil)
+        #expect(f.coordinator.isWatchPaired)
+
+        f.coordinator.forgetWatchPairing()
+        #expect(f.coordinator.isWatchPaired == false)
+    }
+}

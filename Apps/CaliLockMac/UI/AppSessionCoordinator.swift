@@ -87,6 +87,11 @@ public final class AppSessionCoordinator {
     public private(set) var latestVisionFrame: VisionOverlayFrame?
     public private(set) var latestWatchSample: WatchTelemetrySample?
     public private(set) var watchConnectionState: WatchConnectionState = .disconnected
+    /// A pairing key for the watch link is saved in the Keychain.
+    public private(set) var isWatchPaired: Bool = false
+    /// A freshly created pairing code, shown until the person dismisses it (it is never stored in clear).
+    public private(set) var displayedWatchPairingCode: String?
+    public private(set) var watchPairingError: String?
     public private(set) var latestFusionSnapshot: FusionSnapshot?
     public private(set) var cameraSession: AVCaptureSession?
     public private(set) var activeCameraName: String?
@@ -124,6 +129,7 @@ public final class AppSessionCoordinator {
     private let watchReceiver: any WatchTelemetryReceiving
     private let audioCoach: any AudioCoaching
     private let ttsSecretStore: any TTSSecretStoring
+    private let watchPairingStore: any WatchLANPairingProviding
     private let nowProvider: @Sendable () -> Date
     private let monotonicNowProvider: @Sendable () -> TimeInterval
     private let calendar: Calendar
@@ -222,6 +228,7 @@ public final class AppSessionCoordinator {
         watchReceiver: any WatchTelemetryReceiving,
         audioCoach: any AudioCoaching,
         ttsSecretStore: any TTSSecretStoring = KeychainSecretStore(),
+        watchPairingStore: any WatchLANPairingProviding = KeychainWatchLANPairingStore(),
         nowProvider: @escaping @Sendable () -> Date = Date.init,
         monotonicNowProvider: @escaping @Sendable () -> TimeInterval = { ProcessInfo.processInfo.systemUptime },
         calendar: Calendar = .autoupdatingCurrent,
@@ -253,6 +260,8 @@ public final class AppSessionCoordinator {
         self.watchReceiver = watchReceiver
         self.audioCoach = audioCoach
         self.ttsSecretStore = ttsSecretStore
+        self.watchPairingStore = watchPairingStore
+        self.isWatchPaired = watchPairingStore.loadCredential() != nil
         self.nowProvider = nowProvider
         self.monotonicNowProvider = monotonicNowProvider
         self.calendar = calendar
@@ -1208,6 +1217,43 @@ public final class AppSessionCoordinator {
         guard isWatchLinkRunning, let cue else { return }
         watchReceiver.send(cue: cue)
         lastSentWatchStage = cue.stage
+    }
+
+    // MARK: - Watch Pairing
+
+    /// Creates a new pairing code, saves only the derived key, and shows the code once for typing on the watch.
+    /// Replaces any earlier pairing, so a watch paired before must enter the new code.
+    @discardableResult
+    public func createWatchPairingCode() -> String? {
+        let code = WatchPairingCode.generate()
+        do {
+            let credential = try WatchLANPairingCredential(pairingCode: code)
+            try watchPairingStore.saveCredential(credential)
+            watchReceiver.updatePairingCredential(credential)
+            isWatchPaired = true
+            displayedWatchPairingCode = code
+            watchPairingError = nil
+            return code
+        } catch {
+            watchPairingError = error.localizedDescription
+            return nil
+        }
+    }
+
+    public func dismissWatchPairingCode() {
+        displayedWatchPairingCode = nil
+    }
+
+    public func forgetWatchPairing() {
+        do {
+            try watchPairingStore.clearCredential()
+            watchReceiver.updatePairingCredential(nil)
+            isWatchPaired = false
+            displayedWatchPairingCode = nil
+            watchPairingError = nil
+        } catch {
+            watchPairingError = error.localizedDescription
+        }
     }
 
     // MARK: - Failsafe Termination Cleanup

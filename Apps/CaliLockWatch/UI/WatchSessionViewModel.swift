@@ -36,6 +36,7 @@ public final class WatchSessionViewModel {
     /// The heads-up choice the person made, until the Mac moves on.
     public private(set) var pendingChoice: WatchSessionChoice?
 
+    private var hasRequestedHealthAuthorization = false
     private var heartRateSum: Double = 0
     private var heartRateSampleCount: Int = 0
     private var lastAveragedSampleTimestamp: TimeInterval?
@@ -115,11 +116,23 @@ public final class WatchSessionViewModel {
         return Int((hr - resting).rounded())
     }
 
+    #if DEBUG
+    /// Simulator test hook: `-CaliPairingCode K7QF9-MX2HD` pairs at launch without typing on the watch keyboard.
+    public func applyDebugLaunchOptions(_ defaults: UserDefaults = .standard) {
+        if let code = defaults.string(forKey: "CaliPairingCode"), !code.isEmpty {
+            savePairingPasscode(code)
+        }
+    }
+    #endif
+
     // MARK: - Link Actions
 
     /// Keeps the Mac link listening while the app is on screen.
     public func appBecameActive() {
         manager.startLink()
+        guard !hasRequestedHealthAuthorization else { return }
+        hasRequestedHealthAuthorization = true
+        Task { try? await manager.requestHealthAuthorization() }
     }
 
     /// Drops standby when the app leaves the screen (a running workout keeps its own link).
@@ -237,7 +250,7 @@ public final class WatchSessionViewModel {
     @discardableResult
     public func savePairingPasscode(_ passcode: String) -> Bool {
         do {
-            let credential = try WatchLANPairingCredential(passcode: passcode)
+            let credential = try WatchLANPairingCredential(pairingCode: passcode)
             try pairingStore.saveCredential(credential)
             manager.updatePairingCredential(credential)
             isLANPaired = true

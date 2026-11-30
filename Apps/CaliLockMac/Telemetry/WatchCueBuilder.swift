@@ -65,11 +65,11 @@ public enum WatchCueBuilder {
             secondsRemaining: Double(max(0, phaseRemainingSeconds)),
             phaseDurationSeconds: Double(max(0, phase == .work ? station.workSeconds : station.restSeconds)),
             exerciseID: station.exerciseId,
-            exerciseName: station.exerciseName,
+            exerciseName: ExerciseNaming.shortName(id: station.exerciseId, name: station.exerciseName),
             stationIndex: index + 1,
             stationCount: plan.stations.count,
             nextExerciseID: next?.exerciseId,
-            nextExerciseName: next?.exerciseName,
+            nextExerciseName: next.map { ExerciseNaming.shortName(id: $0.exerciseId, name: $0.exerciseName) },
             isCameraActive: isCameraActive,
             sentAt: now.timeIntervalSince1970
         )

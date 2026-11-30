@@ -23,8 +23,8 @@ struct WatchScreenRenderTests {
 
         let work = WatchSessionCue(
             stage: .work, sessionTitle: "Ignition", secondsRemaining: 17, phaseDurationSeconds: 30,
-            exerciseID: "squat_box_t1", exerciseName: "Box squat", stationIndex: 2, stationCount: 5,
-            repCount: 7, repTarget: 10, nextExerciseID: "hinge_standing_t1", nextExerciseName: "Hip hinge", sentAt: t
+            exerciseID: "squat_box_t1", exerciseName: "Bulgarian Split Squat", stationIndex: 2, stationCount: 5,
+            repCount: 7, repTarget: 10, nextExerciseID: "hinge_standing_t1", nextExerciseName: "Bulgarian Split Squat", sentAt: t
         )
         var rest = work
         rest.stage = .rest

@@ -460,6 +460,7 @@ struct CoordinatorFixture {
             watchReceiver: watch,
             audioCoach: audio,
             ttsSecretStore: ttsSecretStore,
+            watchPairingStore: InMemoryWatchPairingStore(),
             nowProvider: { clock.now },
             monotonicNowProvider: { clock.monotonic },
             calendar: cal,
@@ -491,4 +492,14 @@ struct CoordinatorFixture {
         coordinator.shutdownForTermination()
         try? FileManager.default.removeItem(at: tempDir)
     }
+}
+
+
+final class InMemoryWatchPairingStore: WatchLANPairingProviding, @unchecked Sendable {
+    private let lock = NSLock()
+    private var credential: WatchLANPairingCredential?
+
+    func loadCredential() -> WatchLANPairingCredential? { lock.withLock { credential } }
+    func saveCredential(_ credential: WatchLANPairingCredential) throws { lock.withLock { self.credential = credential } }
+    func clearCredential() throws { lock.withLock { credential = nil } }
 }

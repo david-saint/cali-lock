@@ -10,6 +10,9 @@ struct CaliLockWatchApp: App {
     var body: some Scene {
         WindowGroup {
             WatchWorkoutView(viewModel: viewModel)
+                #if DEBUG
+                .task { viewModel.applyDebugLaunchOptions() }
+                #endif
         }
     }
 }

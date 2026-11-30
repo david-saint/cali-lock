@@ -1187,12 +1187,16 @@ public protocol WatchTelemetryReceiving: Sendable {
 
     /// Registers the handler for watch commands (heads-up choice, snooze). Survives `start()`/`stop()`.
     func setCommandHandler(_ handler: (@Sendable (WatchSessionCommand) -> Void)?)
+
+    /// Replaces the TLS-PSK pairing key; a running receiver reconnects with it (or disconnects when `nil`).
+    func updatePairingCredential(_ credential: WatchLANPairingCredential?)
 }
 
 public extension WatchTelemetryReceiving {
     static var bonjourServiceType: String { "_calilock._tcp" }
     func send(cue: WatchSessionCue) {}
     func setCommandHandler(_ handler: (@Sendable (WatchSessionCommand) -> Void)?) {}
+    func updatePairingCredential(_ credential: WatchLANPairingCredential?) {}
 }
 
 /// Cloud-first (Gemini 3.8 / OpenRouter) + on-device `AVSpeechSynthesizer` fallback voice coach

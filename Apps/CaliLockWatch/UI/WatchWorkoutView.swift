@@ -263,7 +263,7 @@ private struct LinkedScreen: View {
             ScreenEdge(progress: 0, color: StudioPalette.bone)
             VStack(spacing: 0) {
                 LinkIllustration(state: illustrationState)
-                    .frame(width: 150, height: 62)
+                    .frame(width: 132, height: 54)
                     .padding(.top, 2)
                 Eyebrow(text: eyebrow, color: eyebrowColor)
                     .padding(.top, 10)
@@ -302,14 +302,17 @@ private struct LinkedScreen: View {
         #endif
     }
 
+    /// Sits in the bottom centre, between the toolbar's corner buttons (about 100 pt free on a 41 mm watch).
     @ViewBuilder private var footer: some View {
         if status == .unpaired {
-            Button("Enter Mac code", action: actions.openPairing)
-                .buttonStyle(StudioPrimaryButtonStyle(fill: StudioPalette.bone, height: 36))
-                .padding(.horizontal, 6)
+            Button("Enter code", action: actions.openPairing)
+                .buttonStyle(StudioPrimaryButtonStyle(fill: StudioPalette.bone, height: 32))
+                .frame(width: 100)
         } else {
             Text(footerText)
                 .studioLabel(10, color: StudioPalette.boneSecondary)
+                .lineLimit(1)
+                .frame(maxWidth: 100)
         }
     }
 
@@ -354,7 +357,7 @@ private struct LinkedScreen: View {
         case .searching:
             return "Keep CaliLock open on the Mac. It finds this watch on the same Wi-Fi."
         case .unpaired:
-            return "Use the code from Watch settings in CaliLock on the Mac."
+            return "Create a code in CaliLock’s Preferences on the Mac."
         case .unavailable(let message):
             return message
         }
@@ -362,9 +365,9 @@ private struct LinkedScreen: View {
 
     private var footerText: String {
         switch status {
-        case .linked: return "Encrypted · same Wi-Fi"
-        case .searching: return "Code saved · same Wi-Fi"
-        case .unpaired, .unavailable: return "Watch-only still works"
+        case .linked: return "Encrypted"
+        case .searching: return "Same Wi-Fi"
+        case .unpaired, .unavailable: return "Watch only"
         }
     }
 }
@@ -600,9 +603,10 @@ private struct WorkScreen: View {
                 )
                 .frame(height: 96)
                 .padding(.top, 2)
-                Text(cue.exerciseName ?? spec?.name ?? "Station")
+                Text(cue.exerciseName ?? spec.map { ExerciseNaming.shortName(id: $0.id, name: $0.name) } ?? "Station")
                     .posterStyle(21)
                     .lineLimit(1)
+                    .minimumScaleFactor(0.8)
                     .padding(.top, 2)
                 Spacer(minLength: 2)
                 HStack(alignment: .lastTextBaseline) {
@@ -707,6 +711,7 @@ private struct RestScreen: View {
                 Text(cue.nextExerciseName ?? "Last station done")
                     .posterStyle(20)
                     .lineLimit(1)
+                    .minimumScaleFactor(0.8)
                     .padding(.top, 2)
                 Text(cue.coachLine ?? "Breathe in for four, out for six.")
                     .coachStyle(13, color: StudioPalette.bone.opacity(0.78))
@@ -762,32 +767,31 @@ private struct WatchOnlyScreen: View {
                     .accessibilityLabel("\(count) of \(target) \(unit)")
                 }
                 .padding(.top, 2)
-                Text("Knees soft, arms loose. Camera’s off, so your wrist keeps count.")
-                    .coachStyle(13)
-                    .fixedSize(horizontal: false, vertical: true)
-                    .padding(.top, 4)
-                Spacer(minLength: 4)
-                HStack {
-                    Button(action: actions.openExercisePicker) {
-                        Text(context.exercise?.name ?? "March")
-                            .font(StudioType.ui(13))
-                            .foregroundStyle(StudioPalette.bone)
-                            .lineLimit(1)
-                            .truncationMode(.tail)
-                    }
-                    .buttonStyle(.plain)
-                    Spacer(minLength: 4)
-                    HStack(spacing: 4) {
-                        Image(systemName: "heart.fill").font(.system(size: 10))
-                        Text(context.heartRateBPM.map { "\(Int($0.rounded()))" } ?? "--")
-                            .font(StudioType.ui(13))
-                            .monospacedDigit()
-                    }
-                    .foregroundStyle(StudioPalette.bone)
-                    .accessibilityElement(children: .ignore)
-                    .accessibilityLabel(context.heartRateBPM.map { "Heart rate \(Int($0.rounded()))" } ?? "Heart rate not available")
+                Button(action: actions.openExercisePicker) {
+                    Text(context.exercise.map { ExerciseNaming.shortName(id: $0.id, name: $0.name) } ?? "March")
+                        .font(StudioType.ui(13))
+                        .foregroundStyle(StudioPalette.bone)
+                        .lineLimit(1)
+                        .truncationMode(.tail)
                 }
-                .padding(.horizontal, WatchMetrics.cornerInset - 8)
+                .buttonStyle(.plain)
+                .accessibilityHint("Choose another movement")
+                Text("Knees soft, arms loose. Camera’s off, so your wrist keeps count.")
+                    .coachStyle(13, color: StudioPalette.boneLabel)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .padding(.top, 3)
+                Spacer(minLength: 4)
+                // Centred between the toolbar's pause and end buttons.
+                HStack(spacing: 4) {
+                    Image(systemName: "heart.fill").font(.system(size: 10))
+                    Text(context.heartRateBPM.map { "\(Int($0.rounded()))" } ?? "--")
+                        .font(StudioType.ui(13))
+                        .monospacedDigit()
+                }
+                .foregroundStyle(StudioPalette.bone)
+                .frame(maxWidth: .infinity)
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel(context.heartRateBPM.map { "Heart rate \(Int($0.rounded()))" } ?? "Heart rate not available")
             }
             .padding(.horizontal, 12)
             .padding(.bottom, 6)
@@ -1001,11 +1005,15 @@ private struct WatchPairingSheet: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 10) {
                     Eyebrow(text: isPaired ? "Paired" : "Pair", color: isPaired ? StudioPalette.volt : StudioPalette.boneLabel)
-                    Text("Type the code from Watch settings in CaliLock on the Mac. It encrypts the link on your Wi-Fi.")
+                    Text("On the Mac: CaliLock Preferences, Camera & Apple Watch, Create code. It encrypts the link on your Wi-Fi.")
                         .coachStyle(13, color: StudioPalette.boneLabel)
                         .fixedSize(horizontal: false, vertical: true)
 
-                    SecureField("Pairing code", text: $passcode)
+                    TextField("K7QF9-MX2HD", text: $passcode)
+                        .autocorrectionDisabled()
+                        #if os(watchOS)
+                        .textInputAutocapitalization(.characters)
+                        #endif
                         .font(StudioType.ui(15, weight: .regular))
 
                     if let errorMessage {
@@ -1021,7 +1029,7 @@ private struct WatchPairingSheet: View {
                         }
                     }
                     .buttonStyle(StudioPrimaryButtonStyle(fill: StudioPalette.bone, height: 40))
-                    .disabled(passcode.count < 6)
+                    .disabled(WatchPairingCode.normalize(passcode).count < WatchLANPairingCredential.minimumPasscodeLength)
 
                     if isPaired {
                         Button("Forget this Mac") {

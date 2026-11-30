@@ -243,6 +243,12 @@ public final class CalisthenicsWorkoutManager: @unchecked Sendable {
         streamer.updatePairingCredential(credential)
     }
 
+    /// Asks for HealthKit access up front (no-op once decided), so the permission sheet never lands on top of a
+    /// timed station when the first workout starts.
+    public func requestHealthAuthorization() async throws {
+        try await workoutBackend.requestAuthorization()
+    }
+
     // MARK: - Mac Session Link
 
     /// Keeps the Bonjour listener up while the app is in the foreground so the Mac can send a heads-up

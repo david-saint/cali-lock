@@ -19,12 +19,25 @@
 		E1EBC0152C2D6415F25B1543 /* WatchServiceContracts.swift in Sources */ = {isa = PBXBuildFile; fileRef = 16088D70B5E418C37549FE66 /* WatchServiceContracts.swift */; };
 		EE2D30689AF094509F053067 /* WatchScreen.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0A83ABD3173311DF6DFBDDDC /* WatchScreen.swift */; };
 		F19AC05E03A284F2E87FCE67 /* CaliLockCore in Frameworks */ = {isa = PBXBuildFile; productRef = 5BA7725F55FA1211AF5339E6 /* CaliLockCore */; };
+		F3C2DEB75F9578A23DD280BE /* WatchSessionE2EUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1F5D8AC88610774FD0512460 /* WatchSessionE2EUITests.swift */; };
 /* End PBXBuildFile section */
+
+/* Begin PBXContainerItemProxy section */
+		68D6ADE6BE318E33CA908943 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = 0DD7E5EDC57E80391C600497 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = B23FF61A644817190A9D862E;
+			remoteInfo = CaliLockWatch;
+		};
+/* End PBXContainerItemProxy section */
 
 /* Begin PBXFileReference section */
 		0A83ABD3173311DF6DFBDDDC /* WatchScreen.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WatchScreen.swift; sourceTree = "<group>"; };
 		16088D70B5E418C37549FE66 /* WatchServiceContracts.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WatchServiceContracts.swift; sourceTree = "<group>"; };
 		1AC03CD81E8A995C2E5C33AF /* CaliLockCore */ = {isa = PBXFileReference; lastKnownFileType = folder; name = CaliLockCore; path = ../../Packages/CaliLockCore; sourceTree = SOURCE_ROOT; };
+		1EB84A29023427386DA5DC1F /* CaliLockWatchUITests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = CaliLockWatchUITests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
+		1F5D8AC88610774FD0512460 /* WatchSessionE2EUITests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WatchSessionE2EUITests.swift; sourceTree = "<group>"; };
 		30CED49A7880B3CFBB116853 /* WatchSessionViewModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WatchSessionViewModel.swift; sourceTree = "<group>"; };
 		400109899040C86C502B2E26 /* WristMotionRMSCalculator.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WristMotionRMSCalculator.swift; sourceTree = "<group>"; };
 		4155BA55B5392CAF3569BBA1 /* WatchWorkoutView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WatchWorkoutView.swift; sourceTree = "<group>"; };
@@ -81,6 +94,7 @@
 			isa = PBXGroup;
 			children = (
 				74BE2F2741ACDE451AA01052 /* CaliLockWatch.app */,
+				1EB84A29023427386DA5DC1F /* CaliLockWatchUITests.xctest */,
 			);
 			name = Products;
 			sourceTree = "<group>";
@@ -120,14 +134,41 @@
 				B776107CCFDE52A596E42CE2 /* Shared */,
 				25F3057CC63090CEDB79FF1F /* Telemetry */,
 				4A7B894003824C785AAA97AD /* UI */,
+				FCB3BD415CA1CE9BEB540070 /* UITests */,
 				A24258FD73F8DF65E51D28B1 /* Workout */,
 				9CD55D7F2A4D28260FF470E3 /* Products */,
 			);
 			sourceTree = "<group>";
 		};
+		FCB3BD415CA1CE9BEB540070 /* UITests */ = {
+			isa = PBXGroup;
+			children = (
+				1F5D8AC88610774FD0512460 /* WatchSessionE2EUITests.swift */,
+			);
+			path = UITests;
+			sourceTree = "<group>";
+		};
 /* End PBXGroup section */
 
 /* Begin PBXNativeTarget section */
+		A5862E3C33A6E1EB90BC99E5 /* CaliLockWatchUITests */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 692BC35B678251755763207F /* Build configuration list for PBXNativeTarget "CaliLockWatchUITests" */;
+			buildPhases = (
+				9D7DFD212BAFE47F1BBDF121 /* Sources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+				FF52903DD832DD910D908945 /* PBXTargetDependency */,
+			);
+			name = CaliLockWatchUITests;
+			packageProductDependencies = (
+			);
+			productName = CaliLockWatchUITests;
+			productReference = 1EB84A29023427386DA5DC1F /* CaliLockWatchUITests.xctest */;
+			productType = "com.apple.product-type.bundle.ui-testing";
+		};
 		B23FF61A644817190A9D862E /* CaliLockWatch */ = {
 			isa = PBXNativeTarget;
 			buildConfigurationList = F110A9680D01F07AABF9FBB5 /* Build configuration list for PBXNativeTarget "CaliLockWatch" */;
@@ -157,6 +198,9 @@
 				BuildIndependentTargetsInParallel = YES;
 				LastUpgradeCheck = 2720;
 				TargetAttributes = {
+					A5862E3C33A6E1EB90BC99E5 = {
+						TestTargetID = B23FF61A644817190A9D862E;
+					};
 				};
 			};
 			buildConfigurationList = 028382316C5097D41802F4DA /* Build configuration list for PBXProject "CaliLockWatch" */;
@@ -178,6 +222,7 @@
 			projectRoot = "";
 			targets = (
 				B23FF61A644817190A9D862E /* CaliLockWatch */,
+				A5862E3C33A6E1EB90BC99E5 /* CaliLockWatchUITests */,
 			);
 		};
 /* End PBXProject section */
@@ -200,9 +245,44 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		9D7DFD212BAFE47F1BBDF121 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				F3C2DEB75F9578A23DD280BE /* WatchSessionE2EUITests.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 /* End PBXSourcesBuildPhase section */
 
+/* Begin PBXTargetDependency section */
+		FF52903DD832DD910D908945 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = B23FF61A644817190A9D862E /* CaliLockWatch */;
+			targetProxy = 68D6ADE6BE318E33CA908943 /* PBXContainerItemProxy */;
+		};
+/* End PBXTargetDependency section */
+
 /* Begin XCBuildConfiguration section */
+		12301A51E23DDA2B264B6FA2 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				BUNDLE_LOADER = "$(TEST_HOST)";
+				GENERATE_INFOPLIST_FILE = YES;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@loader_path/Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = com.saint.calilock.watchkitapp.uitests;
+				SDKROOT = watchos;
+				SKIP_INSTALL = YES;
+				TARGETED_DEVICE_FAMILY = 4;
+				TEST_TARGET_NAME = CaliLockWatch;
+				WATCHOS_DEPLOYMENT_TARGET = 11.0;
+			};
+			name = Debug;
+		};
 		3A89FF6B26889636BC5E76A6 /* Debug */ = {
 			isa = XCBuildConfiguration;
 			buildSettings = {
@@ -268,6 +348,25 @@
 				WATCHOS_DEPLOYMENT_TARGET = 11.0;
 			};
 			name = Debug;
+		};
+		7169DF39B15676C0133152C8 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				BUNDLE_LOADER = "$(TEST_HOST)";
+				GENERATE_INFOPLIST_FILE = YES;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@loader_path/Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = com.saint.calilock.watchkitapp.uitests;
+				SDKROOT = watchos;
+				SKIP_INSTALL = YES;
+				TARGETED_DEVICE_FAMILY = 4;
+				TEST_TARGET_NAME = CaliLockWatch;
+				WATCHOS_DEPLOYMENT_TARGET = 11.0;
+			};
+			name = Release;
 		};
 		A298B8A72314D7178D802951 /* Release */ = {
 			isa = XCBuildConfiguration;
@@ -372,6 +471,15 @@
 			buildConfigurations = (
 				3A89FF6B26889636BC5E76A6 /* Debug */,
 				D745CD4C3A25B5192E970630 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Debug;
+		};
+		692BC35B678251755763207F /* Build configuration list for PBXNativeTarget "CaliLockWatchUITests" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				12301A51E23DDA2B264B6FA2 /* Debug */,
+				7169DF39B15676C0133152C8 /* Release */,
 			);
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Debug;
