@@ -52,7 +52,10 @@ struct SettingsScreen: View {
 
                 section("Unlock sync") {
                     row(title: "Mac and iPhone", detail: "Finish on either and both open, through your private iCloud.") {
-                        statusTag(model.demo.isEnabled ? "Demo" : "iCloud", tint: StudioPalette.boneTertiary)
+                        statusTag(
+                            model.demo.isEnabled ? "Demo" : (model.isCloudKitSyncActive ? "iCloud" : "Local"),
+                            tint: StudioPalette.boneTertiary
+                        )
                     }
                 }
             }

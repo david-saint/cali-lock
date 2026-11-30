@@ -189,6 +189,13 @@ public final class CaliLockAppModel {
     public var freeSnoozesRemaining: Int { machine.freeSnoozesRemaining(at: now) }
     public var dayNumber: Int { machine.dayNumber(at: now) }
     public var catalog: CalisthenicsCatalog { machine.catalog }
+    public var isCloudKitSyncActive: Bool {
+        #if canImport(CloudKit)
+        cloud != nil
+        #else
+        false
+        #endif
+    }
 
     // MARK: Clock
 

@@ -29,8 +29,8 @@ public actor CloudKitUnlockSync: UnlockTokenSyncing {
     /// Returns `true` when the running process holds the CloudKit entitlement required to construct
     /// `CKContainer(identifier:)` safely.
     ///
-    /// On macOS, calling `CKContainer(identifier:)` without `com.apple.developer.icloud-services`
-    /// (for example in ad-hoc local builds or `swift test`) raises an uncatchable `CKException`.
+    /// Calling `CKContainer(identifier:)` without `com.apple.developer.icloud-services` (for example in
+    /// ad-hoc macOS builds, Personal Team iOS builds, or `swift test`) raises an uncatchable `CKException`.
     public static func hasCloudKitEntitlement() -> Bool {
         #if os(macOS)
         guard let task = SecTaskCreateFromSelf(nil) else { return false }
@@ -42,8 +42,15 @@ public actor CloudKitUnlockSync: UnlockTokenSyncing {
             return false
         }
         return services.contains("CloudKit")
+        #elseif os(iOS)
+        guard let url = Bundle.main.url(forResource: "embedded", withExtension: "mobileprovision"),
+              let data = try? Data(contentsOf: url),
+              let raw = String(decoding: data, as: UTF8.self) as String? else {
+            return false
+        }
+        return raw.contains("com.apple.developer.icloud-services")
         #else
-        return true
+        return false
         #endif
     }
 
