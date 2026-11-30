@@ -344,6 +344,20 @@ public struct ActiveHoursSchedule: Codable, Sendable, Equatable, Hashable {
         return Self.wallClock(minute: endMinute + (endsTomorrow ? 1440 : 0), onDayOf: date, calendar: calendar)
     }
 
+    /// The wall-clock active window `(start, end)` for `date`'s calendar day, handling overnight wraps
+    /// and DST transitions via calendar components rather than raw second arithmetic.
+    public func wallClockWindow(onDayOf date: Date, calendar: Calendar = .current) -> (start: Date, end: Date) {
+        let isWeekend = calendar.isDateInWeekend(date)
+        let startMinute = isWeekend ? weekendStartMinute : weekdayStartMinute
+        let endMinute = isWeekend ? weekendEndMinute : weekdayEndMinute
+        let start = Self.wallClock(minute: startMinute, onDayOf: date, calendar: calendar)
+            ?? calendar.startOfDay(for: date).addingTimeInterval(TimeInterval(startMinute * 60))
+        let wraps = endMinute <= startMinute
+        let end = Self.wallClock(minute: endMinute + (wraps ? 1440 : 0), onDayOf: date, calendar: calendar)
+            ?? start.addingTimeInterval(TimeInterval(((wraps ? 1440 : 0) + endMinute - startMinute) * 60))
+        return (start, end)
+    }
+
     /// The wall-clock time `minute` minutes past local midnight of `day`'s date (`1440` and up roll into the
     /// following days). Built from hour/minute components, not added seconds, so it stays right on DST-change days.
     static func wallClock(minute: Int, onDayOf day: Date, calendar: Calendar) -> Date? {

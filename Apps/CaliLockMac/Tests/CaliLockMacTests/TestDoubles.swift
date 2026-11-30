@@ -402,6 +402,7 @@ struct CoordinatorFixture {
         pauseLog: [PauseLogEntry] = [],
         // A launch earlier the same day makes this one a relaunch (see the relaunch grace).
         lastLaunchAt: Date? = nil,
+        unlockTokenSync: (any UnlockTokenSyncing)? = nil,
         // `false` starts from no saved state (a fresh install); the profile and dates above are then unused.
         savesState: Bool = true
     ) throws -> CoordinatorFixture {
@@ -461,6 +462,7 @@ struct CoordinatorFixture {
             audioCoach: audio,
             ttsSecretStore: ttsSecretStore,
             watchPairingStore: InMemoryWatchPairingStore(),
+            unlockTokenSync: unlockTokenSync,
             nowProvider: { clock.now },
             monotonicNowProvider: { clock.monotonic },
             calendar: cal,

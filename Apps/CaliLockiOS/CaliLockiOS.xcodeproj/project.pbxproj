@@ -1,0 +1,962 @@
+// !$*UTF8*$!
+{
+	archiveVersion = 1;
+	classes = {
+	};
+	objectVersion = 77;
+	objects = {
+
+/* Begin PBXBuildFile section */
+		01ED054244D1ECB8B5E6A928 /* CaliLockCore in Frameworks */ = {isa = PBXBuildFile; productRef = 8E74AB343E51AA1D55AFCF78 /* CaliLockCore */; };
+		07AE8A511C44F8F29AE4DABC /* CaliLockCore in Frameworks */ = {isa = PBXBuildFile; productRef = 6D9EBC10ACA1BDD49B0A37C0 /* CaliLockCore */; };
+		0D652DDA02A6C2678631D8C1 /* SharedLockStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 19E3213D1176219EDC0082B6 /* SharedLockStore.swift */; };
+		0E935663B1DBE93862025DBC /* ShieldAssets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 3F4CF4F377BDDDE612A7617B /* ShieldAssets.xcassets */; };
+		1E079E3BFB182E01C7370B5D /* CaliLockAppModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = F24E29552AA6D39ECD6C85D4 /* CaliLockAppModel.swift */; };
+		1E4F461CE8D935E512B828EA /* CaliLockRootView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3BBC8492BA035D51BA2CCF4A /* CaliLockRootView.swift */; };
+		23E18BB0F28744AB6FFE08CB /* CaliLockCore in Frameworks */ = {isa = PBXBuildFile; productRef = DA6178021ADB55D0ABEF2086 /* CaliLockCore */; };
+		29DE904B36FD249B1A9B7EA8 /* CaliLockShieldConfiguration.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = 2CCFBE6CB0254330B644CFE2 /* CaliLockShieldConfiguration.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
+		2E94A4765D198A19A27D3442 /* CaliLockShieldAction.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = DE30F692E7C266B140249F68 /* CaliLockShieldAction.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
+		2EAFFB2F9D0FF09EF19E018A /* PoseFrameGovernor.swift in Sources */ = {isa = PBXBuildFile; fileRef = 67478D71513537AC7848B7C9 /* PoseFrameGovernor.swift */; };
+		3452ED301CAE2206813C885E /* CaliLockDeviceActivityMonitor.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = 811A9A0679221BCDFECC51E2 /* CaliLockDeviceActivityMonitor.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
+		3A05D33FD012D9E6AE849600 /* DemoPoseSource.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9E9F9892CC7E62C4E32C365A /* DemoPoseSource.swift */; };
+		3D4EC61D677303C99D0B65C6 /* ScreenModels.swift in Sources */ = {isa = PBXBuildFile; fileRef = ABFA21CF8EAB8FD3830138DF /* ScreenModels.swift */; };
+		3FF6C438D8C3781E3595CE5C /* FloatingTabBar.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7323E8A6A3CDF5DCED90B2CB /* FloatingTabBar.swift */; };
+		48D095EE7F44B32264E9AA24 /* DeviceActivityScheduleBuilder.swift in Sources */ = {isa = PBXBuildFile; fileRef = 319AB81A5C7081501E6A8C72 /* DeviceActivityScheduleBuilder.swift */; };
+		4E1C941B7BFE47C482DA15D5 /* ShieldActionResolver.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2D2B31DE8612772B84A5E667 /* ShieldActionResolver.swift */; };
+		51C0FBEC507FA1C3A2792147 /* CaliLockActivityMonitor.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3FA9E3E0B17027BD1BF5CAC6 /* CaliLockActivityMonitor.swift */; };
+		589BEB9A20B0E8BA13624AFA /* CaliLockShieldConfiguration.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8CA6F573A1C17F9E61FD81B2 /* CaliLockShieldConfiguration.swift */; };
+		5B32303DE81DD4D857C03E83 /* SharedLockStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 19E3213D1176219EDC0082B6 /* SharedLockStore.swift */; };
+		6188A9B2AC3DDF09BD1C573F /* CameraPosePipeline.swift in Sources */ = {isa = PBXBuildFile; fileRef = 68FA5925BFB3826E92CA2886 /* CameraPosePipeline.swift */; };
+		62F700283BD3D7A252D1179D /* SessionPlanVariants.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1BB9D43FDEB55A464EBE80C6 /* SessionPlanVariants.swift */; };
+		6AD3719D26E65ABB04B23406 /* SessionFlowMachine.swift in Sources */ = {isa = PBXBuildFile; fileRef = F24D7027553D9FC9AABDD819 /* SessionFlowMachine.swift */; };
+		74AE3CBA5172C11147C1BD4B /* ShieldStoreController.swift in Sources */ = {isa = PBXBuildFile; fileRef = 56238B82349EADEC2E2ABF88 /* ShieldStoreController.swift */; };
+		7E56732D800BD7F5DC7582D7 /* SettingsScreen.swift in Sources */ = {isa = PBXBuildFile; fileRef = 95E75D89D2A1933A29503FF3 /* SettingsScreen.swift */; };
+		85959DBBCB4CE1CAF26A9876 /* CaliLockShieldAction.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2F35F505B53405928087BA87 /* CaliLockShieldAction.swift */; };
+		8A5B6DA7BC0E4A234A387498 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 0232EA7AB727D85DBBC81D2D /* Assets.xcassets */; };
+		8DCDC38E7EAED81F03A98A89 /* CaliLockStudio in Frameworks */ = {isa = PBXBuildFile; productRef = B2A61A58DD187EFE0D33E526 /* CaliLockStudio */; };
+		8F26F1A2B3EB03FD7078347A /* TodayScreen.swift in Sources */ = {isa = PBXBuildFile; fileRef = 919AD14AA1AB44E6E0E7B159 /* TodayScreen.swift */; };
+		8F332C8A5134E220303B65DA /* ShieldStoreController.swift in Sources */ = {isa = PBXBuildFile; fileRef = 56238B82349EADEC2E2ABF88 /* ShieldStoreController.swift */; };
+		911C45F6F29385084E775625 /* PoseSkeletonView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9DA5E1C26BDF0FAA887A5B71 /* PoseSkeletonView.swift */; };
+		93A920B0E1A489BC591F8F2A /* ShieldScreen.swift in Sources */ = {isa = PBXBuildFile; fileRef = C450838CFEC950A8F3F1CBDE /* ShieldScreen.swift */; };
+		95766A63D42D7C8D7F5E6944 /* DemoConfiguration.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7A04AFE2BC08B989E7814E13 /* DemoConfiguration.swift */; };
+		A4112BC46654AAF8A85F9814 /* ShieldActionResolver.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2D2B31DE8612772B84A5E667 /* ShieldActionResolver.swift */; };
+		AC451B376B25738994594600 /* WorkScreen.swift in Sources */ = {isa = PBXBuildFile; fileRef = D4C5BEE3EB3B00B61AAAB2B7 /* WorkScreen.swift */; };
+		B9D099859DA4129569FBA331 /* StudioChrome.swift in Sources */ = {isa = PBXBuildFile; fileRef = C328F11095DB19C9C2B6DD4E /* StudioChrome.swift */; };
+		BB832A1AD0A660085935A224 /* DeviceActivityScheduleBuilder.swift in Sources */ = {isa = PBXBuildFile; fileRef = 319AB81A5C7081501E6A8C72 /* DeviceActivityScheduleBuilder.swift */; };
+		BBF13D11E12BB98716B03F44 /* SharedLockStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 19E3213D1176219EDC0082B6 /* SharedLockStore.swift */; };
+		BF63D8A5DF24FA950A1B9F79 /* RestAndFinishScreens.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA90E94152D5994E3513FC20 /* RestAndFinishScreens.swift */; };
+		CA8BEBA73A1F8D4FFC8FDE2F /* LadderScreen.swift in Sources */ = {isa = PBXBuildFile; fileRef = 375034C5A29077DB3CA4CDBB /* LadderScreen.swift */; };
+		CDA9E718AB181F87F9E42507 /* SharedLockStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 19E3213D1176219EDC0082B6 /* SharedLockStore.swift */; };
+		D024FBCE59D05D89A81657F0 /* CaliLockiOSApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 705A4137FB38C7067FF948E8 /* CaliLockiOSApp.swift */; };
+		D3A0602B67ABEA1C3F466284 /* PoseSessionDriver.swift in Sources */ = {isa = PBXBuildFile; fileRef = FFF7866013FC340812008E84 /* PoseSessionDriver.swift */; };
+		D4265A6C9E5A8EF20B6B7166 /* LedgerScreen.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1A6500F5B3D571B1FED9DF44 /* LedgerScreen.swift */; };
+		DFF895FA4C51AA98C6F36BB0 /* ChooseScreen.swift in Sources */ = {isa = PBXBuildFile; fileRef = CFC3C370998B0C41DC101497 /* ChooseScreen.swift */; };
+		E58ECF6987300D47D0AB5197 /* CloudKitUnlockSync.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8D6C78C9514ADBBB3184D0FA /* CloudKitUnlockSync.swift */; };
+		E858ABB24486DA074B8B1E8E /* ShieldStoreController.swift in Sources */ = {isa = PBXBuildFile; fileRef = 56238B82349EADEC2E2ABF88 /* ShieldStoreController.swift */; };
+		E9F01646852F69F90903B1B2 /* DeviceActivityScheduleBuilder.swift in Sources */ = {isa = PBXBuildFile; fileRef = 319AB81A5C7081501E6A8C72 /* DeviceActivityScheduleBuilder.swift */; };
+		F34E397F9A6B1CAC89BCA6D2 /* ScreenTimeManager.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8C52B598FA346A24EA02149F /* ScreenTimeManager.swift */; };
+		F3DF1F95B01668CDD03FA44E /* CaliLockCore in Frameworks */ = {isa = PBXBuildFile; productRef = 1CE88783B836F11D11A00A3C /* CaliLockCore */; };
+/* End PBXBuildFile section */
+
+/* Begin PBXContainerItemProxy section */
+		9B01098811D43DEB4E5C6441 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = 14816A349E390D15184A2CC9 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = C302828C341B0251205AD77C;
+			remoteInfo = CaliLockShieldAction;
+		};
+		B129886022A85438F5C1D8D4 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = 14816A349E390D15184A2CC9 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = FADB8B5C062582529301FD85;
+			remoteInfo = CaliLockShieldConfiguration;
+		};
+		B9DA1710BF7D61C84051206A /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = 14816A349E390D15184A2CC9 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = C086A845E265F87F7A2474F2;
+			remoteInfo = CaliLockDeviceActivityMonitor;
+		};
+/* End PBXContainerItemProxy section */
+
+/* Begin PBXCopyFilesBuildPhase section */
+		E6120EDE69BF77974103B43D /* Embed Foundation Extensions */ = {
+			isa = PBXCopyFilesBuildPhase;
+			buildActionMask = 2147483647;
+			dstPath = "";
+			dstSubfolderSpec = 13;
+			files = (
+				3452ED301CAE2206813C885E /* CaliLockDeviceActivityMonitor.appex in Embed Foundation Extensions */,
+				29DE904B36FD249B1A9B7EA8 /* CaliLockShieldConfiguration.appex in Embed Foundation Extensions */,
+				2E94A4765D198A19A27D3442 /* CaliLockShieldAction.appex in Embed Foundation Extensions */,
+			);
+			name = "Embed Foundation Extensions";
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXCopyFilesBuildPhase section */
+
+/* Begin PBXFileReference section */
+		0232EA7AB727D85DBBC81D2D /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
+		188AE1488EF9902B6383BC97 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist; path = Info.plist; sourceTree = "<group>"; };
+		19E3213D1176219EDC0082B6 /* SharedLockStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SharedLockStore.swift; sourceTree = "<group>"; };
+		1A6500F5B3D571B1FED9DF44 /* LedgerScreen.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LedgerScreen.swift; sourceTree = "<group>"; };
+		1BB9D43FDEB55A464EBE80C6 /* SessionPlanVariants.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SessionPlanVariants.swift; sourceTree = "<group>"; };
+		2CCFBE6CB0254330B644CFE2 /* CaliLockShieldConfiguration.appex */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = "wrapper.app-extension"; path = CaliLockShieldConfiguration.appex; sourceTree = BUILT_PRODUCTS_DIR; };
+		2D2B31DE8612772B84A5E667 /* ShieldActionResolver.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ShieldActionResolver.swift; sourceTree = "<group>"; };
+		2F35F505B53405928087BA87 /* CaliLockShieldAction.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CaliLockShieldAction.swift; sourceTree = "<group>"; };
+		319AB81A5C7081501E6A8C72 /* DeviceActivityScheduleBuilder.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DeviceActivityScheduleBuilder.swift; sourceTree = "<group>"; };
+		375034C5A29077DB3CA4CDBB /* LadderScreen.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LadderScreen.swift; sourceTree = "<group>"; };
+		390745E4FA7F2CE8EF51DDFB /* CaliLockCore */ = {isa = PBXFileReference; lastKnownFileType = folder; name = CaliLockCore; path = ../../Packages/CaliLockCore; sourceTree = SOURCE_ROOT; };
+		3BBC8492BA035D51BA2CCF4A /* CaliLockRootView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CaliLockRootView.swift; sourceTree = "<group>"; };
+		3F4CF4F377BDDDE612A7617B /* ShieldAssets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = ShieldAssets.xcassets; sourceTree = "<group>"; };
+		3FA9E3E0B17027BD1BF5CAC6 /* CaliLockActivityMonitor.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CaliLockActivityMonitor.swift; sourceTree = "<group>"; };
+		51410A9C7FE34DE40FE140DA /* CaliLockiOS.app */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.application; path = CaliLockiOS.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		56238B82349EADEC2E2ABF88 /* ShieldStoreController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ShieldStoreController.swift; sourceTree = "<group>"; };
+		67478D71513537AC7848B7C9 /* PoseFrameGovernor.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PoseFrameGovernor.swift; sourceTree = "<group>"; };
+		68FA5925BFB3826E92CA2886 /* CameraPosePipeline.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CameraPosePipeline.swift; sourceTree = "<group>"; };
+		705A4137FB38C7067FF948E8 /* CaliLockiOSApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CaliLockiOSApp.swift; sourceTree = "<group>"; };
+		7323E8A6A3CDF5DCED90B2CB /* FloatingTabBar.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FloatingTabBar.swift; sourceTree = "<group>"; };
+		7A04AFE2BC08B989E7814E13 /* DemoConfiguration.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DemoConfiguration.swift; sourceTree = "<group>"; };
+		811A9A0679221BCDFECC51E2 /* CaliLockDeviceActivityMonitor.appex */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = "wrapper.app-extension"; path = CaliLockDeviceActivityMonitor.appex; sourceTree = BUILT_PRODUCTS_DIR; };
+		8C52B598FA346A24EA02149F /* ScreenTimeManager.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ScreenTimeManager.swift; sourceTree = "<group>"; };
+		8CA6F573A1C17F9E61FD81B2 /* CaliLockShieldConfiguration.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CaliLockShieldConfiguration.swift; sourceTree = "<group>"; };
+		8D6C78C9514ADBBB3184D0FA /* CloudKitUnlockSync.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CloudKitUnlockSync.swift; sourceTree = "<group>"; };
+		919AD14AA1AB44E6E0E7B159 /* TodayScreen.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TodayScreen.swift; sourceTree = "<group>"; };
+		95E75D89D2A1933A29503FF3 /* SettingsScreen.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SettingsScreen.swift; sourceTree = "<group>"; };
+		9DA5E1C26BDF0FAA887A5B71 /* PoseSkeletonView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PoseSkeletonView.swift; sourceTree = "<group>"; };
+		9E9F9892CC7E62C4E32C365A /* DemoPoseSource.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DemoPoseSource.swift; sourceTree = "<group>"; };
+		A2D1BC271BF5FBD3354D8848 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist; path = Info.plist; sourceTree = "<group>"; };
+		AA90E94152D5994E3513FC20 /* RestAndFinishScreens.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RestAndFinishScreens.swift; sourceTree = "<group>"; };
+		ABFA21CF8EAB8FD3830138DF /* ScreenModels.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ScreenModels.swift; sourceTree = "<group>"; };
+		C328F11095DB19C9C2B6DD4E /* StudioChrome.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StudioChrome.swift; sourceTree = "<group>"; };
+		C450838CFEC950A8F3F1CBDE /* ShieldScreen.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ShieldScreen.swift; sourceTree = "<group>"; };
+		CFC3C370998B0C41DC101497 /* ChooseScreen.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ChooseScreen.swift; sourceTree = "<group>"; };
+		D4C5BEE3EB3B00B61AAAB2B7 /* WorkScreen.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WorkScreen.swift; sourceTree = "<group>"; };
+		DE30F692E7C266B140249F68 /* CaliLockShieldAction.appex */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = "wrapper.app-extension"; path = CaliLockShieldAction.appex; sourceTree = BUILT_PRODUCTS_DIR; };
+		EAC0659CD6D0E5FD577D865E /* CaliLockStudio */ = {isa = PBXFileReference; lastKnownFileType = folder; name = CaliLockStudio; path = ../../Packages/CaliLockStudio; sourceTree = SOURCE_ROOT; };
+		F24D7027553D9FC9AABDD819 /* SessionFlowMachine.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SessionFlowMachine.swift; sourceTree = "<group>"; };
+		F24E29552AA6D39ECD6C85D4 /* CaliLockAppModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CaliLockAppModel.swift; sourceTree = "<group>"; };
+		F38CC91D27CF9DF4655D8E32 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist; path = Info.plist; sourceTree = "<group>"; };
+		FFF7866013FC340812008E84 /* PoseSessionDriver.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PoseSessionDriver.swift; sourceTree = "<group>"; };
+/* End PBXFileReference section */
+
+/* Begin PBXFrameworksBuildPhase section */
+		32A944B6B8442DE3F5702615 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				23E18BB0F28744AB6FFE08CB /* CaliLockCore in Frameworks */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		6465C303E2CAF891D8D9A4DB /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				F3DF1F95B01668CDD03FA44E /* CaliLockCore in Frameworks */,
+				8DCDC38E7EAED81F03A98A89 /* CaliLockStudio in Frameworks */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		7152A8E58749B1154ABB478D /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				01ED054244D1ECB8B5E6A928 /* CaliLockCore in Frameworks */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		F8D4E5512713438C19193E12 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				07AE8A511C44F8F29AE4DABC /* CaliLockCore in Frameworks */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXFrameworksBuildPhase section */
+
+/* Begin PBXGroup section */
+		13478833A76FAE785A5CAA91 /* Session */ = {
+			isa = PBXGroup;
+			children = (
+				ABFA21CF8EAB8FD3830138DF /* ScreenModels.swift */,
+				F24D7027553D9FC9AABDD819 /* SessionFlowMachine.swift */,
+				1BB9D43FDEB55A464EBE80C6 /* SessionPlanVariants.swift */,
+			);
+			path = Session;
+			sourceTree = "<group>";
+		};
+		142C012DF99DDCE64E50AEFB /* ShieldConfiguration */ = {
+			isa = PBXGroup;
+			children = (
+				8CA6F573A1C17F9E61FD81B2 /* CaliLockShieldConfiguration.swift */,
+				A2D1BC271BF5FBD3354D8848 /* Info.plist */,
+				3F4CF4F377BDDDE612A7617B /* ShieldAssets.xcassets */,
+			);
+			path = ShieldConfiguration;
+			sourceTree = "<group>";
+		};
+		14E0B597EF66C9CF47D1F610 /* Shared */ = {
+			isa = PBXGroup;
+			children = (
+				19E3213D1176219EDC0082B6 /* SharedLockStore.swift */,
+			);
+			path = Shared;
+			sourceTree = "<group>";
+		};
+		300CA1C7B0BE8C18EBAD4928 /* ScreenTime */ = {
+			isa = PBXGroup;
+			children = (
+				319AB81A5C7081501E6A8C72 /* DeviceActivityScheduleBuilder.swift */,
+				8C52B598FA346A24EA02149F /* ScreenTimeManager.swift */,
+				2D2B31DE8612772B84A5E667 /* ShieldActionResolver.swift */,
+				56238B82349EADEC2E2ABF88 /* ShieldStoreController.swift */,
+			);
+			path = ScreenTime;
+			sourceTree = "<group>";
+		};
+		3E3C9139D3069C6F8BF9601B /* Packages */ = {
+			isa = PBXGroup;
+			children = (
+				390745E4FA7F2CE8EF51DDFB /* CaliLockCore */,
+				EAC0659CD6D0E5FD577D865E /* CaliLockStudio */,
+			);
+			name = Packages;
+			sourceTree = "<group>";
+		};
+		5E208187CC41298AE745DB58 /* Vision */ = {
+			isa = PBXGroup;
+			children = (
+				68FA5925BFB3826E92CA2886 /* CameraPosePipeline.swift */,
+				9E9F9892CC7E62C4E32C365A /* DemoPoseSource.swift */,
+				67478D71513537AC7848B7C9 /* PoseFrameGovernor.swift */,
+				FFF7866013FC340812008E84 /* PoseSessionDriver.swift */,
+			);
+			path = Vision;
+			sourceTree = "<group>";
+		};
+		60C43C07E6EFF9E7CCE6CA19 /* App */ = {
+			isa = PBXGroup;
+			children = (
+				705A4137FB38C7067FF948E8 /* CaliLockiOSApp.swift */,
+			);
+			path = App;
+			sourceTree = "<group>";
+		};
+		8AEDE4F6B9412B99898704AA /* Sync */ = {
+			isa = PBXGroup;
+			children = (
+				8D6C78C9514ADBBB3184D0FA /* CloudKitUnlockSync.swift */,
+			);
+			path = Sync;
+			sourceTree = "<group>";
+		};
+		A74BF1303437F89567B01AA7 /* Resources */ = {
+			isa = PBXGroup;
+			children = (
+				0232EA7AB727D85DBBC81D2D /* Assets.xcassets */,
+			);
+			path = Resources;
+			sourceTree = "<group>";
+		};
+		B1EC5A74486CDF9B439422A4 /* Components */ = {
+			isa = PBXGroup;
+			children = (
+				7323E8A6A3CDF5DCED90B2CB /* FloatingTabBar.swift */,
+				9DA5E1C26BDF0FAA887A5B71 /* PoseSkeletonView.swift */,
+				C328F11095DB19C9C2B6DD4E /* StudioChrome.swift */,
+			);
+			path = Components;
+			sourceTree = "<group>";
+		};
+		B649AA5135F0C9BC78F64468 /* ShieldAction */ = {
+			isa = PBXGroup;
+			children = (
+				2F35F505B53405928087BA87 /* CaliLockShieldAction.swift */,
+				F38CC91D27CF9DF4655D8E32 /* Info.plist */,
+			);
+			path = ShieldAction;
+			sourceTree = "<group>";
+		};
+		B9FAE6D2FC5B73F71AD8558F /* Products */ = {
+			isa = PBXGroup;
+			children = (
+				811A9A0679221BCDFECC51E2 /* CaliLockDeviceActivityMonitor.appex */,
+				51410A9C7FE34DE40FE140DA /* CaliLockiOS.app */,
+				DE30F692E7C266B140249F68 /* CaliLockShieldAction.appex */,
+				2CCFBE6CB0254330B644CFE2 /* CaliLockShieldConfiguration.appex */,
+			);
+			name = Products;
+			sourceTree = "<group>";
+		};
+		BFF9272B1A71F7A98A0C62A6 /* Extensions */ = {
+			isa = PBXGroup;
+			children = (
+				E001AEAF3061717DD479F759 /* DeviceActivityMonitor */,
+				B649AA5135F0C9BC78F64468 /* ShieldAction */,
+				142C012DF99DDCE64E50AEFB /* ShieldConfiguration */,
+			);
+			path = Extensions;
+			sourceTree = "<group>";
+		};
+		D29C6FBD177C756B036640BF /* UI */ = {
+			isa = PBXGroup;
+			children = (
+				F24E29552AA6D39ECD6C85D4 /* CaliLockAppModel.swift */,
+				3BBC8492BA035D51BA2CCF4A /* CaliLockRootView.swift */,
+				7A04AFE2BC08B989E7814E13 /* DemoConfiguration.swift */,
+				B1EC5A74486CDF9B439422A4 /* Components */,
+				D61B2D56C94F7F787BE1461E /* Screens */,
+			);
+			path = UI;
+			sourceTree = "<group>";
+		};
+		D61B2D56C94F7F787BE1461E /* Screens */ = {
+			isa = PBXGroup;
+			children = (
+				CFC3C370998B0C41DC101497 /* ChooseScreen.swift */,
+				375034C5A29077DB3CA4CDBB /* LadderScreen.swift */,
+				1A6500F5B3D571B1FED9DF44 /* LedgerScreen.swift */,
+				AA90E94152D5994E3513FC20 /* RestAndFinishScreens.swift */,
+				95E75D89D2A1933A29503FF3 /* SettingsScreen.swift */,
+				C450838CFEC950A8F3F1CBDE /* ShieldScreen.swift */,
+				919AD14AA1AB44E6E0E7B159 /* TodayScreen.swift */,
+				D4C5BEE3EB3B00B61AAAB2B7 /* WorkScreen.swift */,
+			);
+			path = Screens;
+			sourceTree = "<group>";
+		};
+		E001AEAF3061717DD479F759 /* DeviceActivityMonitor */ = {
+			isa = PBXGroup;
+			children = (
+				3FA9E3E0B17027BD1BF5CAC6 /* CaliLockActivityMonitor.swift */,
+				188AE1488EF9902B6383BC97 /* Info.plist */,
+			);
+			path = DeviceActivityMonitor;
+			sourceTree = "<group>";
+		};
+		F774A8E19F0729EE8C9F0064 = {
+			isa = PBXGroup;
+			children = (
+				60C43C07E6EFF9E7CCE6CA19 /* App */,
+				BFF9272B1A71F7A98A0C62A6 /* Extensions */,
+				3E3C9139D3069C6F8BF9601B /* Packages */,
+				A74BF1303437F89567B01AA7 /* Resources */,
+				300CA1C7B0BE8C18EBAD4928 /* ScreenTime */,
+				13478833A76FAE785A5CAA91 /* Session */,
+				14E0B597EF66C9CF47D1F610 /* Shared */,
+				8AEDE4F6B9412B99898704AA /* Sync */,
+				D29C6FBD177C756B036640BF /* UI */,
+				5E208187CC41298AE745DB58 /* Vision */,
+				B9FAE6D2FC5B73F71AD8558F /* Products */,
+			);
+			sourceTree = "<group>";
+		};
+/* End PBXGroup section */
+
+/* Begin PBXNativeTarget section */
+		4F13C417FDF124F4F2F1D1F1 /* CaliLockiOS */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 4765EE3EE97089D57CD07A4B /* Build configuration list for PBXNativeTarget "CaliLockiOS" */;
+			buildPhases = (
+				54F44708D2D7BF7686661AB0 /* Sources */,
+				F1879E9164285C2233344389 /* Resources */,
+				6465C303E2CAF891D8D9A4DB /* Frameworks */,
+				E6120EDE69BF77974103B43D /* Embed Foundation Extensions */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+				EAE88857CA22E743EDD4B4FD /* PBXTargetDependency */,
+				9780DF50F5A43F3D23E8FA17 /* PBXTargetDependency */,
+				B076848192225BB46AA022AE /* PBXTargetDependency */,
+			);
+			name = CaliLockiOS;
+			packageProductDependencies = (
+				1CE88783B836F11D11A00A3C /* CaliLockCore */,
+				B2A61A58DD187EFE0D33E526 /* CaliLockStudio */,
+			);
+			productName = CaliLockiOS;
+			productReference = 51410A9C7FE34DE40FE140DA /* CaliLockiOS.app */;
+			productType = "com.apple.product-type.application";
+		};
+		C086A845E265F87F7A2474F2 /* CaliLockDeviceActivityMonitor */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 3D811861DE743EE91374D152 /* Build configuration list for PBXNativeTarget "CaliLockDeviceActivityMonitor" */;
+			buildPhases = (
+				B8D2F6E78CFCA05655E54F8A /* Sources */,
+				7152A8E58749B1154ABB478D /* Frameworks */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			name = CaliLockDeviceActivityMonitor;
+			packageProductDependencies = (
+				8E74AB343E51AA1D55AFCF78 /* CaliLockCore */,
+			);
+			productName = CaliLockDeviceActivityMonitor;
+			productReference = 811A9A0679221BCDFECC51E2 /* CaliLockDeviceActivityMonitor.appex */;
+			productType = "com.apple.product-type.app-extension";
+		};
+		C302828C341B0251205AD77C /* CaliLockShieldAction */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = EC59AB6A12E027A56E68A3C6 /* Build configuration list for PBXNativeTarget "CaliLockShieldAction" */;
+			buildPhases = (
+				BE3C2BB3BD4F6A98F0318DAA /* Sources */,
+				F8D4E5512713438C19193E12 /* Frameworks */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			name = CaliLockShieldAction;
+			packageProductDependencies = (
+				6D9EBC10ACA1BDD49B0A37C0 /* CaliLockCore */,
+			);
+			productName = CaliLockShieldAction;
+			productReference = DE30F692E7C266B140249F68 /* CaliLockShieldAction.appex */;
+			productType = "com.apple.product-type.app-extension";
+		};
+		FADB8B5C062582529301FD85 /* CaliLockShieldConfiguration */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 2DB554ACDF6C59B1702799BA /* Build configuration list for PBXNativeTarget "CaliLockShieldConfiguration" */;
+			buildPhases = (
+				681E5D3F1B57E6B49B775357 /* Sources */,
+				25F785B95B6C94C85CAE1E81 /* Resources */,
+				32A944B6B8442DE3F5702615 /* Frameworks */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			name = CaliLockShieldConfiguration;
+			packageProductDependencies = (
+				DA6178021ADB55D0ABEF2086 /* CaliLockCore */,
+			);
+			productName = CaliLockShieldConfiguration;
+			productReference = 2CCFBE6CB0254330B644CFE2 /* CaliLockShieldConfiguration.appex */;
+			productType = "com.apple.product-type.app-extension";
+		};
+/* End PBXNativeTarget section */
+
+/* Begin PBXProject section */
+		14816A349E390D15184A2CC9 /* Project object */ = {
+			isa = PBXProject;
+			attributes = {
+				BuildIndependentTargetsInParallel = YES;
+				LastUpgradeCheck = 2720;
+				TargetAttributes = {
+				};
+			};
+			buildConfigurationList = AE4DCC9DB61F4615482094B5 /* Build configuration list for PBXProject "CaliLockiOS" */;
+			developmentRegion = en;
+			hasScannedForEncodings = 0;
+			knownRegions = (
+				Base,
+				en,
+			);
+			mainGroup = F774A8E19F0729EE8C9F0064;
+			minimizedProjectReferenceProxies = 1;
+			packageReferences = (
+				9FE276ACB2C7B8D032DAD67A /* XCLocalSwiftPackageReference "../../Packages/CaliLockCore" */,
+				29B424F9F53B52BA2395E00B /* XCLocalSwiftPackageReference "../../Packages/CaliLockStudio" */,
+			);
+			preferredProjectObjectVersion = 77;
+			productRefGroup = B9FAE6D2FC5B73F71AD8558F /* Products */;
+			projectDirPath = "";
+			projectRoot = "";
+			targets = (
+				4F13C417FDF124F4F2F1D1F1 /* CaliLockiOS */,
+				C086A845E265F87F7A2474F2 /* CaliLockDeviceActivityMonitor */,
+				FADB8B5C062582529301FD85 /* CaliLockShieldConfiguration */,
+				C302828C341B0251205AD77C /* CaliLockShieldAction */,
+			);
+		};
+/* End PBXProject section */
+
+/* Begin PBXResourcesBuildPhase section */
+		25F785B95B6C94C85CAE1E81 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				0E935663B1DBE93862025DBC /* ShieldAssets.xcassets in Resources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		F1879E9164285C2233344389 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				8A5B6DA7BC0E4A234A387498 /* Assets.xcassets in Resources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXResourcesBuildPhase section */
+
+/* Begin PBXSourcesBuildPhase section */
+		54F44708D2D7BF7686661AB0 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				1E079E3BFB182E01C7370B5D /* CaliLockAppModel.swift in Sources */,
+				1E4F461CE8D935E512B828EA /* CaliLockRootView.swift in Sources */,
+				D024FBCE59D05D89A81657F0 /* CaliLockiOSApp.swift in Sources */,
+				6188A9B2AC3DDF09BD1C573F /* CameraPosePipeline.swift in Sources */,
+				DFF895FA4C51AA98C6F36BB0 /* ChooseScreen.swift in Sources */,
+				E58ECF6987300D47D0AB5197 /* CloudKitUnlockSync.swift in Sources */,
+				95766A63D42D7C8D7F5E6944 /* DemoConfiguration.swift in Sources */,
+				3A05D33FD012D9E6AE849600 /* DemoPoseSource.swift in Sources */,
+				BB832A1AD0A660085935A224 /* DeviceActivityScheduleBuilder.swift in Sources */,
+				3FF6C438D8C3781E3595CE5C /* FloatingTabBar.swift in Sources */,
+				CA8BEBA73A1F8D4FFC8FDE2F /* LadderScreen.swift in Sources */,
+				D4265A6C9E5A8EF20B6B7166 /* LedgerScreen.swift in Sources */,
+				2EAFFB2F9D0FF09EF19E018A /* PoseFrameGovernor.swift in Sources */,
+				D3A0602B67ABEA1C3F466284 /* PoseSessionDriver.swift in Sources */,
+				911C45F6F29385084E775625 /* PoseSkeletonView.swift in Sources */,
+				BF63D8A5DF24FA950A1B9F79 /* RestAndFinishScreens.swift in Sources */,
+				3D4EC61D677303C99D0B65C6 /* ScreenModels.swift in Sources */,
+				F34E397F9A6B1CAC89BCA6D2 /* ScreenTimeManager.swift in Sources */,
+				6AD3719D26E65ABB04B23406 /* SessionFlowMachine.swift in Sources */,
+				62F700283BD3D7A252D1179D /* SessionPlanVariants.swift in Sources */,
+				7E56732D800BD7F5DC7582D7 /* SettingsScreen.swift in Sources */,
+				5B32303DE81DD4D857C03E83 /* SharedLockStore.swift in Sources */,
+				4E1C941B7BFE47C482DA15D5 /* ShieldActionResolver.swift in Sources */,
+				93A920B0E1A489BC591F8F2A /* ShieldScreen.swift in Sources */,
+				74AE3CBA5172C11147C1BD4B /* ShieldStoreController.swift in Sources */,
+				B9D099859DA4129569FBA331 /* StudioChrome.swift in Sources */,
+				8F26F1A2B3EB03FD7078347A /* TodayScreen.swift in Sources */,
+				AC451B376B25738994594600 /* WorkScreen.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		681E5D3F1B57E6B49B775357 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				589BEB9A20B0E8BA13624AFA /* CaliLockShieldConfiguration.swift in Sources */,
+				0D652DDA02A6C2678631D8C1 /* SharedLockStore.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		B8D2F6E78CFCA05655E54F8A /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				51C0FBEC507FA1C3A2792147 /* CaliLockActivityMonitor.swift in Sources */,
+				48D095EE7F44B32264E9AA24 /* DeviceActivityScheduleBuilder.swift in Sources */,
+				BBF13D11E12BB98716B03F44 /* SharedLockStore.swift in Sources */,
+				8F332C8A5134E220303B65DA /* ShieldStoreController.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		BE3C2BB3BD4F6A98F0318DAA /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				85959DBBCB4CE1CAF26A9876 /* CaliLockShieldAction.swift in Sources */,
+				E9F01646852F69F90903B1B2 /* DeviceActivityScheduleBuilder.swift in Sources */,
+				CDA9E718AB181F87F9E42507 /* SharedLockStore.swift in Sources */,
+				A4112BC46654AAF8A85F9814 /* ShieldActionResolver.swift in Sources */,
+				E858ABB24486DA074B8B1E8E /* ShieldStoreController.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXSourcesBuildPhase section */
+
+/* Begin PBXTargetDependency section */
+		9780DF50F5A43F3D23E8FA17 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = FADB8B5C062582529301FD85 /* CaliLockShieldConfiguration */;
+			targetProxy = B129886022A85438F5C1D8D4 /* PBXContainerItemProxy */;
+		};
+		B076848192225BB46AA022AE /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = C302828C341B0251205AD77C /* CaliLockShieldAction */;
+			targetProxy = 9B01098811D43DEB4E5C6441 /* PBXContainerItemProxy */;
+		};
+		EAE88857CA22E743EDD4B4FD /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = C086A845E265F87F7A2474F2 /* CaliLockDeviceActivityMonitor */;
+			targetProxy = B9DA1710BF7D61C84051206A /* PBXContainerItemProxy */;
+		};
+/* End PBXTargetDependency section */
+
+/* Begin XCBuildConfiguration section */
+		567EF455279F7F7C6CF0656D /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				APPLICATION_EXTENSION_API_ONLY = YES;
+				CODE_SIGN_ENTITLEMENTS = Extensions/ShieldConfiguration/ShieldConfiguration.entitlements;
+				INFOPLIST_FILE = Extensions/ShieldConfiguration/Info.plist;
+				IPHONEOS_DEPLOYMENT_TARGET = 18.0;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@executable_path/../../Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = com.saint.calilock.ios.ShieldConfiguration;
+				SDKROOT = iphoneos;
+				SKIP_INSTALL = YES;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Release;
+		};
+		64E6CCC983AA49BE9177D974 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				APPLICATION_EXTENSION_API_ONLY = YES;
+				CODE_SIGN_ENTITLEMENTS = Extensions/DeviceActivityMonitor/DeviceActivityMonitor.entitlements;
+				INFOPLIST_FILE = Extensions/DeviceActivityMonitor/Info.plist;
+				IPHONEOS_DEPLOYMENT_TARGET = 18.0;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@executable_path/../../Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = com.saint.calilock.ios.DeviceActivityMonitor;
+				SDKROOT = iphoneos;
+				SKIP_INSTALL = YES;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Release;
+		};
+		78D9F48E98B917E0CA36FBEF /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				APPLICATION_EXTENSION_API_ONLY = YES;
+				CODE_SIGN_ENTITLEMENTS = Extensions/ShieldAction/ShieldAction.entitlements;
+				INFOPLIST_FILE = Extensions/ShieldAction/Info.plist;
+				IPHONEOS_DEPLOYMENT_TARGET = 18.0;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@executable_path/../../Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = com.saint.calilock.ios.ShieldAction;
+				SDKROOT = iphoneos;
+				SKIP_INSTALL = YES;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Debug;
+		};
+		95AA63C3A3B91DDCF3EBFCB7 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				CLANG_ANALYZER_NONNULL = YES;
+				CLANG_ANALYZER_NUMBER_OBJECT_CONVERSION = YES_AGGRESSIVE;
+				CLANG_CXX_LANGUAGE_STANDARD = "gnu++14";
+				CLANG_CXX_LIBRARY = "libc++";
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				CLANG_ENABLE_OBJC_WEAK = YES;
+				CLANG_WARN_BLOCK_CAPTURE_AUTORELEASING = YES;
+				CLANG_WARN_BOOL_CONVERSION = YES;
+				CLANG_WARN_COMMA = YES;
+				CLANG_WARN_CONSTANT_CONVERSION = YES;
+				CLANG_WARN_DEPRECATED_OBJC_IMPLEMENTATIONS = YES;
+				CLANG_WARN_DIRECT_OBJC_ISA_USAGE = YES_ERROR;
+				CLANG_WARN_DOCUMENTATION_COMMENTS = YES;
+				CLANG_WARN_EMPTY_BODY = YES;
+				CLANG_WARN_ENUM_CONVERSION = YES;
+				CLANG_WARN_INFINITE_RECURSION = YES;
+				CLANG_WARN_INT_CONVERSION = YES;
+				CLANG_WARN_NON_LITERAL_NULL_CONVERSION = YES;
+				CLANG_WARN_OBJC_IMPLICIT_RETAIN_SELF = YES;
+				CLANG_WARN_OBJC_LITERAL_CONVERSION = YES;
+				CLANG_WARN_OBJC_ROOT_CLASS = YES_ERROR;
+				CLANG_WARN_QUOTED_INCLUDE_IN_FRAMEWORK_HEADER = YES;
+				CLANG_WARN_RANGE_LOOP_ANALYSIS = YES;
+				CLANG_WARN_STRICT_PROTOTYPES = YES;
+				CLANG_WARN_SUSPICIOUS_MOVE = YES;
+				CLANG_WARN_UNGUARDED_AVAILABILITY = YES_AGGRESSIVE;
+				CLANG_WARN_UNREACHABLE_CODE = YES;
+				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
+				COPY_PHASE_STRIP = NO;
+				CURRENT_PROJECT_VERSION = 1;
+				DEBUG_INFORMATION_FORMAT = dwarf;
+				ENABLE_STRICT_OBJC_MSGSEND = YES;
+				ENABLE_TESTABILITY = YES;
+				GCC_C_LANGUAGE_STANDARD = gnu11;
+				GCC_DYNAMIC_NO_PIC = NO;
+				GCC_NO_COMMON_BLOCKS = YES;
+				GCC_OPTIMIZATION_LEVEL = 0;
+				GCC_PREPROCESSOR_DEFINITIONS = (
+					"$(inherited)",
+					"DEBUG=1",
+				);
+				GCC_WARN_64_TO_32_BIT_CONVERSION = YES;
+				GCC_WARN_ABOUT_RETURN_TYPE = YES_ERROR;
+				GCC_WARN_UNDECLARED_SELECTOR = YES;
+				GCC_WARN_UNINITIALIZED_AUTOS = YES_AGGRESSIVE;
+				GCC_WARN_UNUSED_FUNCTION = YES;
+				GCC_WARN_UNUSED_VARIABLE = YES;
+				GENERATE_INFOPLIST_FILE = NO;
+				IPHONEOS_DEPLOYMENT_TARGET = 18.0;
+				MARKETING_VERSION = 0.1.0;
+				MTL_ENABLE_DEBUG_INFO = INCLUDE_SOURCE;
+				MTL_FAST_MATH = YES;
+				ONLY_ACTIVE_ARCH = YES;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = iphoneos;
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = DEBUG;
+				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
+				SWIFT_STRICT_CONCURRENCY = complete;
+				SWIFT_VERSION = 6.0;
+				TARGETED_DEVICE_FAMILY = 1;
+			};
+			name = Debug;
+		};
+		A75C868F1CF40F0D33374E8C /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				APPLICATION_EXTENSION_API_ONLY = YES;
+				CODE_SIGN_ENTITLEMENTS = Extensions/DeviceActivityMonitor/DeviceActivityMonitor.entitlements;
+				INFOPLIST_FILE = Extensions/DeviceActivityMonitor/Info.plist;
+				IPHONEOS_DEPLOYMENT_TARGET = 18.0;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@executable_path/../../Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = com.saint.calilock.ios.DeviceActivityMonitor;
+				SDKROOT = iphoneos;
+				SKIP_INSTALL = YES;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Debug;
+		};
+		AA34310E82BBFEA34363F4EF /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				APPLICATION_EXTENSION_API_ONLY = YES;
+				CODE_SIGN_ENTITLEMENTS = Extensions/ShieldConfiguration/ShieldConfiguration.entitlements;
+				INFOPLIST_FILE = Extensions/ShieldConfiguration/Info.plist;
+				IPHONEOS_DEPLOYMENT_TARGET = 18.0;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@executable_path/../../Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = com.saint.calilock.ios.ShieldConfiguration;
+				SDKROOT = iphoneos;
+				SKIP_INSTALL = YES;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Debug;
+		};
+		B951642A64532E7D2E329392 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
+				CODE_SIGN_ENTITLEMENTS = CaliLockiOS.entitlements;
+				CODE_SIGN_IDENTITY = "iPhone Developer";
+				ENABLE_PREVIEWS = YES;
+				INFOPLIST_FILE = Info.plist;
+				IPHONEOS_DEPLOYMENT_TARGET = 18.0;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = com.saint.calilock.ios;
+				SDKROOT = iphoneos;
+				SUPPORTS_MACCATALYST = NO;
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Debug;
+		};
+		D9527508AD6CD36DFA094282 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
+				CODE_SIGN_ENTITLEMENTS = CaliLockiOS.entitlements;
+				CODE_SIGN_IDENTITY = "iPhone Developer";
+				ENABLE_PREVIEWS = YES;
+				INFOPLIST_FILE = Info.plist;
+				IPHONEOS_DEPLOYMENT_TARGET = 18.0;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = com.saint.calilock.ios;
+				SDKROOT = iphoneos;
+				SUPPORTS_MACCATALYST = NO;
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Release;
+		};
+		E6082F552E011B62DF0AEDF7 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				CLANG_ANALYZER_NONNULL = YES;
+				CLANG_ANALYZER_NUMBER_OBJECT_CONVERSION = YES_AGGRESSIVE;
+				CLANG_CXX_LANGUAGE_STANDARD = "gnu++14";
+				CLANG_CXX_LIBRARY = "libc++";
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				CLANG_ENABLE_OBJC_WEAK = YES;
+				CLANG_WARN_BLOCK_CAPTURE_AUTORELEASING = YES;
+				CLANG_WARN_BOOL_CONVERSION = YES;
+				CLANG_WARN_COMMA = YES;
+				CLANG_WARN_CONSTANT_CONVERSION = YES;
+				CLANG_WARN_DEPRECATED_OBJC_IMPLEMENTATIONS = YES;
+				CLANG_WARN_DIRECT_OBJC_ISA_USAGE = YES_ERROR;
+				CLANG_WARN_DOCUMENTATION_COMMENTS = YES;
+				CLANG_WARN_EMPTY_BODY = YES;
+				CLANG_WARN_ENUM_CONVERSION = YES;
+				CLANG_WARN_INFINITE_RECURSION = YES;
+				CLANG_WARN_INT_CONVERSION = YES;
+				CLANG_WARN_NON_LITERAL_NULL_CONVERSION = YES;
+				CLANG_WARN_OBJC_IMPLICIT_RETAIN_SELF = YES;
+				CLANG_WARN_OBJC_LITERAL_CONVERSION = YES;
+				CLANG_WARN_OBJC_ROOT_CLASS = YES_ERROR;
+				CLANG_WARN_QUOTED_INCLUDE_IN_FRAMEWORK_HEADER = YES;
+				CLANG_WARN_RANGE_LOOP_ANALYSIS = YES;
+				CLANG_WARN_STRICT_PROTOTYPES = YES;
+				CLANG_WARN_SUSPICIOUS_MOVE = YES;
+				CLANG_WARN_UNGUARDED_AVAILABILITY = YES_AGGRESSIVE;
+				CLANG_WARN_UNREACHABLE_CODE = YES;
+				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
+				COPY_PHASE_STRIP = NO;
+				CURRENT_PROJECT_VERSION = 1;
+				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
+				ENABLE_NS_ASSERTIONS = NO;
+				ENABLE_STRICT_OBJC_MSGSEND = YES;
+				GCC_C_LANGUAGE_STANDARD = gnu11;
+				GCC_NO_COMMON_BLOCKS = YES;
+				GCC_WARN_64_TO_32_BIT_CONVERSION = YES;
+				GCC_WARN_ABOUT_RETURN_TYPE = YES_ERROR;
+				GCC_WARN_UNDECLARED_SELECTOR = YES;
+				GCC_WARN_UNINITIALIZED_AUTOS = YES_AGGRESSIVE;
+				GCC_WARN_UNUSED_FUNCTION = YES;
+				GCC_WARN_UNUSED_VARIABLE = YES;
+				GENERATE_INFOPLIST_FILE = NO;
+				IPHONEOS_DEPLOYMENT_TARGET = 18.0;
+				MARKETING_VERSION = 0.1.0;
+				MTL_ENABLE_DEBUG_INFO = NO;
+				MTL_FAST_MATH = YES;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = iphoneos;
+				SWIFT_COMPILATION_MODE = wholemodule;
+				SWIFT_OPTIMIZATION_LEVEL = "-O";
+				SWIFT_STRICT_CONCURRENCY = complete;
+				SWIFT_VERSION = 6.0;
+				TARGETED_DEVICE_FAMILY = 1;
+			};
+			name = Release;
+		};
+		EA41132A3AE5900F5C6F3573 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				APPLICATION_EXTENSION_API_ONLY = YES;
+				CODE_SIGN_ENTITLEMENTS = Extensions/ShieldAction/ShieldAction.entitlements;
+				INFOPLIST_FILE = Extensions/ShieldAction/Info.plist;
+				IPHONEOS_DEPLOYMENT_TARGET = 18.0;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@executable_path/../../Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = com.saint.calilock.ios.ShieldAction;
+				SDKROOT = iphoneos;
+				SKIP_INSTALL = YES;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Release;
+		};
+/* End XCBuildConfiguration section */
+
+/* Begin XCConfigurationList section */
+		2DB554ACDF6C59B1702799BA /* Build configuration list for PBXNativeTarget "CaliLockShieldConfiguration" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				AA34310E82BBFEA34363F4EF /* Debug */,
+				567EF455279F7F7C6CF0656D /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Debug;
+		};
+		3D811861DE743EE91374D152 /* Build configuration list for PBXNativeTarget "CaliLockDeviceActivityMonitor" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				A75C868F1CF40F0D33374E8C /* Debug */,
+				64E6CCC983AA49BE9177D974 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Debug;
+		};
+		4765EE3EE97089D57CD07A4B /* Build configuration list for PBXNativeTarget "CaliLockiOS" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				B951642A64532E7D2E329392 /* Debug */,
+				D9527508AD6CD36DFA094282 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Debug;
+		};
+		AE4DCC9DB61F4615482094B5 /* Build configuration list for PBXProject "CaliLockiOS" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				95AA63C3A3B91DDCF3EBFCB7 /* Debug */,
+				E6082F552E011B62DF0AEDF7 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Debug;
+		};
+		EC59AB6A12E027A56E68A3C6 /* Build configuration list for PBXNativeTarget "CaliLockShieldAction" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				78D9F48E98B917E0CA36FBEF /* Debug */,
+				EA41132A3AE5900F5C6F3573 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Debug;
+		};
+/* End XCConfigurationList section */
+
+/* Begin XCLocalSwiftPackageReference section */
+		29B424F9F53B52BA2395E00B /* XCLocalSwiftPackageReference "../../Packages/CaliLockStudio" */ = {
+			isa = XCLocalSwiftPackageReference;
+			relativePath = ../../Packages/CaliLockStudio;
+		};
+		9FE276ACB2C7B8D032DAD67A /* XCLocalSwiftPackageReference "../../Packages/CaliLockCore" */ = {
+			isa = XCLocalSwiftPackageReference;
+			relativePath = ../../Packages/CaliLockCore;
+		};
+/* End XCLocalSwiftPackageReference section */
+
+/* Begin XCSwiftPackageProductDependency section */
+		1CE88783B836F11D11A00A3C /* CaliLockCore */ = {
+			isa = XCSwiftPackageProductDependency;
+			productName = CaliLockCore;
+		};
+		6D9EBC10ACA1BDD49B0A37C0 /* CaliLockCore */ = {
+			isa = XCSwiftPackageProductDependency;
+			productName = CaliLockCore;
+		};
+		8E74AB343E51AA1D55AFCF78 /* CaliLockCore */ = {
+			isa = XCSwiftPackageProductDependency;
+			productName = CaliLockCore;
+		};
+		B2A61A58DD187EFE0D33E526 /* CaliLockStudio */ = {
+			isa = XCSwiftPackageProductDependency;
+			productName = CaliLockStudio;
+		};
+		DA6178021ADB55D0ABEF2086 /* CaliLockCore */ = {
+			isa = XCSwiftPackageProductDependency;
+			productName = CaliLockCore;
+		};
+/* End XCSwiftPackageProductDependency section */
+	};
+	rootObject = 14816A349E390D15184A2CC9 /* Project object */;
+}

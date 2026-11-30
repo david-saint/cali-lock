@@ -58,11 +58,22 @@ for bundle in "${BIN_DIR}"/*.bundle; do
 done
 shopt -u nullglob
 
-# Ad-hoc sign locally ($0 Apple Developer requirement) with direct non-sandboxed entitlements.
+# Sign with Developer ID / Apple Development + CloudKit entitlements when CODESIGN_IDENTITY is provided;
+# otherwise ad-hoc sign locally ($0 Apple Developer requirement) with direct non-sandboxed entitlements.
 if command -v codesign >/dev/null 2>&1; then
-  codesign --force --deep --sign - \
-    --entitlements "${APP_PKG_DIR}/CaliLockMac.entitlements" \
-    "${APP_BUNDLE}"
+  if [[ -n "${CODESIGN_IDENTITY:-}" ]]; then
+    if [[ -n "${PROVISIONING_PROFILE:-}" && -f "${PROVISIONING_PROFILE}" ]]; then
+      cp "${PROVISIONING_PROFILE}" "${CONTENTS_DIR}/embedded.provisionprofile"
+    fi
+    ENTITLEMENTS_FILE="${APP_PKG_DIR}/CaliLockMac-CloudKit.entitlements"
+    codesign --force --deep --options runtime --sign "${CODESIGN_IDENTITY}" \
+      --entitlements "${ENTITLEMENTS_FILE}" \
+      "${APP_BUNDLE}"
+  else
+    codesign --force --deep --sign - \
+      --entitlements "${APP_PKG_DIR}/CaliLockMac.entitlements" \
+      "${APP_BUNDLE}"
+  fi
 fi
 
 echo "Assembled ${APP_BUNDLE}"
