@@ -63,16 +63,21 @@ public enum SessionPlanVariants {
         )
     }
 
-    /// "Dead bug · bridge" style summary of a plan's distinct moves (at most three).
-    public static func summary(of plan: WorkoutPlan) -> String {
+    /// "Dead bug · bridge" style summary of a plan's distinct moves (at most three). `leadingWith` names moves to
+    /// list first, so a surface's tile leads with what makes it different (Floor: its mat moves).
+    public static func summary(of plan: WorkoutPlan, leadingWith leading: Set<String> = []) -> String {
         var seen: [String] = []
-        for station in plan.stations {
+        let ordered = plan.stations.filter { leading.contains($0.exerciseId) } + plan.stations.filter { !leading.contains($0.exerciseId) }
+        for station in ordered {
             let name = ExerciseCopy.shortName(for: station.exerciseId, fallback: station.exerciseName).lowercased()
             if !seen.contains(name) { seen.append(name) }
         }
         guard let first = seen.first else { return "" }
         let rest = seen.dropFirst().prefix(2)
-        return ([first.prefix(1).uppercased() + first.dropFirst()] + rest).joined(separator: " · ")
+        // Lines wrap only between moves: names keep their spaces, and each dot stays with the move before it.
+        return ([first.prefix(1).uppercased() + first.dropFirst()] + rest)
+            .map { $0.replacingOccurrences(of: " ", with: "\u{00A0}") }
+            .joined(separator: "\u{00A0}· ")
     }
 
     private static func replacement(

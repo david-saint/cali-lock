@@ -94,8 +94,9 @@ struct PoseAndPlanTests {
         ], totalDurationSeconds: 600)
         let floor = SessionPlanVariants.plan(standingBase, for: .floor, catalog: Fixture.catalog)
         #expect(floor.stations.map(\.exerciseId) == ["glute_bridge_t2", "march_shoulder_rolls_t1"])
-        #expect(SessionPlanVariants.summary(of: base) == "Dead bug · bridge · box squat")
-        #expect(SessionPlanVariants.summary(of: standing) == "March · hip hinge · box squat")
+        #expect(SessionPlanVariants.summary(of: base).replacingOccurrences(of: "\u{00A0}", with: " ") == "Dead bug · bridge · box squat")
+        #expect(SessionPlanVariants.summary(of: standing).replacingOccurrences(of: "\u{00A0}", with: " ") == "March · hip hinge · box squat")
+        #expect(SessionPlanVariants.summary(of: base, leadingWith: ["squat_box_t1"]).hasPrefix("Box\u{00A0}squat"))
     }
 
     @Test("Ignition's round stays all different moves on either surface, and logs only its split")

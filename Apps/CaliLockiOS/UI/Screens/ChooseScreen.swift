@@ -98,7 +98,13 @@ struct ChooseScreen: View {
                     .offset(y: -66)
                 VStack(alignment: .leading, spacing: 4) {
                     Text(surface.title).posterStyle(28)
-                    Text(plan.map(SessionPlanVariants.summary(of:)) ?? "")
+                    Text(plan.map { plan in
+                        // Floor leads with its mat moves, so the two tiles show what actually differs.
+                        let mat = surface == .floor
+                            ? Set(plan.stations.map(\.exerciseId).filter { catalog.exercise(withID: $0)?.requiresFloorMat == true })
+                            : []
+                        return SessionPlanVariants.summary(of: plan, leadingWith: mat)
+                    } ?? "")
                         .font(StudioType.ui(13, weight: .regular))
                         .foregroundStyle(StudioPalette.boneSecondary)
                         .lineLimit(2, reservesSpace: true)
