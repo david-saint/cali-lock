@@ -820,6 +820,10 @@ public struct CaliLockPersistedState: Codable, Sendable, Equatable {
     public var pauseLog: [PauseLogEntry]
     /// When the app last started, so a relaunch later the same day can be told apart from the day's first launch.
     public var lastLaunchAt: Date?
+    /// Cross-device completion token clearance horizon (iPhone completion keeps Mac clear until this time).
+    public var remoteClearedUntil: Date?
+    /// Recent completion token IDs already applied or published (capped at 64) to block replay across relaunches.
+    public var appliedUnlockTokenIds: [UUID]
 
     public init(
         profile: UserProgressionProfile = UserProgressionProfile(),
@@ -827,7 +831,9 @@ public struct CaliLockPersistedState: Codable, Sendable, Equatable {
         lastSessionEndedAt: Date? = nil,
         snoozedUntil: Date? = nil,
         pauseLog: [PauseLogEntry] = [],
-        lastLaunchAt: Date? = nil
+        lastLaunchAt: Date? = nil,
+        remoteClearedUntil: Date? = nil,
+        appliedUnlockTokenIds: [UUID] = []
     ) {
         self.profile = profile
         self.preferences = preferences
@@ -835,6 +841,8 @@ public struct CaliLockPersistedState: Codable, Sendable, Equatable {
         self.snoozedUntil = snoozedUntil
         self.pauseLog = pauseLog
         self.lastLaunchAt = lastLaunchAt
+        self.remoteClearedUntil = remoteClearedUntil
+        self.appliedUnlockTokenIds = Array(appliedUnlockTokenIds.suffix(64))
     }
 
     /// Tolerant decoding: only `profile` is required; every other key falls back to its default, so a
@@ -851,6 +859,10 @@ public struct CaliLockPersistedState: Codable, Sendable, Equatable {
         self.pauseLog = (try? container.decodeIfPresent([LossyElement<PauseLogEntry>].self, forKey: .pauseLog))?
             .compactMap(\.value) ?? []
         self.lastLaunchAt = try container.decodeIfPresent(Date.self, forKey: .lastLaunchAt)
+        self.remoteClearedUntil = try container.decodeIfPresent(Date.self, forKey: .remoteClearedUntil)
+        let decodedTokenIds = (try? container.decodeIfPresent([LossyElement<UUID>].self, forKey: .appliedUnlockTokenIds))?
+            .compactMap(\.value) ?? []
+        self.appliedUnlockTokenIds = Array(decodedTokenIds.suffix(64))
     }
 }
 

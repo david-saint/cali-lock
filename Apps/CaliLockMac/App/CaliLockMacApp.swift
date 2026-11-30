@@ -4,10 +4,30 @@ import CaliLockMacKit
 import SwiftUI
 
 /// Hard safety backstop ensuring kiosk lock windows, `PresentationOptions`,
-/// camera capture, Bonjour discovery, and audio coaching always tear down cleanly on exit.
+/// camera capture, Bonjour discovery, and audio coaching always tear down cleanly on exit,
+/// plus CloudKit silent-push forwarding for cross-device unlock sync.
 @MainActor
 final class CaliLockAppDelegate: NSObject, NSApplicationDelegate {
     static var sharedCoordinator: AppSessionCoordinator?
+
+    func applicationDidFinishLaunching(_ notification: Notification) {
+        #if canImport(CloudKit)
+        if CloudKitUnlockSync.hasCloudKitEntitlement() {
+            NSApplication.shared.registerForRemoteNotifications()
+        }
+        #endif
+        Self.sharedCoordinator?.handleApplicationDidBecomeActive()
+    }
+
+    func applicationDidBecomeActive(_ notification: Notification) {
+        Self.sharedCoordinator?.handleApplicationDidBecomeActive()
+    }
+
+    func application(_ application: NSApplication, didReceiveRemoteNotification userInfo: [String: Any]) {
+        Task {
+            await Self.sharedCoordinator?.handleRemoteNotification()
+        }
+    }
 
     func applicationWillTerminate(_ notification: Notification) {
         Self.sharedCoordinator?.shutdownForTermination()

@@ -1,5 +1,12 @@
 import Foundation
 
+// MARK: - Sync identifiers
+
+/// Shared CloudKit identifiers used by macOS and iOS unlock sync.
+public enum UnlockSyncConstants {
+    public static let cloudKitContainer = "iCloud.com.saint.calilock"
+}
+
 // MARK: - Transport-neutral record values
 
 /// One field of a `WorkoutCompletionToken` record, limited to the scalar types CloudKit stores natively.

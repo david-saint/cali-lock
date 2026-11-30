@@ -32,7 +32,8 @@ let package = Package(
                 "Tests",
                 "Scripts",
                 "Info.plist",
-                "CaliLockMac.entitlements"
+                "CaliLockMac.entitlements",
+                "CaliLockMac-CloudKit.entitlements"
             ],
             sources: [
                 "Audio",

@@ -4,7 +4,7 @@ import Foundation
 /// Identifiers shared by the app and its three Screen Time extensions.
 public enum CaliLockAppGroup {
     public static let identifier = "group.com.saint.calilock"
-    public static let cloudKitContainer = "iCloud.com.saint.calilock"
+    public static let cloudKitContainer = UnlockSyncConstants.cloudKitContainer
     /// Name of the `ManagedSettingsStore` every target writes the shield to.
     public static let managedSettingsStoreName = "calilock.lock"
 

@@ -47,6 +47,10 @@ public final class AppSessionCoordinator {
     public private(set) var preferences: CaliLockAppPreferences
     public private(set) var lastSessionEndedAt: Date?
     public private(set) var snoozedUntil: Date?
+    /// Cross-device completion token clearance horizon (iPhone completion keeps Mac clear until this time).
+    public private(set) var remoteClearedUntil: Date?
+    /// Recent completion token IDs already applied or published (capped at 64) to block replay.
+    public private(set) var appliedUnlockTokenIds: [UUID]
     /// Proactive "Pause 1h" events (persisted in `CaliLockPersistedState.pauseLog`, pruned to 60 days).
     public private(set) var pauseLog: [PauseLogEntry]
     /// Non-nil while a proactive pause is active ("Paused until 4:10 PM").
@@ -130,6 +134,8 @@ public final class AppSessionCoordinator {
     private let audioCoach: any AudioCoaching
     private let ttsSecretStore: any TTSSecretStoring
     private let watchPairingStore: any WatchLANPairingProviding
+    private let unlockTokenSync: (any UnlockTokenSyncing)?
+    private let unlockClearingPolicy: UnlockClearingPolicy
     private let nowProvider: @Sendable () -> Date
     private let monotonicNowProvider: @Sendable () -> TimeInterval
     private let calendar: Calendar
@@ -200,6 +206,14 @@ public final class AppSessionCoordinator {
     @ObservationIgnored private let headsUpActivity = TickActivityHandle()
     /// Work seconds a set ran on its timer because no sensor could count it (camera off, no live Watch).
     @ObservationIgnored private var timedWorkSeconds = 0
+    /// When the current Mac kiosk lock engaged, or `nil` while unlocked (used by `UnlockClearingPolicy`).
+    @ObservationIgnored private var lockEngagedAt: Date?
+    @ObservationIgnored private var unlockSyncListenerTask: Task<Void, Never>?
+    @ObservationIgnored private var unlockSyncCatchUpTask: Task<Void, Never>?
+    @ObservationIgnored private var lastUnlockSyncCatchUpAt: Date?
+
+    /// While locked, fall back to polling CloudKit at this cadence in case macOS drops a silent push.
+    static let lockedUnlockSyncPollSeconds: TimeInterval = 15
 
     /// An unlocked-tick gap at least this long counts as sleep: the next due lock gets a fresh guard.
     static let sleepGapSeconds: TimeInterval = 600
@@ -229,6 +243,8 @@ public final class AppSessionCoordinator {
         audioCoach: any AudioCoaching,
         ttsSecretStore: any TTSSecretStoring = KeychainSecretStore(),
         watchPairingStore: any WatchLANPairingProviding = KeychainWatchLANPairingStore(),
+        unlockTokenSync: (any UnlockTokenSyncing)? = nil,
+        unlockClearingPolicy: UnlockClearingPolicy = UnlockClearingPolicy(),
         nowProvider: @escaping @Sendable () -> Date = Date.init,
         monotonicNowProvider: @escaping @Sendable () -> TimeInterval = { ProcessInfo.processInfo.systemUptime },
         calendar: Calendar = .autoupdatingCurrent,
@@ -261,6 +277,8 @@ public final class AppSessionCoordinator {
         self.audioCoach = audioCoach
         self.ttsSecretStore = ttsSecretStore
         self.watchPairingStore = watchPairingStore
+        self.unlockTokenSync = unlockTokenSync
+        self.unlockClearingPolicy = unlockClearingPolicy
         self.isWatchPaired = watchPairingStore.loadCredential() != nil
         self.nowProvider = nowProvider
         self.monotonicNowProvider = monotonicNowProvider
@@ -285,6 +303,8 @@ public final class AppSessionCoordinator {
         self.preferences = loadedState.preferences
         self.lastSessionEndedAt = loadedState.lastSessionEndedAt
         self.snoozedUntil = loadedState.snoozedUntil
+        self.remoteClearedUntil = loadedState.remoteClearedUntil
+        self.appliedUnlockTokenIds = loadedState.appliedUnlockTokenIds
 
         let prefersStanding = !loadedState.profile.equipment.hasFloorMat
         self.preferStandingQuiet = prefersStanding
@@ -309,6 +329,7 @@ public final class AppSessionCoordinator {
             now: resolvedLaunchedAt,
             lastSessionEndedAt: loadedState.lastSessionEndedAt,
             snoozedUntil: loadedState.snoozedUntil,
+            remoteClearedUntil: loadedState.remoteClearedUntil,
             launchedAt: .distantPast,
             lockWasOverdueAtLaunch: false,
             pauseLog: restoredPauseLog,
@@ -323,6 +344,7 @@ public final class AppSessionCoordinator {
             now: initialNow,
             lastSessionEndedAt: loadedState.lastSessionEndedAt,
             snoozedUntil: loadedState.snoozedUntil,
+            remoteClearedUntil: loadedState.remoteClearedUntil,
             launchedAt: resolvedLaunchedAt,
             lockWasOverdueAtLaunch: lockWasOverdueAtLaunch,
             pauseLog: restoredPauseLog,
@@ -358,11 +380,24 @@ public final class AppSessionCoordinator {
     }
 
     /// Production convenience initializer wiring real macOS services (`KioskLockController`,
-    /// `ActiveCallDetector`, `LaunchAgentInstaller`, `VisionPosePipeline`, `WatchLANReceiver`, `AudioCoach`).
+    /// `ActiveCallDetector`, `LaunchAgentInstaller`, `VisionPosePipeline`, `WatchLANReceiver`, `AudioCoach`,
+    /// and `CloudKitUnlockSync` when signed with CloudKit entitlements).
     public convenience init() {
         let store = CaliLockSettingsStore(fileURL: CaliLockSettingsStore.defaultApplicationSupportURL())
         let initialPrefs = store.loadPreferences()
         let secretStore = KeychainSecretStore()
+        let unlockSync: (any UnlockTokenSyncing)?
+        #if canImport(CloudKit)
+        if CloudKitUnlockSync.hasCloudKitEntitlement() {
+            let cloud = CloudKitUnlockSync()
+            unlockSync = cloud
+            Task { try? await cloud.ensureSubscription() }
+        } else {
+            unlockSync = nil
+        }
+        #else
+        unlockSync = nil
+        #endif
         self.init(
             catalog: nil,
             progressionEngine: ProgressionEngine(),
@@ -379,6 +414,7 @@ public final class AppSessionCoordinator {
                 secretStore: secretStore
             ),
             ttsSecretStore: secretStore,
+            unlockTokenSync: unlockSync,
             victorySoundPlayer: VictorySoundPlayer(),
             autoStartScheduler: true
         )
@@ -595,8 +631,9 @@ public final class AppSessionCoordinator {
     // MARK: - Scheduler Lifecycle
 
     /// Starts the 1 Hz background scheduler loop driving call detection, heads-up warnings,
-    /// automatic lock engagement, and active rest/workout timers.
+    /// automatic lock engagement, active rest/workout timers, and cross-device unlock sync.
     public func startScheduler() {
+        startUnlockSyncIfNeeded()
         guard schedulerTask == nil else { return }
         schedulerTask = Task { [weak self] in
             while !Task.isCancelled {
@@ -611,10 +648,11 @@ public final class AppSessionCoordinator {
         }
     }
 
-    /// Stops the 1 Hz scheduler loop without unlocking an active session.
+    /// Stops the 1 Hz scheduler loop and unlock-sync background tasks without unlocking an active session.
     public func stopScheduler() {
         schedulerTask?.cancel()
         schedulerTask = nil
+        stopUnlockSync()
         holdTickActivity(false)
     }
 
@@ -642,6 +680,7 @@ public final class AppSessionCoordinator {
         if isLocked {
             advanceWorkoutTick()
             publishWatchCue(at: now)
+            scheduleUnlockSyncCatchUpIfDue(at: now)
             return
         }
 
@@ -653,6 +692,9 @@ public final class AppSessionCoordinator {
         }
         if gap >= Self.sleepGapSeconds {
             headsUpGuardFloor = nil
+        }
+        if gap >= 60 {
+            scheduleUnlockSyncCatchUpIfDue(at: now, force: true)
         }
         lastUnlockedTickAt = now
         expirePauseIfNeeded(at: now)
@@ -784,6 +826,7 @@ public final class AppSessionCoordinator {
         audioCoach.configuration = preferences.audioCoach
 
         isLocked = true
+        lockEngagedAt = now
         kioskController.lock { [weak self] _, isPrimary in
             guard let self else {
                 return AnyView(SecondaryDisplayLockView(coordinator: nil))
@@ -1253,6 +1296,125 @@ public final class AppSessionCoordinator {
             watchPairingError = nil
         } catch {
             watchPairingError = error.localizedDescription
+        }
+    }
+
+    // MARK: - Cross-Device Unlock Sync
+
+    /// `true` when cross-device unlock token sync (CloudKit or an injected adapter) is configured.
+    public var isUnlockSyncEnabled: Bool {
+        unlockTokenSync != nil
+    }
+
+    /// Starts observing `unlockTokenSync.tokenUpdates()` and performs an initial catch-up fetch.
+    public func startUnlockSyncIfNeeded() {
+        guard let sync = unlockTokenSync, unlockSyncListenerTask == nil else { return }
+        unlockSyncListenerTask = Task { [weak self] in
+            let updates = await sync.tokenUpdates()
+            for await token in updates {
+                guard !Task.isCancelled else { break }
+                self?.applyRemoteUnlockToken(token)
+            }
+        }
+        scheduleUnlockSyncCatchUpIfDue(at: nowProvider(), force: true)
+    }
+
+    /// Cancels unlock-sync listener and catch-up tasks.
+    public func stopUnlockSync() {
+        unlockSyncListenerTask?.cancel()
+        unlockSyncListenerTask = nil
+        unlockSyncCatchUpTask?.cancel()
+        unlockSyncCatchUpTask = nil
+    }
+
+    /// Foreground hook from `NSApplicationDelegate`: pulls any completion tokens earned while away.
+    public func handleApplicationDidBecomeActive() {
+        scheduleUnlockSyncCatchUpIfDue(at: nowProvider(), force: true)
+    }
+
+    /// Silent-push hook from `NSApplicationDelegate`: ingests a CloudKit notification and catches up.
+    public func handleRemoteNotification() async {
+        #if canImport(CloudKit)
+        if let cloud = unlockTokenSync as? CloudKitUnlockSync {
+            await cloud.ingestRemoteNotification(now: nowProvider())
+        }
+        #endif
+        await catchUpUnlockSync()
+    }
+
+    /// Fetches tokens completed within the last 6 hours and applies any valid unseen ones.
+    public func catchUpUnlockSync(at date: Date? = nil) async {
+        guard let sync = unlockTokenSync else { return }
+        let now = date ?? nowProvider()
+        lastUnlockSyncCatchUpAt = now
+        let since = now.addingTimeInterval(-6 * 3_600)
+        guard let tokens = try? await sync.fetchTokens(completedSince: since) else { return }
+        for token in tokens {
+            applyRemoteUnlockToken(token)
+        }
+    }
+
+    /// Evaluates an incoming `WorkoutCompletionToken` (typically from iPhone) against `UnlockClearingPolicy`
+    /// and clears an active Mac lock / advances the local schedule when valid.
+    @discardableResult
+    public func applyRemoteUnlockToken(_ token: WorkoutCompletionToken) -> UnlockClearDecision {
+        let now = nowProvider()
+        let decision = unlockClearingPolicy.decision(
+            for: token,
+            now: now,
+            lockEngagedAt: lockEngagedAt,
+            appliedTokenIds: Set(appliedUnlockTokenIds)
+        )
+        guard case let .clear(until) = decision else {
+            return decision
+        }
+
+        recordAppliedUnlockToken(token.id)
+        remoteClearedUntil = max(remoteClearedUntil ?? until, until)
+        lastSessionEndedAt = max(lastSessionEndedAt ?? token.completedAt, token.completedAt)
+        lastCompletionToken = token
+        snoozedUntil = nil
+        headsUpGuardFloor = nil
+        headsUpObservedAt = nil
+        lastAnnouncedHeadsUpTriggerDate = nil
+        markPauseDeferredSessionCompleted(at: now)
+        persistState()
+
+        let source = token.sourceDeviceName.trimmingCharacters(in: .whitespacesAndNewlines)
+        let sourceLabel = source.isEmpty ? "another device" : source
+        if isLocked, celebration == nil {
+            teardownActiveSession(stopSpeech: true, unlockKiosk: true, animatedUnlock: true)
+            audioCoach.speakImmediate("Unlocked from \(sourceLabel).")
+            statusMessage = "Unlocked — workout completed on \(sourceLabel)."
+        } else if !isLocked {
+            statusMessage = "Reset completed on \(sourceLabel)."
+        }
+
+        refreshScheduleSnapshot(at: now)
+        syncWatchLinkWithSchedule(at: now)
+        holdTickActivity(isLocked || scheduleDecision.action == .headsUp || headsUpGuardFloor != nil)
+        return decision
+    }
+
+    private func scheduleUnlockSyncCatchUpIfDue(at now: Date, force: Bool = false) {
+        guard unlockTokenSync != nil, unlockSyncCatchUpTask == nil else { return }
+        if !force,
+           let last = lastUnlockSyncCatchUpAt,
+           now.timeIntervalSince(last) < Self.lockedUnlockSyncPollSeconds {
+            return
+        }
+        lastUnlockSyncCatchUpAt = now
+        unlockSyncCatchUpTask = Task { [weak self] in
+            defer { self?.unlockSyncCatchUpTask = nil }
+            await self?.catchUpUnlockSync()
+        }
+    }
+
+    private func recordAppliedUnlockToken(_ id: UUID) {
+        guard !appliedUnlockTokenIds.contains(id) else { return }
+        appliedUnlockTokenIds.append(id)
+        if appliedUnlockTokenIds.count > 64 {
+            appliedUnlockTokenIds = Array(appliedUnlockTokenIds.suffix(64))
         }
     }
 
@@ -1824,7 +1986,11 @@ public final class AppSessionCoordinator {
         )
 
         markPauseDeferredSessionCompleted(at: now)
+        recordAppliedUnlockToken(token.id)
         persistState()
+        if let unlockTokenSync {
+            Task { try? await unlockTokenSync.publish(token) }
+        }
 
         let durationSeconds = Self.seconds(of: celebrationDuration)
         let summary = SessionCelebration(
@@ -1919,6 +2085,7 @@ public final class AppSessionCoordinator {
         }
 
         isLocked = false
+        lockEngagedAt = nil
         activePlan = nil
         currentStationIndex = 0
         stationPhase = .work
@@ -1966,6 +2133,7 @@ public final class AppSessionCoordinator {
             now: now,
             lastSessionEndedAt: lastSessionEndedAt,
             snoozedUntil: snoozedUntil,
+            remoteClearedUntil: remoteClearedUntil,
             launchedAt: launchedAt,
             lockWasOverdueAtLaunch: lockWasOverdueAtLaunch,
             pauseLog: pauseLog,
@@ -1982,6 +2150,7 @@ public final class AppSessionCoordinator {
         now: Date,
         lastSessionEndedAt: Date?,
         snoozedUntil: Date?,
+        remoteClearedUntil: Date? = nil,
         launchedAt: Date,
         lockWasOverdueAtLaunch: Bool,
         pauseLog: [PauseLogEntry],
@@ -2001,6 +2170,7 @@ public final class AppSessionCoordinator {
                 pauseLog: pauseLog,
                 headsUpGuardFloor: headsUpGuardFloor,
                 snoozedUntil: snoozedUntil,
+                remoteClearedUntil: remoteClearedUntil,
                 now: now,
                 calendar: calendar
             ),
@@ -2011,7 +2181,7 @@ public final class AppSessionCoordinator {
 
     /// Latest of: launch + one interval (never lock on launch; capped at `relaunchGraceSeconds` when a lock was
     /// already overdue, and at an active snooze so relaunching during a snooze cannot bypass snooze expiry), the
-    /// pause floor (pause end + heads-up), and the heads-up guard.
+    /// pause floor (pause end + heads-up), the heads-up guard, and any cross-device completion token clearance.
     static func schedulingFloor(
         launchedAt: Date,
         lockWasOverdueAtLaunch: Bool = false,
@@ -2019,6 +2189,7 @@ public final class AppSessionCoordinator {
         pauseLog: [PauseLogEntry],
         headsUpGuardFloor: Date?,
         snoozedUntil: Date? = nil,
+        remoteClearedUntil: Date? = nil,
         now: Date,
         calendar: Calendar
     ) -> Date {
@@ -2032,6 +2203,9 @@ public final class AppSessionCoordinator {
         }
         if let headsUpGuardFloor {
             floor = max(floor, headsUpGuardFloor)
+        }
+        if let remoteClearedUntil {
+            floor = max(floor, remoteClearedUntil)
         }
         return floor
     }
@@ -2127,7 +2301,9 @@ public final class AppSessionCoordinator {
             lastSessionEndedAt: lastSessionEndedAt,
             snoozedUntil: snoozedUntil,
             pauseLog: pauseLog,
-            lastLaunchAt: launchedAt
+            lastLaunchAt: launchedAt,
+            remoteClearedUntil: remoteClearedUntil,
+            appliedUnlockTokenIds: appliedUnlockTokenIds
         )
         try? settingsStore.saveState(state)
     }
