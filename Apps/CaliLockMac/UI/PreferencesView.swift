@@ -12,8 +12,8 @@ public enum PreferencesTab: String, CaseIterable, Hashable, Sendable {
         switch self {
         case .schedule: "Schedule"
         case .equipment: "Equipment"
-        case .sensorsAndAudio: "Sensors & Audio"
-        case .emergencyValve: "Emergency Valve"
+        case .sensorsAndAudio: "Sensors & audio"
+        case .emergencyValve: "Emergency valve"
         }
     }
 
@@ -45,7 +45,9 @@ public struct PreferencesView: View {
         VStack(spacing: 0) {
             PreferencesToolbarStrip(selectedTab: $selectedTab)
 
-            Divider()
+            Rectangle()
+                .fill(DirectionCTheme.hairline)
+                .frame(height: 1)
 
             Group {
                 switch selectedTab {
@@ -62,99 +64,173 @@ public struct PreferencesView: View {
             .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
         .frame(minWidth: 600, idealWidth: 640, minHeight: 580, idealHeight: 620)
-        .background(Color(nsColor: .windowBackgroundColor))
+        .foregroundStyle(DirectionCTheme.bone)
+        .tint(DirectionCTheme.volt)
+        .formStyle(PrefsFormStyle())
+        .labeledContentStyle(PrefsRowStyle())
+        .toggleStyle(PrefsSwitchRow())
+        .background(DirectionCTheme.ground)
+        .background(StudioWindowChrome())
+        .environment(\.colorScheme, .dark)
+        .preferredColorScheme(.dark)
     }
 }
 
+// MARK: - Studio Black form chrome
+
+/// Sections sit straight on the ground: a header one step above the rows, a hairline over each row, no card fills.
+private struct PrefsFormStyle: FormStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        // ScrollView keeps a 17 pt indicator gutter on the right once content overflows; laying the page out at the
+        // full width keeps both margins 32 pt and lets the scroller float over the right one, as the grouped Form did.
+        GeometryReader { proxy in
+            ScrollView {
+                VStack(alignment: .leading, spacing: 32) {
+                    ForEach(sections: configuration.content) { section in
+                        VStack(alignment: .leading, spacing: 0) {
+                            section.header
+                                .font(.system(size: 15, weight: .semibold))
+                                .padding(.bottom, 10)
+                            ForEach(subviews: section.content) { row in
+                                Rectangle().fill(DirectionCTheme.hairline).frame(height: 1)
+                                // One 24 pt control height for every single-line row, so toggles, pop-ups and steppers
+                                // share one pitch; taller rows grow from it.
+                                row
+                                    .frame(maxWidth: .infinity, minHeight: 24, alignment: .leading)
+                                    .padding(.vertical, 10)
+                            }
+                            if !section.footer.isEmpty {
+                                section.footer
+                                    .prefsCaption()
+                                    .padding(.top, 8)
+                                    // The last row's 10 pt inset, so a footer-ended section sits as far from the next one.
+                                    .padding(.bottom, 10)
+                            }
+                        }
+                    }
+                }
+                .padding(.horizontal, 32)
+                .padding(.vertical, 28)
+                .frame(width: proxy.size.width)
+            }
+        }
+    }
+}
+
+/// Label on the leading edge, value or control on the trailing edge, sharing a baseline. Content keeps its own
+/// colour (a foregroundStyle here would dim TextField text).
+private struct PrefsRowStyle: LabeledContentStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        HStack(alignment: .firstTextBaseline) {
+            configuration.label.modifier(PrefsDimsWhenDisabled())
+            Spacer(minLength: 16)
+            configuration.content
+        }
+    }
+}
+
+/// The system switch on the trailing edge, centred on the row so it stays level with a label that has a caption
+/// under it. The switch carries the label for accessibility; the visible copy is hidden from it.
+private struct PrefsSwitchRow: ToggleStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        HStack {
+            configuration.label
+                .modifier(PrefsDimsWhenDisabled())
+                .accessibilityHidden(true)
+            Spacer(minLength: 16)
+            Toggle(isOn: configuration.$isOn) { configuration.label }
+                .toggleStyle(.switch)
+                .labelsHidden()
+        }
+    }
+}
+
+private struct PrefsDimsWhenDisabled: ViewModifier {
+    @Environment(\.isEnabled) private var isEnabled
+
+    func body(content: Content) -> some View {
+        content.opacity(isEnabled ? 1 : 0.45)
+    }
+}
+
+private extension View {
+    /// The one Preferences caption: footers and in-row explanations, informative so ≥ 66 % bone.
+    func prefsCaption() -> some View {
+        font(.system(size: 11.5)).foregroundStyle(DirectionCTheme.boneSecondary)
+    }
+}
+
+
 private struct PreferencesToolbarStrip: View {
     @Binding var selectedTab: PreferencesTab
+    @Namespace private var underlineNamespace
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         HStack(spacing: 6) {
             ForEach(PreferencesTab.allCases, id: \.self) { tab in
                 let isSelected = (tab == selectedTab)
                 Button {
-                    selectedTab = tab
+                    withAnimation(reduceMotion ? nil : DirectionCTheme.Motion.base) {
+                        selectedTab = tab
+                    }
                 } label: {
                     VStack(spacing: 4) {
                         Image(systemName: tab.systemImage)
-                            .font(.system(size: 16, weight: isSelected ? .medium : .regular))
-                            .foregroundStyle(isSelected ? DirectionCTheme.adaptiveAccent : .secondary)
+                            // One weight in both states, so a symbol never shifts when selected; colour carries selection.
+                            .font(.system(size: 16, weight: .medium))
+                            .foregroundStyle(isSelected ? DirectionCTheme.volt : DirectionCTheme.boneSecondary)
+                            .frame(height: 20)
 
                         Text(tab.title)
                             .font(.system(size: 11, weight: isSelected ? .semibold : .regular))
-                            .foregroundStyle(isSelected ? .primary : .secondary)
+                            .foregroundStyle(isSelected ? DirectionCTheme.bone : DirectionCTheme.boneSecondary)
                     }
                     .frame(minWidth: 108)
                     .padding(.horizontal, 10)
                     .padding(.vertical, 8)
-                    .background(
-                        isSelected ? AnyShapeStyle(.quaternary.opacity(0.65)) : AnyShapeStyle(Color.clear),
-                        in: RoundedRectangle(cornerRadius: 8)
-                    )
                     .overlay(alignment: .bottom) {
                         if isSelected {
-                            Rectangle()
-                                .fill(DirectionCTheme.adaptiveAccent)
+                            Capsule()
+                                .fill(DirectionCTheme.volt)
                                 .frame(width: 32, height: 2)
-                                .clipShape(.rect(cornerRadius: 1))
+                                .matchedGeometryEffect(id: "tabUnderline", in: underlineNamespace)
                         }
                     }
                     .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
+                .accessibilityAddTraits(isSelected ? .isSelected : [])
             }
         }
         .padding(.horizontal, 18)
         .padding(.vertical, 10)
         .frame(maxWidth: .infinity)
-        .background(Color(nsColor: .windowBackgroundColor))
+        .background(DirectionCTheme.ground)
     }
 }
 
 // MARK: - 1. Schedule Tab
 
-private struct SchedulePreferencesTab: View {
+struct SchedulePreferencesTab: View {
     let coordinator: AppSessionCoordinator
+    @Environment(\.locale) private var locale
     @State private var isRequestingCalendar = false
+    @Environment(\.openURL) private var openURL
 
     var body: some View {
         Form {
             Section {
-                DatePicker(
-                    "Weekday start",
-                    selection: minuteBinding(
-                        get: { coordinator.profile.activeHours.weekdayStartMinute },
-                        set: { value in
-                            var updated = coordinator.profile.activeHours
-                            updated.weekdayStartMinute = value
-                            coordinator.updateActiveHours(updated)
-                        }
-                    ),
-                    displayedComponents: .hourAndMinute
-                )
+                timePicker("Weekday start", \.weekdayStartMinute)
 
-                DatePicker(
-                    "Weekday end",
-                    selection: minuteBinding(
-                        get: { coordinator.profile.activeHours.weekdayEndMinute },
-                        set: { value in
-                            var updated = coordinator.profile.activeHours
-                            updated.weekdayEndMinute = value
-                            coordinator.updateActiveHours(updated)
-                        }
-                    ),
-                    displayedComponents: .hourAndMinute
-                )
+                timePicker("Weekday end", \.weekdayEndMinute)
             } header: {
-                Text("Weekday Active Hours")
+                Text("Weekday active hours")
             } footer: {
-                Text("Scheduled locks and 2-minute heads-up warnings fire only within your active window (default 09:00–21:00).")
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .multilineTextAlignment(.leading)
+                Text("Scheduled locks and their 2-minute heads-up only happen inside these hours.")
             }
 
-            Section("Weekend Schedule") {
+            Section("Weekend schedule") {
                 Toggle(
                     "Enable weekend locks",
                     isOn: Binding(
@@ -167,36 +243,14 @@ private struct SchedulePreferencesTab: View {
                     )
                 )
 
-                DatePicker(
-                    "Weekend start",
-                    selection: minuteBinding(
-                        get: { coordinator.profile.activeHours.weekendStartMinute },
-                        set: { value in
-                            var updated = coordinator.profile.activeHours
-                            updated.weekendStartMinute = value
-                            coordinator.updateActiveHours(updated)
-                        }
-                    ),
-                    displayedComponents: .hourAndMinute
-                )
+                timePicker("Weekend start", \.weekendStartMinute)
                 .disabled(!coordinator.profile.activeHours.enableWeekendLocks)
 
-                DatePicker(
-                    "Weekend end",
-                    selection: minuteBinding(
-                        get: { coordinator.profile.activeHours.weekendEndMinute },
-                        set: { value in
-                            var updated = coordinator.profile.activeHours
-                            updated.weekendEndMinute = value
-                            coordinator.updateActiveHours(updated)
-                        }
-                    ),
-                    displayedComponents: .hourAndMinute
-                )
+                timePicker("Weekend end", \.weekendEndMinute)
                 .disabled(!coordinator.profile.activeHours.enableWeekendLocks)
             }
 
-            Section {
+            Section("Call & calendar deferral") {
                 Toggle(
                     "Defer during active microphone or camera calls",
                     isOn: Binding(
@@ -206,38 +260,47 @@ private struct SchedulePreferencesTab: View {
                 )
 
                 Toggle(
-                    "Defer during busy Calendar meetings",
+                    "Defer during busy calendar meetings",
                     isOn: Binding(
                         get: { coordinator.preferences.deferDuringCalendarMeetings },
                         set: { coordinator.setDeferDuringCalendarMeetings($0) }
                     )
                 )
 
-                LabeledContent("Live call & calendar status") {
+                LabeledContent("Right now") {
                     Text(callDeferralStatusLabel)
                         .foregroundStyle(callStatusAccent)
                         .multilineTextAlignment(.trailing)
                 }
 
                 HStack {
-                    Text("EventKit calendar deferral waits until 2 minutes after meetings end.")
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
+                    Text("Locks wait until 2 minutes after a meeting ends.")
+                        .prefsCaption()
                     Spacer()
-                    Button(isRequestingCalendar ? "Requesting…" : "Request Calendar Access") {
-                        isRequestingCalendar = true
-                        Task {
-                            await coordinator.requestCalendarAccess()
-                            isRequestingCalendar = false
+                    switch coordinator.calendarAccess {
+                    case .notDetermined:
+                        Button(isRequestingCalendar ? "Requesting…" : "Request calendar access") {
+                            isRequestingCalendar = true
+                            Task {
+                                await coordinator.requestCalendarAccess()
+                                isRequestingCalendar = false
+                            }
                         }
+                        .disabled(isRequestingCalendar)
+                    case .denied:
+                        Button("Open System Settings") {
+                            if let url = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Calendars") {
+                                openURL(url)
+                            }
+                        }
+                    case .granted:
+                        EmptyView()
                     }
-                    .disabled(isRequestingCalendar)
                 }
-            } header: {
-                Text("Call & Calendar Deferral")
             }
         }
-        .formStyle(.grouped)
+        .environment(\.timeZone, coordinator.displayCalendar.timeZone)
+        .environment(\.calendar, coordinator.displayCalendar)
     }
 
     private var callDeferralStatusLabel: String {
@@ -249,85 +312,135 @@ private struct SchedulePreferencesTab: View {
             return "Calendar meeting active"
         }
         if status.isMicrophoneActive || status.isCameraInUseByOtherApp {
-            return "Active call detected — deferring locks"
+            return "On a call, so locks wait"
         }
-        if let end = status.deferralEndDate(from: Date()) {
-            return "Post-call cooldown until \(AppSessionCoordinator.formatClockTime(end))"
+        if let end = status.deferralEndDate(from: coordinator.currentTime) {
+            return "Locks resume at \(MenuBarFormat.clockString(end, calendar: coordinator.displayCalendar, locale: locale))"
         }
-        return "Clear — ready for scheduled windows"
+        if coordinator.preferences.deferDuringCalendarMeetings, coordinator.calendarAccess != .granted {
+            return "Calendar not connected"
+        }
+        return "No call or meeting"
     }
 
     private var callStatusAccent: Color {
-        coordinator.activeCallStatus.shouldDeferLock(at: Date())
-            ? DirectionCTheme.adaptiveCaution
-            : DirectionCTheme.adaptiveAccent
+        coordinator.activeCallStatus.shouldDeferLock(at: coordinator.currentTime)
+            ? DirectionCTheme.coral
+            : DirectionCTheme.boneSecondary
     }
 
-    private func minuteBinding(
-        get: @escaping () -> Int,
-        set: @escaping (Int) -> Void
-    ) -> Binding<Date> {
+    /// Native macOS time-of-day picker with keyboard entry, 1-minute precision, VoiceOver support,
+    /// localized meridiem sizing, and DST-safe wall-clock hour/minute conversion.
+    private func timePicker(_ title: String, _ minute: WritableKeyPath<ActiveHoursSchedule, Int>) -> some View {
+        LabeledContent(title) {
+            DatePicker(
+                title,
+                selection: minuteBinding(for: minute),
+                displayedComponents: .hourAndMinute
+            )
+            .labelsHidden()
+            .datePickerStyle(.stepperField)
+            .fixedSize()
+            // The AppKit stepper draws 3 pt past its frame; keep it inside the row like the switches.
+            .padding(.trailing, 3)
+        }
+    }
+
+    private func minuteBinding(for minute: WritableKeyPath<ActiveHoursSchedule, Int>) -> Binding<Date> {
         Binding<Date>(
             get: {
-                let cal = Calendar.current
-                let startOfDay = cal.startOfDay(for: Date())
-                let clamped = min(max(get(), 0), 1439)
-                return cal.date(byAdding: .minute, value: clamped, to: startOfDay) ?? startOfDay
+                Self.wallClockDate(
+                    forMinuteOfDay: coordinator.profile.activeHours[keyPath: minute],
+                    reference: coordinator.currentTime,
+                    calendar: coordinator.displayCalendar
+                )
             },
             set: { newDate in
-                let cal = Calendar.current
-                let comps = cal.dateComponents([.hour, .minute], from: newDate)
-                let minutes = (comps.hour ?? 0) * 60 + (comps.minute ?? 0)
-                set(min(max(minutes, 0), 1439))
+                let minutes = Self.minuteOfDay(from: newDate, calendar: coordinator.displayCalendar)
+                var updated = coordinator.profile.activeHours
+                guard updated[keyPath: minute] != minutes else { return }
+                updated[keyPath: minute] = minutes
+                coordinator.updateActiveHours(updated)
             }
         )
+    }
+
+    /// Maps a clamped minute-of-day (`0...1439`) onto the same wall-clock hour and minute as `reference`,
+    /// avoiding DST drift that `startOfDay + minutes` introduces on 23- or 25-hour days.
+    static func wallClockDate(forMinuteOfDay minute: Int, reference: Date, calendar: Calendar) -> Date {
+        let clamped = min(max(minute, 0), 1439)
+        let hour = clamped / 60
+        let minPart = clamped % 60
+        if let exact = calendar.date(bySettingHour: hour, minute: minPart, second: 0, of: reference) {
+            return exact
+        }
+        var comps = calendar.dateComponents([.year, .month, .day], from: reference)
+        comps.hour = hour
+        comps.minute = minPart
+        comps.second = 0
+        return calendar.date(from: comps) ?? reference
+    }
+
+    /// Extracts a clamped minute-of-day (`0...1439`) from `date` in `calendar`.
+    static func minuteOfDay(from date: Date, calendar: Calendar) -> Int {
+        let comps = calendar.dateComponents([.hour, .minute], from: date)
+        let minutes = (comps.hour ?? 0) * 60 + (comps.minute ?? 0)
+        return min(max(minutes, 0), 1439)
     }
 }
 
 // MARK: - 2. Equipment Tab
 
-private struct EquipmentPreferencesTab: View {
+struct EquipmentPreferencesTab: View {
     let coordinator: AppSessionCoordinator
+    @Environment(\.locale) private var locale
 
     var body: some View {
         Form {
-            Section("Tendon Adaptation Gate") {
-                VStack(alignment: .leading, spacing: 8) {
-                    HStack {
-                        Text(tendonPrepHeadline)
-                            .font(.subheadline.weight(.medium))
-                            .foregroundStyle(
-                                coordinator.isTier4GearUnlocked ? DirectionCTheme.adaptiveAccent : .primary
-                            )
-                        Spacer()
-                        Text("Week \(coordinator.weeksTendonPrepElapsed) of \(ProgressionEngine.minTendonPrepWeeksForTier4)")
-                            .font(.subheadline.monospacedDigit())
-                            .foregroundStyle(.secondary)
-                    }
-
-                    GeometryReader { geo in
-                        ZStack(alignment: .leading) {
-                            Capsule()
-                                .fill(DirectionCTheme.adaptiveTrack)
-                            Capsule()
-                                .fill(
-                                    coordinator.isTier4GearUnlocked
-                                        ? DirectionCTheme.adaptiveAccent
-                                        : DirectionCTheme.adaptiveCaution
-                                )
-                                .frame(width: max(4, geo.size.width * coordinator.tendonPrepProgressFraction))
+            Section("Tendon prep") {
+                let tendon = TendonPrepProgressModel(
+                    progressFraction: coordinator.tendonPrepProgressFraction,
+                    weeksElapsed: coordinator.weeksTendonPrepElapsed,
+                    isUnlocked: coordinator.isTier4GearUnlocked
+                )
+                VStack(alignment: .leading, spacing: 10) {
+                    HStack(alignment: .firstTextBaseline, spacing: 6) {
+                        if tendon.isComplete {
+                            // Bone, like the popover: a done milestone is calm; volt stays the work accent.
+                            Text("Complete")
+                                .font(DirectionCTheme.displayHeavy(34))
+                        } else {
+                            let days = coordinator.tendonPrepDaysRemaining
+                            Text("\(days)")
+                                .font(DirectionCTheme.displayHeavy(44).monospacedDigit())
+                            Text(days == 1 ? "day" : "days")
+                                .font(DirectionCTheme.displayHeavy(18))
+                                .foregroundStyle(DirectionCTheme.boneSecondary)
+                            Spacer()
+                            Text(tendon.label)
+                                .font(.system(size: 13, weight: .medium).monospacedDigit())
+                                .foregroundStyle(DirectionCTheme.boneSecondary)
                         }
                     }
-                    .frame(height: 5)
+                    // Trim the display face's tall line box so the bar groups with the count it measures; either hero
+                    // sits 14 pt under the hairline and its baseline 12.5 pt over the bar (measured at 2x).
+                    .padding(.top, tendon.isComplete ? -5 : -8)
+                    .padding(.bottom, tendon.isComplete ? -9 : -13)
 
-                    Text(tendonPrepFootnote)
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
+                    TendonPrepSegments(model: tendon)
+
+                    if !tendon.isComplete {
+                        Text(Self.tendonGateLine(coordinator.profile.equipment, on: unlockDateText))
+                            .foregroundStyle(DirectionCTheme.boneSecondary)
+                    }
+
+                    Text(Self.tendonPrepFootnote(coordinator.profile.equipment, unlocked: coordinator.isTier4GearUnlocked))
+                        .prefsCaption()
+                        .fixedSize(horizontal: false, vertical: true)
                 }
-                .padding(.vertical, 4)
             }
 
-            Section {
+            Section("Optional gear") {
                 Toggle(
                     isOn: Binding(
                         get: { coordinator.profile.equipment.hasPullUpBar },
@@ -337,10 +450,9 @@ private struct EquipmentPreferencesTab: View {
                     )
                 ) {
                     VStack(alignment: .leading, spacing: 2) {
-                        Text("Pull-Up Bar")
-                        Text(optionalGearCaption(for: "Negative Pull-Ups & Strict Pull-Ups"))
-                            .font(.caption)
-                            .foregroundStyle(coordinator.isTier4GearUnlocked ? .secondary : DirectionCTheme.adaptiveCaution)
+                        Text("Pull-up bar")
+                        Text(optionalGearCaption(for: "negative and strict pull-ups", owned: coordinator.profile.equipment.hasPullUpBar))
+                            .prefsCaption()
                     }
                 }
 
@@ -354,16 +466,13 @@ private struct EquipmentPreferencesTab: View {
                 ) {
                     VStack(alignment: .leading, spacing: 2) {
                         Text("Parallettes")
-                        Text(optionalGearCaption(for: "Parallette Dips & L-Sit Holds"))
-                            .font(.caption)
-                            .foregroundStyle(coordinator.isTier4GearUnlocked ? .secondary : DirectionCTheme.adaptiveCaution)
+                        Text(optionalGearCaption(for: "parallette dips and L-sit holds", owned: coordinator.profile.equipment.hasParallettes))
+                            .prefsCaption()
                     }
                 }
-            } header: {
-                Text("Optional Gear (Tier 4)")
             }
 
-            Section("Space & Noise Preferences") {
+            Section("Space & noise preferences") {
                 Toggle(
                     isOn: Binding(
                         get: { coordinator.profile.equipment.hasFloorMat },
@@ -373,10 +482,9 @@ private struct EquipmentPreferencesTab: View {
                     )
                 ) {
                     VStack(alignment: .leading, spacing: 2) {
-                        Text("Floor Mat")
-                        Text("Includes floor core and posterior-chain exercises (Dead Bug, Bird-Dog, Glute Bridge, Forearm Plank).")
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
+                        Text("Floor mat")
+                        Text("Adds floor moves: dead bug, bird dog, glute bridge and forearm plank.")
+                            .prefsCaption()
                     }
                 }
 
@@ -387,44 +495,65 @@ private struct EquipmentPreferencesTab: View {
                     )
                 ) {
                     VStack(alignment: .leading, spacing: 2) {
-                        Text("Prefer Standing Quiet")
+                        Text("Prefer standing quiet")
                         Text("Starts workouts in apartment-quiet standing mode by default. You can still switch to Floor during any lock.")
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
+                            .prefsCaption()
                     }
                 }
             }
         }
-        .formStyle(.grouped)
     }
 
-    private var tendonPrepHeadline: String {
-        if coordinator.isTier4GearUnlocked {
-            return "6-week tendon adaptation complete"
-        }
-        return "\(coordinator.tendonPrepDaysRemaining) day(s) until Tier 4 & optional gear unlock"
+    /// The gate depends only on days: start of the first day plus 42 days, written in the display calendar.
+    private var unlockDateText: String {
+        let calendar = coordinator.displayCalendar
+        let start = calendar.startOfDay(for: coordinator.profile.startedAt)
+        let unlock = calendar.date(byAdding: .day, value: ProgressionEngine.minTendonPrepDaysForTier4, to: start) ?? start
+        let style = Date.FormatStyle(locale: locale, calendar: calendar, timeZone: calendar.timeZone)
+        return unlock.formatted(style.weekday(.abbreviated).month(.abbreviated).day())
     }
 
-    private var tendonPrepFootnote: String {
-        if coordinator.isTier4GearUnlocked {
-            return "Pull-Up Bar and Parallettes progressions are eligible whenever enabled below."
+    static func tendonPrepFootnote(_ gear: UserEquipmentConfig, unlocked: Bool) -> String {
+        guard unlocked else { return "Tendons adapt more slowly than muscle, so those moves wait six weeks." }
+        switch (gear.hasPullUpBar, gear.hasParallettes) {
+        case (true, true): return "Your pull-up bar and parallette moves are in your circuits."
+        case (true, false): return "Parallette moves join your circuits once you turn them on below."
+        case (false, true): return "Pull-up bar moves join your circuits once you turn it on below."
+        case (false, false): return "Pull-up bar and parallette moves join your circuits once you turn them on below."
         }
-        return "Connective tissues adapt slower than muscle. CaliLock gates pull-up bar and parallette progressions for 6 weeks (42 days) to prevent tendonitis."
     }
 
-    private func optionalGearCaption(for unlocks: String) -> String {
-        if coordinator.isTier4GearUnlocked {
-            return "Unlocked — enables \(unlocks)."
-        }
-        return "Locked for tendon prep (\(coordinator.tendonPrepDaysRemaining) day(s) remaining) — will unlock \(unlocks)."
+    static func tendonGateLine(_ gear: UserEquipmentConfig, on unlockDateText: String) -> String {
+        let owned = [gear.hasPullUpBar ? "negative and strict pull-ups" : nil,
+                     gear.hasParallettes ? "parallette dips and L-sit holds" : nil].compactMap { $0 }
+        if owned.isEmpty { return "Pull-up bar and parallette moves open on \(unlockDateText)." }
+        if owned.count == 2 { return "Pull-up bar and parallette moves join your circuits on \(unlockDateText)." }
+        return "\(RestCopy.capitalizedFirst(owned[0])) join your circuits on \(unlockDateText)."
+    }
+
+    private func optionalGearCaption(for unlocks: String, owned: Bool) -> String {
+        if coordinator.isTier4GearUnlocked { return "Adds \(unlocks)." }
+        let joins = "\(RestCopy.capitalizedFirst(unlocks)) join when tendon prep ends."
+        return owned ? joins : "Got one? Turn it on now. \(joins)"
     }
 }
 
 // MARK: - 3. Sensors & Audio Tab
 
-private struct SensorsAndAudioPreferencesTab: View {
+struct SensorsAndAudioPreferencesTab: View {
     private static let customVoiceSentinel = "__custom_gemini_voice__"
     private static let customOpenRouterModelSentinel = "__custom_openrouter_model__"
+    /// Display names for the catalog's model ids (the id stays in the picker's tooltip).
+    private static let modelNames: [String: String] = [
+        "gemini-3.8-flash-lite-tts": "Gemini 3.8 Flash Lite", "gemini-3.8-flash-tts": "Gemini 3.8 Flash",
+        "openai/gpt-4o-mini-tts": "OpenAI GPT-4o mini", "elevenlabs/eleven-v4-turbo": "ElevenLabs v4 Turbo",
+        "elevenlabs/eleven-v4": "ElevenLabs v4", "qwen/qwen3-tts-1.7b": "Qwen3 TTS 1.7B",
+    ]
+
+    static func modelTitle(_ option: TTSPresetOption) -> String {
+        let name = modelNames[option.id] ?? option.label
+        return option.detail.isEmpty ? name : "\(name) (\(option.detail))"
+    }
 
     let coordinator: AppSessionCoordinator
 
@@ -447,7 +576,69 @@ private struct SensorsAndAudioPreferencesTab: View {
 
     var body: some View {
         Form {
-            Section {
+            // First, so the "Show sensor diagnostics" switch is above the fold at the window's natural height.
+            Section("Camera & Apple Watch") {
+                Toggle(
+                    "Prefer Continuity Camera (iPhone)",
+                    isOn: Binding(
+                        get: { coordinator.preferences.preferContinuityCamera },
+                        set: { coordinator.setPreferContinuityCamera($0) }
+                    )
+                )
+
+                Toggle(
+                    "Show skeleton and joint angles",
+                    isOn: Binding(
+                        get: { coordinator.preferences.showSkeletonOverlay },
+                        set: { coordinator.setShowSkeletonOverlay($0) }
+                    )
+                )
+
+                Toggle(
+                    "Show live camera video preview",
+                    isOn: Binding(
+                        get: { coordinator.preferences.showLiveCameraPreview },
+                        set: { coordinator.setShowLiveCameraPreview($0) }
+                    )
+                )
+
+                Toggle(
+                    isOn: Binding(
+                        get: { coordinator.preferences.showSensorDiagnostics },
+                        set: { coordinator.setShowSensorDiagnostics($0) }
+                    )
+                ) {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("Show sensor diagnostics")
+                        Text("Adds the Watch and camera sensor blend and the camera frame rate to the lock screen header. Heart rate and form score always show.")
+                            .prefsCaption()
+                    }
+                }
+
+                LabeledContent("Resting heart rate baseline") {
+                    HStack(spacing: 10) {
+                        Text("\(Int(coordinator.profile.restingHeartRateBPM.rounded())) bpm")
+                            .monospacedDigit()
+                        Stepper(
+                            "Resting heart rate baseline",
+                            value: Binding(
+                                get: { Int(coordinator.profile.restingHeartRateBPM.rounded()) },
+                                set: { coordinator.setRestingHeartRateBPM(Double($0)) }
+                            ),
+                            in: 40...110
+                        )
+                        .labelsHidden()
+                    }
+                }
+
+                LabeledContent("Apple Watch") {
+                    Text(coordinator.watchConnectionState.shortLabel)
+                        .foregroundStyle(watchStatusColor)
+                        .help(coordinator.watchConnectionState.statusLabel)
+                }
+            }
+
+            Section("Audio coach") {
                 Toggle(
                     "Enable voice coaching",
                     isOn: Binding(
@@ -458,20 +649,19 @@ private struct SensorsAndAudioPreferencesTab: View {
                     )
                 )
 
-                Picker(
-                    "Voice provider",
-                    selection: Binding(
+                LabeledContent("Voice provider") {
+                    Picker("Voice provider", selection: Binding(
                         get: { audioConfig.provider },
-                        set: { provider in
-                            coordinator.updateAudioCoachConfiguration { $0.provider = provider }
+                        set: { provider in coordinator.updateAudioCoachConfiguration { $0.provider = provider } }
+                    )) {
+                        ForEach(TTSProvider.allCases, id: \.self) { provider in
+                            Text(provider == .onDevice ? "On-device" : provider.displayName).tag(provider)
                         }
-                    )
-                ) {
-                    ForEach(TTSProvider.allCases, id: \.self) { provider in
-                        Text(provider.displayName).tag(provider)
                     }
+                    .pickerStyle(.segmented)
+                    .labelsHidden()
+                    .fixedSize()
                 }
-                .pickerStyle(.segmented)
                 .disabled(!audioConfig.isEnabled)
 
                 switch audioConfig.provider {
@@ -518,120 +708,57 @@ private struct SensorsAndAudioPreferencesTab: View {
                 )
                 .disabled(!audioConfig.isEnabled)
 
-                VStack(alignment: .leading, spacing: 8) {
-                    HStack(alignment: .firstTextBaseline, spacing: 10) {
-                        Text("Status")
-                            .foregroundStyle(.secondary)
-                        Spacer(minLength: 8)
-                        Text(coordinator.ttsStatusSummary)
-                            .font(.caption.monospacedDigit())
-                            .foregroundStyle(ttsStatusAccent)
-                            .lineLimit(2)
-                            .multilineTextAlignment(.trailing)
-                    }
-
-                    HStack(spacing: 8) {
-                        if let feedback = coordinator.ttsCredentialFeedback, !feedback.isEmpty {
-                            Text(feedback)
-                                .font(.caption)
-                                .foregroundStyle(.secondary)
-                                .lineLimit(1)
-                                .truncationMode(.tail)
-                        }
-                        Spacer()
-                        Button("Clear Audio Cache") {
-                            coordinator.clearTTSCache()
-                        }
-                        Button("Test Voice Cue") {
-                            coordinator.testAudioCoachVoice()
-                        }
-                        .disabled(!audioConfig.isEnabled)
-                    }
-                }
-                .padding(.vertical, 2)
-            } header: {
-                Text("Audio Coach")
-            }
-
-            Section("Camera & Apple Watch") {
-                Toggle(
-                    "Prefer Continuity Camera (iPhone)",
-                    isOn: Binding(
-                        get: { coordinator.preferences.preferContinuityCamera },
-                        set: { coordinator.setPreferContinuityCamera($0) }
-                    )
-                )
-
-                Toggle(
-                    "Show skeletal overlay & joint-angle protractor",
-                    isOn: Binding(
-                        get: { coordinator.preferences.showSkeletonOverlay },
-                        set: { coordinator.setShowSkeletonOverlay($0) }
-                    )
-                )
-
-                Toggle(
-                    "Show live camera video preview",
-                    isOn: Binding(
-                        get: { coordinator.preferences.showLiveCameraPreview },
-                        set: { coordinator.setShowLiveCameraPreview($0) }
-                    )
-                )
-
-                Stepper(
-                    value: Binding(
-                        get: { Int(coordinator.profile.restingHeartRateBPM.rounded()) },
-                        set: { coordinator.setRestingHeartRateBPM(Double($0)) }
-                    ),
-                    in: 40...110
-                ) {
-                    LabeledContent("Resting heart rate baseline") {
-                        Text("\(Int(coordinator.profile.restingHeartRateBPM.rounded())) BPM")
-                            .monospacedDigit()
-                            .foregroundStyle(.secondary)
-                    }
+                LabeledContent("Status") {
+                    let status = VoiceStatus(summary: coordinator.ttsStatusSummary)
+                    Text(status.text(audioConfig))
+                        .foregroundStyle(status.accent)
+                        .lineLimit(2)
+                        .multilineTextAlignment(.trailing)
                 }
 
-                LabeledContent("Apple Watch LAN receiver") {
-                    Text(coordinator.watchConnectionState.statusLabel)
-                        .foregroundStyle(
-                            coordinator.watchConnectionState.isConnected ? DirectionCTheme.adaptiveAccent : .secondary
-                        )
+                HStack(spacing: 14) {
+                    if let feedback = coordinator.ttsCredentialFeedback, !feedback.isEmpty {
+                        Text(feedback)
+                            .prefsCaption()
+                            .lineLimit(1)
+                            .truncationMode(.tail)
+                    }
+                    Spacer()
+                    Button("Clear audio cache") {
+                        coordinator.clearTTSCache()
+                    }
+                    .buttonStyle(.plain)
+                    .font(.system(size: 12.5))
+                    .foregroundStyle(DirectionCTheme.boneSecondary)
+
+                    Button("Test voice cue") {
+                        coordinator.testAudioCoachVoice()
+                    }
+                    .disabled(!audioConfig.isEnabled)
                 }
             }
 
-            Section("Startup & Background Agent") {
+            Section("Startup") {
                 Toggle(
-                    "Install LaunchAgent (KeepAlive at login)",
+                    "Open CaliLock at login",
                     isOn: Binding(
                         get: { coordinator.launchAgentStatus.isInstalled },
                         set: { coordinator.setLaunchAtLogin($0) }
                     )
                 )
+                .help(coordinator.launchAgentStatus.plistPath)
 
-                LabeledContent("Agent status") {
-                    Text(launchAgentStatusDescription)
-                        .foregroundStyle(
-                            coordinator.launchAgentStatus.isInstalled ? DirectionCTheme.adaptiveAccent : .secondary
-                        )
-                }
-
-                LabeledContent("Plist path") {
-                    Text(coordinator.launchAgentStatus.plistPath)
-                        .font(.caption.monospaced())
-                        .foregroundStyle(.secondary)
-                        .lineLimit(1)
-                        .truncationMode(.middle)
+                if coordinator.launchAgentStatus.isInstalled && !coordinator.launchAgentStatus.isLoaded {
+                    Text("Starts at your next login.").prefsCaption()
                 }
 
                 if let error = coordinator.launchAgentStatus.lastError, !error.isEmpty {
                     Text(error)
-                        .font(.caption)
-                        .foregroundStyle(DirectionCTheme.adaptiveCaution)
+                        .font(.system(size: 11.5))
+                        .foregroundStyle(DirectionCTheme.coral)
                 }
             }
         }
-        .formStyle(.grouped)
         .onAppear {
             coordinator.refreshLaunchAgentStatus()
             coordinator.refreshTTSCredentialStatus()
@@ -640,58 +767,60 @@ private struct SensorsAndAudioPreferencesTab: View {
         }
     }
 
+    private var watchStatusColor: Color {
+        switch coordinator.watchConnectionState {
+        case .connected: DirectionCTheme.volt
+        case .searching, .disconnected: DirectionCTheme.boneSecondary
+        case .failed: DirectionCTheme.coral
+        }
+    }
+
     // MARK: - Provider-Specific Controls
 
     @ViewBuilder
     private var geminiControls: some View {
-        Picker(
-            "Model",
-            selection: Binding(
-                get: {
-                    let current = audioConfig.geminiModel
-                    return TTSCatalog.geminiModels.contains(where: { $0.id == current })
-                        ? current
-                        : TTSCatalog.defaultGeminiModel
-                },
-                set: { model in
-                    coordinator.updateAudioCoachConfiguration { $0.geminiModel = model }
+        let model = TTSCatalog.geminiModels.first { $0.id == audioConfig.geminiModel }
+            ?? TTSCatalog.geminiModels.first { $0.id == TTSCatalog.defaultGeminiModel }
+        LabeledContent("Model") {
+            Picker("Model", selection: Binding(
+                get: { model?.id ?? TTSCatalog.defaultGeminiModel },
+                set: { id in coordinator.updateAudioCoachConfiguration { $0.geminiModel = id } }
+            )) {
+                ForEach(TTSCatalog.geminiModels) { option in
+                    Text(Self.modelTitle(option)).tag(option.id)
                 }
-            )
-        ) {
-            ForEach(TTSCatalog.geminiModels) { option in
-                Text(option.displayTitle).tag(option.id)
             }
+            .labelsHidden()
+            .fixedSize()
         }
         .disabled(!audioConfig.isEnabled)
+        .help(audioConfig.geminiModel)
 
-        Picker(
-            "Studio voice",
-            selection: Binding(
-                get: {
-                    isCustomGeminiVoiceActive ? Self.customVoiceSentinel : audioConfig.geminiVoice
-                },
+        LabeledContent("Studio voice") {
+            Picker("Studio voice", selection: Binding(
+                get: { isCustomGeminiVoiceActive ? Self.customVoiceSentinel : audioConfig.geminiVoice },
                 set: { selection in
-                    if selection == Self.customVoiceSentinel {
-                        useCustomGeminiVoice = true
-                    } else {
-                        useCustomGeminiVoice = false
+                    useCustomGeminiVoice = selection == Self.customVoiceSentinel
+                    if !useCustomGeminiVoice {
                         coordinator.updateAudioCoachConfiguration { $0.geminiVoice = selection }
                     }
                 }
-            )
-        ) {
-            ForEach(TTSCatalog.geminiVoices) { voice in
-                Text(voice.displayTitle).tag(voice.id)
+            )) {
+                ForEach(TTSCatalog.geminiVoices) { voice in
+                    Text(voice.displayTitle).tag(voice.id)
+                }
+                Divider()
+                Text("Custom voice design ID…").tag(Self.customVoiceSentinel)
             }
-            Divider()
-            Text("Custom Voice Design ID…").tag(Self.customVoiceSentinel)
+            .labelsHidden()
+            .fixedSize()
         }
         .disabled(!audioConfig.isEnabled)
 
         if isCustomGeminiVoiceActive {
             LabeledContent("Custom voice ID") {
                 TextField(
-                    "",
+                    "Custom voice ID",
                     text: Binding(
                         get: { audioConfig.geminiVoice },
                         set: { value in
@@ -700,9 +829,7 @@ private struct SensorsAndAudioPreferencesTab: View {
                     ),
                     prompt: Text("voice_...")
                 )
-                .textFieldStyle(.roundedBorder)
                 .labelsHidden()
-                .multilineTextAlignment(.leading)
                 .frame(maxWidth: 280)
                 .disabled(!audioConfig.isEnabled)
             }
@@ -710,7 +837,7 @@ private struct SensorsAndAudioPreferencesTab: View {
 
         LabeledContent("Coaching style") {
             TextField(
-                "",
+                "Coaching style",
                 text: Binding(
                     get: { audioConfig.geminiStyle },
                     set: { value in
@@ -719,9 +846,7 @@ private struct SensorsAndAudioPreferencesTab: View {
                 ),
                 prompt: Text(TTSCatalog.defaultGeminiStyle)
             )
-            .textFieldStyle(.roundedBorder)
             .labelsHidden()
-            .multilineTextAlignment(.leading)
             .frame(maxWidth: 310)
             .disabled(!audioConfig.isEnabled)
         }
@@ -749,34 +874,32 @@ private struct SensorsAndAudioPreferencesTab: View {
 
     @ViewBuilder
     private var openRouterControls: some View {
-        Picker(
-            "Model",
-            selection: Binding(
-                get: {
-                    isCustomOpenRouterModelActive ? Self.customOpenRouterModelSentinel : audioConfig.openRouterModel
-                },
+        LabeledContent("Model") {
+            Picker("Model", selection: Binding(
+                get: { isCustomOpenRouterModelActive ? Self.customOpenRouterModelSentinel : audioConfig.openRouterModel },
                 set: { selection in
-                    if selection == Self.customOpenRouterModelSentinel {
-                        useCustomOpenRouterModel = true
-                    } else {
-                        useCustomOpenRouterModel = false
+                    useCustomOpenRouterModel = selection == Self.customOpenRouterModelSentinel
+                    if !useCustomOpenRouterModel {
                         coordinator.updateAudioCoachConfiguration { $0.openRouterModel = selection }
                     }
                 }
-            )
-        ) {
-            ForEach(TTSCatalog.openRouterModels) { model in
-                Text(model.displayTitle).tag(model.id)
+            )) {
+                ForEach(TTSCatalog.openRouterModels) { model in
+                    Text(Self.modelTitle(model)).tag(model.id)
+                }
+                Divider()
+                Text("Custom model slug…").tag(Self.customOpenRouterModelSentinel)
             }
-            Divider()
-            Text("Custom model slug…").tag(Self.customOpenRouterModelSentinel)
+            .labelsHidden()
+            .fixedSize()
         }
         .disabled(!audioConfig.isEnabled)
+        .help(audioConfig.openRouterModel)
 
         if isCustomOpenRouterModelActive {
             LabeledContent("Custom model slug") {
                 TextField(
-                    "",
+                    "Custom model slug",
                     text: Binding(
                         get: { audioConfig.openRouterModel },
                         set: { value in
@@ -785,9 +908,7 @@ private struct SensorsAndAudioPreferencesTab: View {
                     ),
                     prompt: Text("provider/model-name")
                 )
-                .textFieldStyle(.roundedBorder)
                 .labelsHidden()
-                .multilineTextAlignment(.leading)
                 .frame(maxWidth: 280)
                 .disabled(!audioConfig.isEnabled)
             }
@@ -795,7 +916,7 @@ private struct SensorsAndAudioPreferencesTab: View {
 
         LabeledContent("Voice") {
             TextField(
-                "",
+                "Voice",
                 text: Binding(
                     get: { audioConfig.openRouterVoice },
                     set: { value in
@@ -804,9 +925,7 @@ private struct SensorsAndAudioPreferencesTab: View {
                 ),
                 prompt: Text(TTSCatalog.defaultOpenRouterVoice)
             )
-            .textFieldStyle(.roundedBorder)
             .labelsHidden()
-            .multilineTextAlignment(.leading)
             .frame(maxWidth: 220)
             .disabled(!audioConfig.isEnabled)
         }
@@ -824,11 +943,12 @@ private struct SensorsAndAudioPreferencesTab: View {
                     step: 0.05
                 )
                 .frame(width: 170)
+                .tint(DirectionCTheme.volt)
                 .disabled(!audioConfig.isEnabled)
 
                 Text("\(audioConfig.openRouterSpeed.formatted(.number.precision(.fractionLength(2))))×")
                     .font(.body.monospacedDigit())
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(DirectionCTheme.boneSecondary)
                     .frame(width: 44, alignment: .trailing)
             }
         }
@@ -869,6 +989,7 @@ private struct SensorsAndAudioPreferencesTab: View {
                     step: 0.01
                 )
                 .frame(width: 180)
+                .tint(DirectionCTheme.volt)
                 .disabled(!audioConfig.isEnabled)
 
                 Text(
@@ -876,32 +997,61 @@ private struct SensorsAndAudioPreferencesTab: View {
                     format: .number.precision(.fractionLength(2))
                 )
                 .font(.body.monospacedDigit())
-                .foregroundStyle(.secondary)
+                .foregroundStyle(DirectionCTheme.boneSecondary)
                 .frame(width: 38, alignment: .trailing)
             }
         }
     }
+}
 
-    private var ttsStatusAccent: Color {
-        let lower = coordinator.ttsStatusSummary.lowercased()
-        if lower.contains("disabled") {
-            return .secondary
+/// AudioCoach's status summary, read once for both the words Preferences shows and their colour. The idle summaries
+/// come from AppSessionCoordinator; runtime ones ("Synthesizing via …") pass through with a sentence-case "on-device".
+enum VoiceStatus: Equatable {
+    case off
+    case ready(TTSProvider)
+    /// Speaking on-device because the cloud provider has no key yet: the normal first run, not a fault.
+    case onDeviceUntilKey
+    case keyMissing
+    case failed(String)
+    case other(String)
+
+    init(summary: String) {
+        if summary == "Disabled" {
+            self = .off
+        } else if let provider = TTSProvider.allCases.first(where: { summary.hasPrefix("Ready · \($0.displayName)") }) {
+            self = .ready(provider)
+        } else if summary.hasPrefix("Fallback: On-Device ("), summary.hasSuffix(" key not set)") {
+            self = .onDeviceUntilKey
+        } else if summary.hasSuffix(" key not set") {
+            self = .keyMissing
+        } else {
+            let text = summary.replacingOccurrences(of: "On-Device", with: "on-device")
+            let lower = summary.lowercased()
+            self = ["fallback", "unavailable", "not set"].contains { lower.contains($0) } ? .failed(text) : .other(text)
         }
-        if lower.contains("fallback") || lower.contains("not set") || lower.contains("unavailable") {
-            return DirectionCTheme.adaptiveCaution
-        }
-        return DirectionCTheme.adaptiveAccent
     }
 
-    private var launchAgentStatusDescription: String {
-        let status = coordinator.launchAgentStatus
-        if status.isInstalled && status.isLoaded {
-            return "Installed & active"
+    /// Leads with the voice in use; key prompts name the provider chosen in `config`.
+    func text(_ config: AudioCoachConfiguration) -> String {
+        let named = { (chosen: String, fallback: String) in chosen.isEmpty ? fallback : chosen }
+        return switch self {
+        case .off: "Voice coaching is off"
+        case .ready(.onDevice): "Using the on-device voice"
+        case .ready(.gemini): "Using Gemini · \(named(config.geminiVoice, TTSCatalog.defaultGeminiVoice))"
+        case .ready(.openRouter): "Using OpenRouter · \(named(config.openRouterVoice, TTSCatalog.defaultOpenRouterVoice))"
+        case .onDeviceUntilKey: "Using the on-device voice until you add your \(config.provider.displayName) key"
+        case .keyMissing: "Add your \(config.provider.displayName) key to hear the coach"
+        case .failed(let text), .other(let text): text
         }
-        if status.isInstalled {
-            return "Installed (loads at next login)"
+    }
+
+    /// Coral only when coaching has no working voice or a cloud voice failed.
+    var accent: Color {
+        switch self {
+        case .off, .onDeviceUntilKey: DirectionCTheme.boneSecondary
+        case .keyMissing, .failed: DirectionCTheme.coral
+        case .ready, .other: DirectionCTheme.volt
         }
-        return "Not installed"
     }
 }
 
@@ -918,26 +1068,30 @@ private struct ProviderAPIKeyRow: View {
     let onClear: () -> Void
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 6) {
+        VStack(alignment: .leading, spacing: 8) {
             HStack(alignment: .firstTextBaseline, spacing: 8) {
                 Text(title)
                 Spacer(minLength: 8)
                 HStack(spacing: 5) {
-                    Circle()
-                        .fill(isConfigured ? DirectionCTheme.adaptiveAccent : DirectionCTheme.adaptiveCaution)
-                        .frame(width: 7, height: 7)
+                    Group {
+                        if isConfigured {
+                            Circle().fill(DirectionCTheme.volt)
+                        } else {
+                            Circle().strokeBorder(DirectionCTheme.boneTertiary, lineWidth: 1.2)
+                        }
+                    }
+                    .frame(width: 7, height: 7)
                     Text(sourceDescription)
-                        .font(.caption.weight(.medium))
-                        .foregroundStyle(isConfigured ? DirectionCTheme.adaptiveAccent : DirectionCTheme.adaptiveCaution)
+                        .font(.system(size: 11.5, weight: .medium))
+                        .foregroundStyle(isConfigured ? DirectionCTheme.volt : DirectionCTheme.boneSecondary)
                 }
             }
 
             HStack(spacing: 8) {
-                SecureField("", text: $draft, prompt: Text(placeholder))
-                    .textFieldStyle(.roundedBorder)
+                SecureField(title, text: $draft, prompt: Text(placeholder))
                     .labelsHidden()
-                    .multilineTextAlignment(.leading)
                     .disabled(!isEnabled)
+                    .help(envHint)
 
                 Button("Save", action: onSave)
                     .disabled(!isEnabled || draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
@@ -945,12 +1099,7 @@ private struct ProviderAPIKeyRow: View {
                 Button("Clear", action: onClear)
                     .disabled(!isEnabled || !canClearStoredKey)
             }
-
-            Text(envHint)
-                .font(.caption)
-                .foregroundStyle(.secondary)
         }
-        .padding(.vertical, 2)
     }
 }
 
@@ -958,7 +1107,9 @@ private struct ProviderAPIKeyRow: View {
 
 private struct EmergencyValvePreferencesTab: View {
     let coordinator: AppSessionCoordinator
+    private let phraseShape = RoundedRectangle(cornerRadius: 6, style: .continuous)
     @State private var didCopyPhrase = false
+    @State private var confirmRegenerate = false
 
     var body: some View {
         Form {
@@ -970,10 +1121,11 @@ private struct EmergencyValvePreferencesTab: View {
                         .padding(.horizontal, 12)
                         .padding(.vertical, 9)
                         .frame(maxWidth: .infinity, alignment: .leading)
-                        .background(.quaternary.opacity(0.45), in: RoundedRectangle(cornerRadius: 6))
+                        .background(DirectionCTheme.controlFill, in: phraseShape)
+                        .overlay { phraseShape.strokeBorder(DirectionCTheme.hairline, lineWidth: 1) }
 
-                    HStack(spacing: 10) {
-                        Button(didCopyPhrase ? "Copied" : "Copy Phrase") {
+                    HStack(spacing: 8) {
+                        Button(didCopyPhrase ? "Copied" : "Copy phrase") {
                             coordinator.copyRecoveryPhraseToPasteboard()
                             didCopyPhrase = true
                             Task {
@@ -982,105 +1134,147 @@ private struct EmergencyValvePreferencesTab: View {
                             }
                         }
 
-                        Button("Regenerate") {
+                        Spacer()
+
+                        // Replacing the phrase breaks any copy the user wrote down, so it is quiet and confirmed.
+                        Button("Regenerate…") {
+                            confirmRegenerate = true
+                        }
+                        .buttonStyle(.plain)
+                        .font(.system(size: 12.5, weight: .medium))
+                        .foregroundStyle(DirectionCTheme.boneSecondary)
+                    }
+                    .confirmationDialog("Replace your recovery phrase?", isPresented: $confirmRegenerate) {
+                        Button("Replace phrase", role: .destructive) {
                             coordinator.regenerateRecoveryPhrase()
                             didCopyPhrase = false
                         }
+                        Button("Cancel", role: .cancel) {}
+                    } message: {
+                        Text("Your current phrase stops working right away. Copy the new one somewhere safe.")
                     }
                 }
-                .padding(.vertical, 4)
             } header: {
-                Text("32-Character Recovery Phrase")
+                Text("Recovery phrase")
             } footer: {
-                Text("Entering this exact 32-character key in the lock overlay footer releases all displays immediately and logs an emergency override.")
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .multilineTextAlignment(.leading)
+                Text("Type this on the lock screen to unlock every display at once. Each use is logged.")
             }
 
-            Section("15-Second Continuous Hardware Hold") {
+            Section("Hold to escape") {
                 VStack(alignment: .leading, spacing: 6) {
-                    Text("Hold Control + Option + Command + Escape (⌃⌥⌘⎋) continuously for 15 seconds.")
-                        .font(.subheadline.weight(.medium))
-                    Text("Releasing any modifier or Escape resets the hold timer back to zero. Completing the full 15-second hold unlocks every screen cleanly and records an override entry below.")
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
+                    Text("Hold ⌃⌥⌘⎋ (Control, Option, Command, Escape) for 15 seconds.")
+                        .fontWeight(.medium)
+                    Text("Letting go of any key starts the count again. Each escape is logged below.")
+                        .prefsCaption()
                 }
-                .padding(.vertical, 4)
             }
 
-            Section("Recent Session & Override Log") {
+            Section("Recent sessions and overrides") {
                 let recentEntries = Array(coordinator.profile.history.suffix(12).reversed())
                 if recentEntries.isEmpty {
                     Text("No sessions or overrides logged yet.")
-                        .font(.subheadline)
-                        .foregroundStyle(.secondary)
+                        .prefsCaption()
                 } else {
                     ForEach(recentEntries) { entry in
-                        SessionHistoryRow(entry: entry)
+                        SessionHistoryRow(entry: entry, calendar: coordinator.displayCalendar)
                     }
                 }
             }
         }
-        .formStyle(.grouped)
     }
 }
 
-private struct SessionHistoryRow: View {
+struct SessionHistoryRow: View {
     let entry: SessionLogEntry
+    /// `coordinator.displayCalendar`: the row's date is written in its time zone and locale, never the machine's.
+    let calendar: Calendar
+    @Environment(\.locale) private var environmentLocale
+
+    private var dateText: String {
+        let style = Date.FormatStyle(
+            date: .omitted,
+            time: .omitted,
+            locale: calendar.locale ?? environmentLocale,
+            calendar: calendar,
+            timeZone: calendar.timeZone
+        )
+        .month(.abbreviated).day().hour().minute()
+        return entry.date.formatted(style)
+    }
 
     var body: some View {
         HStack(alignment: .firstTextBaseline, spacing: 12) {
             VStack(alignment: .leading, spacing: 2) {
                 Text(titleText)
-                    .font(.subheadline.weight(.medium))
-                    .foregroundStyle(titleColor)
+                    .fontWeight(.medium)
+                    .foregroundStyle(entry.usedEmergencyOverride ? DirectionCTheme.coral : DirectionCTheme.bone)
 
                 Text(subtitleText)
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
+                    .prefsCaption()
             }
 
             Spacer(minLength: 8)
 
             VStack(alignment: .trailing, spacing: 2) {
-                Text(entry.date, format: .dateTime.month(.abbreviated).day().hour().minute())
-                    .font(.caption.monospacedDigit())
-                    .foregroundStyle(.secondary)
+                Text(dateText)
+                    .prefsCaption()
+                    .monospacedDigit()
 
                 if entry.completed {
-                    let formPct = Int((entry.averageFormScore * 100.0).rounded())
-                    Text("\(AppSessionCoordinator.formatDuration(entry.durationSeconds)) · \(formPct)%")
-                        .font(.caption.monospacedDigit())
-                        .foregroundStyle(DirectionCTheme.adaptiveAccent)
-                } else if let reason = entry.overrideReason, !reason.isEmpty {
-                    Text(reason)
-                        .font(.caption)
-                        .foregroundStyle(DirectionCTheme.adaptiveCaution)
+                    Text(completedText)
+                        .font(.system(size: 11.5).monospacedDigit())
+                } else if let reasonText {
+                    Text(reasonText)
+                        .font(.system(size: 11.5))
+                        .foregroundStyle(entry.usedEmergencyOverride ? DirectionCTheme.coral : DirectionCTheme.boneSecondary)
                         .lineLimit(1)
                 }
             }
         }
-        .padding(.vertical, 2)
+    }
+
+    /// "5 min · 82% form"; a session that ran on its timer measured no form, so it never claims "0% form".
+    var completedText: String {
+        let form = entry.formMeasured == false ? "no form check" : "\(Int((entry.averageFormScore * 100.0).rounded()))% form"
+        return "\(durationWords) · \(form)"
     }
 
     private var titleText: String {
         if entry.usedEmergencyOverride {
-            return "Emergency Override"
+            return "Emergency override"
         }
         if !entry.completed {
-            return "Snooze / Deferral"
+            let kind = AppSessionCoordinator.sessionKindDisplayName(entry.kind)
+            return (entry.overrideReason ?? "").hasPrefix(LockPolicyEngine.snoozeMarkerPrefix) ? "\(kind) snoozed" : "\(kind) skipped"
         }
         if entry.usedActiveRecoverySwap {
-            return "Active Recovery (Swapped)"
+            return "Active Recovery (swapped)"
         }
         return AppSessionCoordinator.sessionKindDisplayName(entry.kind)
     }
 
-    private var titleColor: Color {
-        if entry.usedEmergencyOverride || !entry.completed {
-            return DirectionCTheme.adaptiveCaution
+    /// Plain words for the engine's override markers; a user's own reason is quoted, a marker never printed.
+    var reasonText: String? {
+        guard let reason = entry.overrideReason, !reason.isEmpty else { return nil }
+        let snooze = "\(LockPolicyEngine.snoozeDurationMinutes) min"
+        switch reason {
+        case KioskLockController.emergencyHoldEscapeReason: return "Held ⌃⌥⌘⎋ for 15 s"
+        case KioskLockController.recoveryPhraseEscapeReason, KioskLockController.legacyRecoveryPhraseEscapeReason:
+            return "Recovery phrase"
+        case LockPolicyEngine.emergencyEscapeDefaultReason: return "Emergency escape"
+        case LockPolicyEngine.freeSnoozeMarker: return "Free · \(snooze)"
+        default:
+            if reason.hasPrefix(LockPolicyEngine.debtSnoozeMarker) { return "Exercise debt added · \(snooze)" }
+            if reason.hasPrefix(LockPolicyEngine.snoozeMarkerPrefix) { return snooze }
+            return "“\(reason)”"
         }
-        return .primary
+    }
+
+    /// "45 s", "5 min", "2 min 30 s": a bare m:ss reads as a second clock time.
+    private var durationWords: String {
+        let seconds = max(0, entry.durationSeconds)
+        if seconds < 60 { return "\(seconds) s" }
+        return seconds % 60 == 0 ? "\(seconds / 60) min" : "\(seconds / 60) min \(seconds % 60) s"
     }
 
     private var subtitleText: String {
@@ -1088,7 +1282,8 @@ private struct SessionHistoryRow: View {
         if entry.patternsWorked.isEmpty {
             return stage
         }
-        let patterns = entry.patternsWorked.map(\.displayName).joined(separator: ", ")
+        let patterns = RestCopy.sentenceCase(entry.patternsWorked.map(\.displayName).joined(separator: ", "))
+            .replacingOccurrences(of: " & ", with: " and ")
         return "\(stage) · \(patterns)"
     }
 }

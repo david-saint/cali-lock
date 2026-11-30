@@ -1,3 +1,4 @@
+import CaliLockCore
 import CoreAudio
 import CoreMediaIO
 import EventKit
@@ -156,9 +157,10 @@ public final class ActiveCallDetector: ActiveCallDetecting, Sendable {
     private let cameraProbe: @Sendable () -> Bool
     private let calendarProbe: @Sendable (Date) async -> ActiveCalendarMeeting?
     private let calendarAccessRequester: @Sendable () async -> Bool
+    private let calendarAccessProbe: @Sendable () -> CalendarAccessState
 
     /// Standard production initializer using CoreAudio, CoreMediaIO, and EventKit.
-    public convenience init(postCallCooldownSeconds: TimeInterval = 120.0) {
+    public convenience init(postCallCooldownSeconds: TimeInterval = LockPolicyEngine.postCallDeferralSeconds) {
         let eventKitClient = LiveEventKitCalendarClient()
         self.init(
             postCallCooldownSeconds: postCallCooldownSeconds,
@@ -169,27 +171,40 @@ public final class ActiveCallDetector: ActiveCallDetecting, Sendable {
             },
             calendarAccessRequester: {
                 await eventKitClient.requestAccessIfNeeded()
+            },
+            calendarAccessProbe: {
+                switch EKEventStore.authorizationStatus(for: .event) {
+                case .fullAccess: .granted
+                case .denied, .restricted, .writeOnly: .denied
+                default: .notDetermined
+                }
             }
         )
     }
 
     /// Injectable initializer for deterministic unit testing without touching hardware or EventKit.
     public init(
-        postCallCooldownSeconds: TimeInterval = 120.0,
+        postCallCooldownSeconds: TimeInterval = LockPolicyEngine.postCallDeferralSeconds,
         microphoneProbe: @escaping @Sendable () -> Bool,
         cameraProbe: @escaping @Sendable () -> Bool = { false },
         calendarProbe: @escaping @Sendable (Date) async -> ActiveCalendarMeeting? = { _ in nil },
-        calendarAccessRequester: @escaping @Sendable () async -> Bool = { false }
+        calendarAccessRequester: @escaping @Sendable () async -> Bool = { false },
+        calendarAccessProbe: @escaping @Sendable () -> CalendarAccessState = { .notDetermined }
     ) {
         self.postCallCooldownSeconds = max(0, postCallCooldownSeconds)
         self.microphoneProbe = microphoneProbe
         self.cameraProbe = cameraProbe
         self.calendarProbe = calendarProbe
         self.calendarAccessRequester = calendarAccessRequester
+        self.calendarAccessProbe = calendarAccessProbe
     }
 
     public func requestCalendarAccessIfNeeded() async -> Bool {
         await calendarAccessRequester()
+    }
+
+    public func calendarAccessState() -> CalendarAccessState {
+        calendarAccessProbe()
     }
 
     public func currentStatus(at now: Date) async -> ActiveCallStatus {

@@ -18,9 +18,12 @@ final class MockKioskLockController: KioskLockControlling {
     var escapeProgress: EmergencyEscapeProgress = .idle
     var onEscapeProgressChanged: (@MainActor @Sendable (EmergencyEscapeProgress) -> Void)?
     var onEmergencyEscapeTriggered: (@MainActor @Sendable (String) -> Void)?
+    var onPlainEscapeKeyDown: (@MainActor @Sendable () -> Bool)?
 
     var lockCallCount = 0
     var unlockCallCount = 0
+    /// `animated` of the most recent unlock (`unlock()` records `false`); `nil` until the first unlock.
+    var lastUnlockAnimated: Bool?
     var reassertCallCount = 0
     var lastSubmittedPhrase: String?
     var firesCallbackOnPhraseSubmit = true
@@ -33,9 +36,22 @@ final class MockKioskLockController: KioskLockControlling {
     }
 
     func unlock() {
+        unlock(animated: false)
+    }
+
+    /// Keeps `lastContentBuilder` so snapshot tests can render the frame shown during the fade-out.
+    func unlock(animated: Bool) {
         unlockCallCount += 1
+        lastUnlockAnimated = animated
         isLocked = false
         escapeProgress = .idle
+    }
+
+    /// A plain Esc keyDown while locked, as `KioskLockController`'s key monitor reports it; `true` when used.
+    @discardableResult
+    func simulatePlainEscape() -> Bool {
+        guard isLocked else { return false }
+        return onPlainEscapeKeyDown?() ?? false
     }
 
     func reassertKioskOptions() {
@@ -50,7 +66,7 @@ final class MockKioskLockController: KioskLockControlling {
         }
         unlock()
         if firesCallbackOnPhraseSubmit {
-            onEmergencyEscapeTriggered?("recovery_phrase")
+            onEmergencyEscapeTriggered?(KioskLockController.recoveryPhraseEscapeReason)
         }
         return true
     }
@@ -64,7 +80,7 @@ final class MockKioskLockController: KioskLockControlling {
         escapeProgress = complete
         onEscapeProgressChanged?(complete)
         unlock()
-        onEmergencyEscapeTriggered?("hotkey_15s_hold")
+        onEmergencyEscapeTriggered?(KioskLockController.emergencyHoldEscapeReason)
     }
 }
 
@@ -72,6 +88,7 @@ final class MockActiveCallDetector: ActiveCallDetecting, @unchecked Sendable {
     private let lock = NSLock()
     private var _status: ActiveCallStatus = .clear
     private var _calendarGrantResult: Bool = true
+    private var _calendarAccess: CalendarAccessState = .notDetermined
     private var _requestCount: Int = 0
     private var _queryCount: Int = 0
 
@@ -85,14 +102,24 @@ final class MockActiveCallDetector: ActiveCallDetecting, @unchecked Sendable {
         set { lock.withLock { _calendarGrantResult = newValue } }
     }
 
+    var calendarAccess: CalendarAccessState {
+        get { lock.withLock { _calendarAccess } }
+        set { lock.withLock { _calendarAccess = newValue } }
+    }
+
     var requestCount: Int { lock.withLock { _requestCount } }
     var queryCount: Int { lock.withLock { _queryCount } }
 
     func requestCalendarAccessIfNeeded() async -> Bool {
         lock.withLock {
             _requestCount += 1
+            _calendarAccess = _calendarGrantResult ? .granted : .denied
             return _calendarGrantResult
         }
+    }
+
+    func calendarAccessState() -> CalendarAccessState {
+        lock.withLock { _calendarAccess }
     }
 
     func currentStatus(at now: Date) async -> ActiveCallStatus {
@@ -105,6 +132,10 @@ final class MockActiveCallDetector: ActiveCallDetecting, @unchecked Sendable {
 }
 
 final class MockLaunchAgentInstaller: LaunchAgentInstalling, @unchecked Sendable {
+    /// What `status().plistPath` reports (and Preferences shows). Fixed, so renders never carry the per-run
+    /// temp directory; `plistURL` still points into the fixture's temp directory.
+    static let displayPlistPath = "~/Library/LaunchAgents/com.saint.calilock.plist"
+
     let label = "com.saint.calilock.test"
     let plistURL: URL
 
@@ -125,7 +156,7 @@ final class MockLaunchAgentInstaller: LaunchAgentInstalling, @unchecked Sendable
         lock.withLock {
             LaunchAgentStatus(
                 label: label,
-                plistPath: plistURL.path,
+                plistPath: Self.displayPlistPath,
                 isInstalled: _isInstalled,
                 isLoaded: _isInstalled,
                 executablePath: _executablePath
@@ -145,7 +176,7 @@ final class MockLaunchAgentInstaller: LaunchAgentInstalling, @unchecked Sendable
             _executablePath = executablePath
             return LaunchAgentStatus(
                 label: label,
-                plistPath: plistURL.path,
+                plistPath: Self.displayPlistPath,
                 isInstalled: true,
                 isLoaded: true,
                 executablePath: executablePath
@@ -161,7 +192,7 @@ final class MockLaunchAgentInstaller: LaunchAgentInstalling, @unchecked Sendable
             _executablePath = nil
             return LaunchAgentStatus(
                 label: label,
-                plistPath: plistURL.path,
+                plistPath: Self.displayPlistPath,
                 isInstalled: false,
                 isLoaded: false
             )
@@ -332,6 +363,7 @@ struct CoordinatorFixture {
     let secretStore: any TTSSecretStoring
     let clock: TestClock
     let calendar: Calendar
+    let victorySound: MockVictorySoundPlayer
     let coordinator: AppSessionCoordinator
 
     static func make(
@@ -341,14 +373,23 @@ struct CoordinatorFixture {
         lastSessionEndedAt: Date? = nil,
         snoozedUntil: Date? = nil,
         calendar: Calendar? = nil,
-        ttsSecretStore: any TTSSecretStoring = InMemorySecretStore()
+        ttsSecretStore: any TTSSecretStoring = InMemorySecretStore(),
+        // `.distantPast` disables the launch floor so schedules ignore it; pass `nil` (launch = now)
+        // or an explicit date to exercise it.
+        launchedAt: Date? = .distantPast,
+        // `.zero` unlocks synchronously at completion; tick-driven celebration tests use 3600 s.
+        celebrationDuration: Duration = .zero,
+        victorySoundPlayer: MockVictorySoundPlayer = MockVictorySoundPlayer(),
+        pauseLog: [PauseLogEntry] = [],
+        // A launch earlier the same day makes this one a relaunch (see the relaunch grace).
+        lastLaunchAt: Date? = nil,
+        // `false` starts from no saved state (a fresh install); the profile and dates above are then unused.
+        savesState: Bool = true
     ) throws -> CoordinatorFixture {
-        // `calendar` defaults to the original fixed UTC Gregorian calendar; UISnapshotHarness
-        // passes a custom one so real-clock-driven views (MenuBarView) render sensible values.
-        var cal = calendar ?? Calendar(identifier: .gregorian)
-        if calendar == nil {
-            cal.timeZone = TimeZone(secondsFromGMT: 0)!
-        }
+        // `calendar` defaults to the original fixed UTC Gregorian calendar (en_US, so clock strings
+        // never depend on the machine); UISnapshotHarness passes a custom one so real-clock-driven
+        // views (MenuBarView) render sensible values.
+        let cal = calendar ?? utc
 
         // Monday, Jan 5, 2026 at 10:30:00 UTC (inside default 09:00-21:00 active window).
         let defaultNow = cal.date(from: DateComponents(year: 2026, month: 1, day: 5, hour: 10, minute: 30, second: 0))!
@@ -367,14 +408,18 @@ struct CoordinatorFixture {
             restingHeartRateBPM: 62.0
         )
 
-        try store.saveState(
-            CaliLockPersistedState(
-                profile: baseProfile,
-                preferences: preferences,
-                lastSessionEndedAt: lastSessionEndedAt,
-                snoozedUntil: snoozedUntil
+        if savesState {
+            try store.saveState(
+                CaliLockPersistedState(
+                    profile: baseProfile,
+                    preferences: preferences,
+                    lastSessionEndedAt: lastSessionEndedAt,
+                    snoozedUntil: snoozedUntil,
+                    pauseLog: pauseLog,
+                    lastLaunchAt: lastLaunchAt
+                )
             )
-        )
+        }
 
         let kiosk = MockKioskLockController()
         let callDetector = MockActiveCallDetector()
@@ -400,6 +445,9 @@ struct CoordinatorFixture {
             monotonicNowProvider: { clock.monotonic },
             calendar: cal,
             deviceName: "Test-MacBook-Pro",
+            launchedAt: launchedAt,
+            celebrationDuration: celebrationDuration,
+            victorySoundPlayer: victorySoundPlayer,
             autoStartScheduler: false
         )
 
@@ -415,6 +463,7 @@ struct CoordinatorFixture {
             secretStore: ttsSecretStore,
             clock: clock,
             calendar: cal,
+            victorySound: victorySoundPlayer,
             coordinator: coordinator
         )
     }

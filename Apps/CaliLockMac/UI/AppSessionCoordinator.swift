@@ -15,7 +15,7 @@ public enum WorkoutEnvironmentMode: String, Codable, Sendable, Equatable, Hashab
     public var displayName: String {
         switch self {
         case .floor: "Floor"
-        case .standingQuiet: "Standing Quiet"
+        case .standingQuiet: "Standing quiet"
         }
     }
 }
@@ -47,6 +47,10 @@ public final class AppSessionCoordinator {
     public private(set) var preferences: CaliLockAppPreferences
     public private(set) var lastSessionEndedAt: Date?
     public private(set) var snoozedUntil: Date?
+    /// Proactive "Pause 1h" events (persisted in `CaliLockPersistedState.pauseLog`, pruned to 60 days).
+    public private(set) var pauseLog: [PauseLogEntry]
+    /// Non-nil while a proactive pause is active ("Paused until 4:10 PM").
+    public private(set) var pausedUntil: Date?
     public let catalog: CalisthenicsCatalog
 
     // MARK: - Scheduler & System Status
@@ -55,8 +59,15 @@ public final class AppSessionCoordinator {
     public private(set) var activeCallStatus: ActiveCallStatus = .clear
     public private(set) var readinessEvaluation: ReadinessEvaluation
     public private(set) var launchAgentStatus: LaunchAgentStatus
-    public private(set) var calendarAccessGranted: Bool = false
+    /// Calendar permission, refreshed every unlocked tick; no access must never read as "no meetings".
+    public private(set) var calendarAccess: CalendarAccessState = .notDetermined
     public private(set) var statusMessage: String?
+    /// 1 Hz observable heartbeat for views (set first thing in every scheduler tick and after
+    /// pause / resume / session start); views read this instead of calling `Date()`.
+    public private(set) var currentTime: Date
+    /// When the countdown to the current `scheduleDecision.nextTriggerDate` began (the moment a new
+    /// non-nil trigger was first seen); drives the menu bar's progress line.
+    public private(set) var countdownStartedAt: Date?
 
     // MARK: - Active Session State
 
@@ -83,6 +94,19 @@ public final class AppSessionCoordinator {
     public private(set) var cameraErrorMessage: String?
     public private(set) var escapeProgress: EmergencyEscapeProgress = .idle
     public private(set) var lastCompletionToken: WorkoutCompletionToken?
+    /// Non-nil only during the celebration: kiosk still up, sensors stopped, unlock pending.
+    public private(set) var celebration: SessionCelebration?
+    /// The most recent celebration: set when it starts (on both duration paths), kept after unlock so the lock
+    /// screen keeps the victory frame through the window fade-out, cleared by the next `startSession`.
+    public private(set) var lastCelebration: SessionCelebration?
+    /// Debounced form fault for the lock screen (`FormFaultLatch` output); reset on phase/station change.
+    public private(set) var presentedFormFault: FormFault?
+    /// The set that just finished (rest screen); cleared when the next work phase starts.
+    public private(set) var lastCompletedSet: CompletedSetSummary?
+    /// Rep count of the current work phase; `0` on station advance.
+    public private(set) var currentRepCount: Int = 0
+    /// Running mean of the current station's camera form samples; `nil` when there are none yet.
+    public private(set) var currentFormScore: Double?
     public private(set) var recoveryPhraseError: String?
     public private(set) var snoozeFeedbackMessage: String?
     public private(set) var ttsStatusSummary: String = ""
@@ -104,6 +128,11 @@ public final class AppSessionCoordinator {
     private let monotonicNowProvider: @Sendable () -> TimeInterval
     private let calendar: Calendar
     private let deviceName: String
+    private let launchedAt: Date
+    /// A saved schedule already had a lock due at launch: the launch floor shrinks to `relaunchGraceSeconds`.
+    private let lockWasOverdueAtLaunch: Bool
+    private let celebrationDuration: Duration
+    private let victorySoundPlayer: (any VictorySoundPlaying)?
 
     // MARK: - Internal Runtime State
 
@@ -116,13 +145,57 @@ public final class AppSessionCoordinator {
     private var lastAnnouncedRepCount: Int = 0
     private var lastAnnouncedCountdownSecond: Int?
     private var lastObservedSensorMode: SensorMode = .degradedUnavailable
+    /// How long the last sensor sample keeps driving the set: the work tick stops ingesting after this.
+    private static let sensorStalenessWindow: TimeInterval = 60
+    /// Camera off and no live Watch: nothing can count the set, so it runs on its timer. The last observed mode
+    /// carries across stations (the snapshot is nil until the next sample), but only while the last sample is
+    /// inside `sensorStalenessWindow`, so a Watch that went silent hands the set to the timer.
+    public var cameraOffTimerRunsSet: Bool {
+        guard cameraErrorMessage != nil else { return false }
+        let isFresh = lastSensorTimestamp.map { (0...Self.sensorStalenessWindow).contains(monotonicNowProvider() - $0) } ?? false
+        guard isFresh else { return true }
+        if let mode = latestFusionSnapshot?.sensorMode { return mode != .watchOnly }
+        return lastObservedSensorMode != .watchOnly
+    }
     private var lastSensorTimestamp: TimeInterval?
 
     private var stationPoseQualitySamples: [Double] = []
+    /// Camera form scores of completed stations that collected pose-quality samples.
     private var accumulatedFormScores: [Double] = []
     private var accumulatedFusedScores: [Double] = []
     private var completedStationExerciseIDs: [String] = []
     private var completedStationPatterns: [MovementPattern] = []
+
+    /// `notBefore` contribution guaranteeing a 2-minute heads-up for a lock that came due unannounced.
+    @ObservationIgnored private var headsUpGuardFloor: Date?
+    /// First tick of the current, continuously observed heads-up.
+    @ObservationIgnored private var headsUpObservedAt: Date?
+    @ObservationIgnored private var lastUnlockedTickAt: Date?
+    @ObservationIgnored private var celebrationTask: Task<Void, Never>?
+    @ObservationIgnored private var faultLatch = FormFaultLatch()
+    /// Set when the celebration stopped Vision + Watch, so the unlock teardown does not stop them a second time.
+    @ObservationIgnored private var sensorsStoppedForCelebration = false
+    /// Final rep counts of completed `.isotonicRep` stations in this session.
+    @ObservationIgnored private var completedStationRepCounts: [Int] = []
+    /// Verified work of the stations completed this session (rests excluded): the celebration's "moved".
+    @ObservationIgnored private var completedStationWorkSeconds = 0
+    /// The victory sound played for the current celebration; an early end then skips the spoken completion line.
+    @ObservationIgnored private var celebrationSoundPlayed = false
+    /// Taken while a heads-up, guard, or active lock is running so App Nap cannot stretch 1 Hz ticks.
+    /// Released on unlocked idle/deferred ticks, `stopScheduler()`, and `deinit`.
+    @ObservationIgnored private let headsUpActivity = TickActivityHandle()
+    /// Work seconds a set ran on its timer because no sensor could count it (camera off, no live Watch).
+    @ObservationIgnored private var timedWorkSeconds = 0
+
+    /// An unlocked-tick gap at least this long counts as sleep: the next due lock gets a fresh guard.
+    static let sleepGapSeconds: TimeInterval = 600
+    /// A heads-up first seen with less than the full lead minus this (wake, call end, pause end) is re-armed.
+    static let headsUpLateToleranceSeconds: TimeInterval = 5
+    /// A guard capped at the window end leaves this many 1 Hz ticks to engage before the window closes.
+    static let windowEndHeadroomSeconds: TimeInterval = 10
+    /// A lock already overdue at launch waits at most this long (not a full interval), so quitting and
+    /// relaunching cannot push an overdue lock out.
+    static let relaunchGraceSeconds: TimeInterval = 600
 
     // MARK: - Initialization
 
@@ -143,8 +216,11 @@ public final class AppSessionCoordinator {
         ttsSecretStore: any TTSSecretStoring = KeychainSecretStore(),
         nowProvider: @escaping @Sendable () -> Date = Date.init,
         monotonicNowProvider: @escaping @Sendable () -> TimeInterval = { ProcessInfo.processInfo.systemUptime },
-        calendar: Calendar = .current,
+        calendar: Calendar = .autoupdatingCurrent,
         deviceName: String = Host.current().localizedName ?? "Mac",
+        launchedAt: Date? = nil,
+        celebrationDuration: Duration = .seconds(DirectionCTheme.Motion.celebrationSeconds),
+        victorySoundPlayer: (any VictorySoundPlaying)? = nil,
         autoStartScheduler: Bool = true
     ) {
         let resolvedCatalog: CalisthenicsCatalog
@@ -173,6 +249,20 @@ public final class AppSessionCoordinator {
         self.monotonicNowProvider = monotonicNowProvider
         self.calendar = calendar
         self.deviceName = deviceName
+        let resolvedLaunchedAt = launchedAt ?? initialNow
+        self.launchedAt = resolvedLaunchedAt
+        self.celebrationDuration = celebrationDuration
+        self.victorySoundPlayer = victorySoundPlayer
+        self.currentTime = initialNow
+
+        // Restore the pause log: finalize pauses that ran out while the app was not running, prune old ones.
+        let restoredPauseLog = PausePolicy.pruned(
+            Self.finalizeExpiredPauses(loadedState.pauseLog, at: initialNow),
+            now: initialNow,
+            calendar: calendar
+        )
+        self.pauseLog = restoredPauseLog
+        self.pausedUntil = PausePolicy.activePause(in: restoredPauseLog, at: initialNow)?.scheduledEnd
 
         self.profile = loadedState.profile
         self.preferences = loadedState.preferences
@@ -185,19 +275,46 @@ public final class AppSessionCoordinator {
 
         self.audioCoach.configuration = loadedState.preferences.audioCoach
         self.launchAgentStatus = launchAgentInstaller.status()
+        self.calendarAccess = activeCallDetector.calendarAccessState()
         self.readinessEvaluation = progressionEngine.evaluateReadiness(
             for: loadedState.profile,
             asOf: initialNow,
             calendar: calendar
         )
-        self.scheduleDecision = lockPolicyEngine.evaluateSchedule(
-            for: loadedState.profile,
+        // A relaunch (the app already ran earlier today) with a lock already due: without the launch floor the saved
+        // schedule would lock now. The day's first launch and a fresh install keep the full interval.
+        let relaunchedToday = loadedState.lastLaunchAt.map {
+            $0 <= resolvedLaunchedAt && calendar.isDate($0, inSameDayAs: resolvedLaunchedAt)
+        } ?? false
+        let lockWasOverdueAtLaunch = relaunchedToday && Self.evaluatePolicy(
+            engine: lockPolicyEngine,
+            profile: loadedState.profile,
+            now: resolvedLaunchedAt,
+            lastSessionEndedAt: loadedState.lastSessionEndedAt,
+            snoozedUntil: loadedState.snoozedUntil,
+            launchedAt: .distantPast,
+            lockWasOverdueAtLaunch: false,
+            pauseLog: restoredPauseLog,
+            headsUpGuardFloor: nil,
+            isInActiveCallOrMeeting: false,
+            calendar: calendar
+        ).action == .engageLock
+        self.lockWasOverdueAtLaunch = lockWasOverdueAtLaunch
+        let initialDecision = Self.evaluatePolicy(
+            engine: lockPolicyEngine,
+            profile: loadedState.profile,
             now: initialNow,
             lastSessionEndedAt: loadedState.lastSessionEndedAt,
             snoozedUntil: loadedState.snoozedUntil,
+            launchedAt: resolvedLaunchedAt,
+            lockWasOverdueAtLaunch: lockWasOverdueAtLaunch,
+            pauseLog: restoredPauseLog,
+            headsUpGuardFloor: nil,
             isInActiveCallOrMeeting: false,
             calendar: calendar
         )
+        self.scheduleDecision = initialDecision
+        self.countdownStartedAt = initialDecision.nextTriggerDate == nil ? nil : initialNow
 
         var initialCredentials: [TTSProvider: TTSCredentialSnapshot] = [:]
         for provider in TTSProvider.allCases {
@@ -212,10 +329,15 @@ public final class AppSessionCoordinator {
 
         wireKioskCallbacks()
         wireAudioCoachCallbacks()
+        persistState() // records this launch for the relaunch check
 
         if autoStartScheduler {
             startScheduler()
         }
+    }
+
+    deinit {
+        headsUpActivity.setActive(false)
     }
 
     /// Production convenience initializer wiring real macOS services (`KioskLockController`,
@@ -240,6 +362,7 @@ public final class AppSessionCoordinator {
                 secretStore: secretStore
             ),
             ttsSecretStore: secretStore,
+            victorySoundPlayer: VictorySoundPlayer(),
             autoStartScheduler: true
         )
     }
@@ -340,9 +463,47 @@ public final class AppSessionCoordinator {
         profile.currentStage >= .resilience
     }
 
+    /// `true` during the celebration (between circuit completion and the unlock).
+    public var isCelebrating: Bool {
+        celebration != nil
+    }
+
+    /// The injected calendar (time zone + locale) every view formats dates with.
+    public var displayCalendar: Calendar {
+        calendar
+    }
+
+    /// Day of the program, 1 on the day `profile.startedAt` falls on.
+    public var programDayNumber: Int {
+        Self.programDayNumber(startedAt: profile.startedAt, now: nowProvider(), calendar: calendar)
+    }
+
+    /// Calendar-day difference between the start days of `startedAt` and `now`, plus 1 (never below 1).
+    public static func programDayNumber(startedAt: Date, now: Date, calendar: Calendar) -> Int {
+        let startDay = calendar.startOfDay(for: startedAt)
+        let today = calendar.startOfDay(for: now)
+        let days = calendar.dateComponents([.day], from: startDay, to: today).day ?? 0
+        return max(1, days + 1)
+    }
+
+    /// Whether "Pause 1h" can be offered right now, plus the stage's duration choices.
+    public var pauseEligibility: PauseEligibility {
+        PausePolicy.eligibility(
+            for: profile,
+            log: pauseLog,
+            decision: scheduleDecision,
+            isLocked: isLocked,
+            now: nowProvider(),
+            calendar: calendar
+        )
+    }
+
     public var menuBarIconName: String {
         if isLocked {
             return "lock.fill"
+        }
+        if pausedUntil != nil {
+            return "pause.circle"
         }
         switch scheduleDecision.action {
         case .headsUp:
@@ -358,40 +519,16 @@ public final class AppSessionCoordinator {
         }
     }
 
-    public var menuBarCompactLabel: String {
-        if isLocked {
-            return Self.formatDuration(phaseRemainingSeconds)
-        }
-        let now = nowProvider()
-        switch scheduleDecision.action {
-        case .headsUp:
-            if let trigger = scheduleDecision.nextTriggerDate {
-                let remaining = max(1, Int(ceil(trigger.timeIntervalSince(now))))
-                return Self.formatDuration(remaining)
-            }
-            return "Soon"
-        case .deferred:
-            switch scheduleDecision.deferralReason {
-            case .activeCallOrCamera, .calendarMeeting:
-                return "Call"
-            case .snoozed:
-                if let snoozedUntil {
-                    let mins = max(1, Int(ceil(snoozedUntil.timeIntervalSince(now) / 60.0)))
-                    return "\(mins)m"
-                }
-                return "Snoozed"
-            case .outsideActiveHours, .cooldownActive, .none:
-                return ""
-            }
-        case .none, .engageLock:
-            return ""
-        }
-    }
-
     public var menuBarStatusSubtitle: String {
+        if isCelebrating {
+            return "Session complete"
+        }
         if isLocked {
             let name = currentStation?.exerciseName ?? "Movement Reset"
             return "Locked · \(name) (\(Self.formatDuration(phaseRemainingSeconds)))"
+        }
+        if let pausedUntil {
+            return "Paused until \(Self.formatClockTime(pausedUntil, calendar: calendar))"
         }
         let now = nowProvider()
         switch scheduleDecision.action {
@@ -461,11 +598,22 @@ public final class AppSessionCoordinator {
     public func stopScheduler() {
         schedulerTask?.cancel()
         schedulerTask = nil
+        holdTickActivity(false)
     }
 
     /// Evaluates one deterministic 1-second tick of the schedule & active workout engine.
     public func evaluateSchedulerTick() async {
         let now = nowProvider()
+        currentTime = now
+
+        // Celebration: inert except for the deadline (fallback when the celebration's Task.sleep lags).
+        if let celebration {
+            if now >= celebration.endsAt {
+                finishCelebration()
+            }
+            return
+        }
+
         readinessEvaluation = progressionEngine.evaluateReadiness(
             for: profile,
             asOf: now,
@@ -477,8 +625,21 @@ public final class AppSessionCoordinator {
             return
         }
 
+        // Unlocked-tick gaps (sleep/wake, App Nap): past 2 min the heads-up may not have been seen;
+        // a sleep-length gap also re-arms the heads-up guard for the next due lock.
+        let gap = lastUnlockedTickAt.map { now.timeIntervalSince($0) } ?? 0
+        if gap > LockPolicyEngine.headsUpLeadSeconds {
+            headsUpObservedAt = nil
+        }
+        if gap >= Self.sleepGapSeconds {
+            headsUpGuardFloor = nil
+        }
+        lastUnlockedTickAt = now
+        expirePauseIfNeeded(at: now)
+
         let callStatus = await activeCallDetector.currentStatus(at: now)
         activeCallStatus = callStatus
+        calendarAccess = activeCallDetector.calendarAccessState()
 
         let deferForBusyCall = preferences.deferDuringActiveCalls
             && (callStatus.isMicrophoneActive || callStatus.isCameraInUseByOtherApp)
@@ -494,23 +655,35 @@ public final class AppSessionCoordinator {
         }()
         let shouldDeferForCallOrMeeting = deferForBusyCall || deferForMeeting || deferForCooldown
 
-        let decision = lockPolicyEngine.evaluateSchedule(
-            for: profile,
-            now: now,
-            lastSessionEndedAt: lastSessionEndedAt,
-            snoozedUntil: snoozedUntil,
-            isInActiveCallOrMeeting: shouldDeferForCallOrMeeting,
-            calendar: calendar
-        )
-        scheduleDecision = decision
+        var decision = evaluatePolicy(at: now, isInActiveCallOrMeeting: shouldDeferForCallOrMeeting)
+        // A heads-up first seen with less than the full lead (wake, call/cooldown end, pause end during sleep)
+        // does not count as seen.
+        let headsUpFirstSeenLate = decision.action == .headsUp && headsUpObservedAt == nil
+            && (decision.nextTriggerDate.map { $0.timeIntervalSince(now) } ?? 0)
+                < LockPolicyEngine.headsUpLeadSeconds - Self.headsUpLateToleranceSeconds
+        if headsUpObservedAt == nil, headsUpGuardFloor == nil, decision.action == .engageLock || headsUpFirstSeenLate {
+            // Every lock gets its 2-minute heads-up (launch, pause end, call end, snooze expiry, wake).
+            // At most one re-arm per due lock: an engageLock with an elapsed guard engages.
+            headsUpGuardFloor = cappedHeadsUpGuard(at: now)
+            decision = evaluatePolicy(at: now, isInActiveCallOrMeeting: shouldDeferForCallOrMeeting)
+        }
+        applyScheduleDecision(decision, at: now)
 
         switch decision.action {
         case .headsUp:
+            if headsUpObservedAt == nil {
+                headsUpObservedAt = now
+            }
             if let trigger = decision.nextTriggerDate,
                lastAnnouncedHeadsUpTriggerDate != trigger {
                 lastAnnouncedHeadsUpTriggerDate = trigger
                 let kindLabel = Self.sessionKindDisplayName(decision.sessionKind ?? .anchor)
-                audioCoach.announceTransition("Heads up: your \(kindLabel) starts in two minutes.")
+                let when = switch LockPolicyEngine.headsUpMinutes(remainingSeconds: trigger.timeIntervalSince(now)) {
+                case 0: "in under a minute"
+                case 1: "in a minute"
+                default: "in two minutes"
+                }
+                audioCoach.announceTransition("Heads up: your \(kindLabel) starts \(when).")
             }
 
         case .engageLock:
@@ -519,14 +692,18 @@ public final class AppSessionCoordinator {
 
         case .none, .deferred:
             lastAnnouncedHeadsUpTriggerDate = nil
+            headsUpObservedAt = nil
+            headsUpGuardFloor = nil
         }
+
+        holdTickActivity(isLocked || decision.action == .headsUp || headsUpGuardFloor != nil)
     }
 
     // MARK: - Active Session Lifecycle
 
     /// Begins a locked workout session immediately (either scheduled or manually launched from MenuBar).
     public func startSession(kind: SessionKind) {
-        guard !isLocked else { return }
+        guard !isLocked, celebration == nil else { return }
 
         let now = nowProvider()
         let initialMode: WorkoutEnvironmentMode = (preferStandingQuiet || !profile.equipment.hasFloorMat)
@@ -539,6 +716,22 @@ public final class AppSessionCoordinator {
             statusMessage = plan.framingMessage
             return
         }
+
+        headsUpGuardFloor = nil
+        headsUpObservedAt = nil
+        lastCelebration = nil
+        if pausedUntil != nil {
+            endActivePause(at: now, reason: .sessionStarted)
+        }
+        // A new lock presents: silence any sound still ringing from the last celebration, then buffer it again.
+        victorySoundPlayer?.stop()
+        victorySoundPlayer?.prepare()
+        celebrationSoundPlayed = false
+        resetStationPresentationState()
+        lastCompletedSet = nil
+        completedStationRepCounts = []
+        completedStationWorkSeconds = 0
+        currentTime = now
 
         activePlan = plan
         currentStationIndex = 0
@@ -571,12 +764,12 @@ public final class AppSessionCoordinator {
         isLocked = true
         kioskController.lock { [weak self] _, isPrimary in
             guard let self else {
-                return AnyView(SecondaryLockCurtainView(coordinator: nil))
+                return AnyView(SecondaryDisplayLockView(coordinator: nil))
             }
             if isPrimary {
                 return AnyView(LockOverlayView(coordinator: self))
             } else {
-                return AnyView(SecondaryLockCurtainView(coordinator: self))
+                return AnyView(SecondaryDisplayLockView(coordinator: self))
             }
         }
 
@@ -613,7 +806,8 @@ public final class AppSessionCoordinator {
 
     /// Starts the Vision pose pipeline for the active exercise (idempotent and callable directly in tests).
     public func startVisionForCurrentStation() async {
-        guard isLocked, !visionPipeline.isRunning, let exercise = currentExercise else { return }
+        // Never during the celebration: the camera is released when the celebration starts.
+        guard isLocked, celebration == nil, !visionPipeline.isRunning, let exercise = currentExercise else { return }
         do {
             try await visionPipeline.start(
                 spec: exercise.visionSpec,
@@ -635,20 +829,28 @@ public final class AppSessionCoordinator {
     /// Advances the active workout timer by 1 second (drives rest countdowns, 3-2-1 voice cues,
     /// and sensor staleness checks during work intervals).
     public func advanceWorkoutTick() {
-        guard isLocked, let plan = activePlan, currentStation != nil else { return }
+        guard isLocked, celebration == nil, let plan = activePlan, currentStation != nil else { return }
 
         sessionElapsedSeconds += 1
 
+        // Lets a presented fault fade out once frames stop reporting it.
+        let monoNow = monotonicNowProvider()
+        updatePresentedFormFault(faultLatch.ingest(nil, at: monoNow))
+
         switch stationPhase {
         case .work:
-            // Evaluate staleness against monotonic clock when operating in real time
-            // (guarding against synthetic test timestamps that don't match systemUptime).
-            let monoNow = monotonicNowProvider()
-            if let lastTS = lastSensorTimestamp,
+            // Evaluate staleness against monotonic clock whenever the current station has ingested sensor data,
+            // including across >60 s sleep/App Nap gaps so stale snapshots transition to `.degradedUnavailable`.
+            if latestFusionSnapshot != nil,
+               let lastTS = lastSensorTimestamp,
                monoNow >= lastTS,
-               (monoNow - lastTS) <= 60.0,
                let snapshot = fusionEngine?.ingest(pose: nil, watch: nil, at: monoNow) {
                 applyFusionSnapshot(snapshot, poseQuality: nil)
+            }
+            // The lock never traps the user: Watch-verified seconds still count; the timer only fills the gaps.
+            if stationPhase == .work, cameraOffTimerRunsSet, let station = currentStation {
+                timedWorkSeconds += 1
+                updateWorkRemaining(station: station, snapshot: latestFusionSnapshot)
             }
 
         case .rest:
@@ -676,7 +878,7 @@ public final class AppSessionCoordinator {
     /// Feeds a live `VisionOverlayFrame` from `VisionPosePipeline` into `HybridFusionEngine`
     /// and drives rep count / debounced form-fault voice coaching.
     public func ingestVisionFrame(_ frame: VisionOverlayFrame) {
-        guard isLocked else { return }
+        guard isLocked, celebration == nil else { return }
 
         latestVisionFrame = frame
         activeCameraName = frame.activeCameraName ?? visionPipeline.activeCameraName
@@ -689,6 +891,11 @@ public final class AppSessionCoordinator {
 
         let ingestTimestamp = monotonicNowProvider()
         lastSensorTimestamp = ingestTimestamp
+
+        if currentRepCount != frame.poseResult.repCount {
+            currentRepCount = frame.poseResult.repCount
+        }
+        updatePresentedFormFault(faultLatch.ingest(frame.activeFaults.first, at: ingestTimestamp))
 
         if frame.poseResult.repIncremented && frame.poseResult.repCount > lastAnnouncedRepCount {
             lastAnnouncedRepCount = frame.poseResult.repCount
@@ -711,6 +918,7 @@ public final class AppSessionCoordinator {
 
     /// Feeds a live `WatchTelemetrySample` from `WatchLANReceiver` into `HybridFusionEngine`.
     public func ingestWatchSample(_ sample: WatchTelemetrySample) {
+        guard celebration == nil else { return }
         latestWatchSample = sample
         guard isLocked, stationPhase == .work else { return }
 
@@ -727,9 +935,9 @@ public final class AppSessionCoordinator {
 
     // MARK: - Autonomous Agency Controls (Floor/Standing, Active Recovery, Snooze, Escape)
 
-    /// Instantly toggles between Floor and Standing Quiet, rebuilding active stations cleanly.
+    /// Instantly toggles between Floor and Standing quiet, rebuilding active stations cleanly.
     public func selectEnvironmentMode(_ mode: WorkoutEnvironmentMode) {
-        guard environmentMode != mode else { return }
+        guard environmentMode != mode, celebration == nil else { return }
         environmentMode = mode
 
         guard isLocked, let currentPlan = activePlan else { return }
@@ -746,7 +954,7 @@ public final class AppSessionCoordinator {
     /// 1-tap "Sore / Low Energy? Swap to Active Recovery" preserving verified movement unlock.
     @discardableResult
     public func swapToActiveRecovery() -> SnoozeOutcome? {
-        guard isLocked else { return nil }
+        guard isLocked, celebration == nil else { return nil }
         let now = nowProvider()
         let (outcome, updatedProfile) = lockPolicyEngine.handleSnoozeOrOverride(
             request: .activeRecoverySwap,
@@ -777,6 +985,10 @@ public final class AppSessionCoordinator {
         request: SnoozeRequestKind? = nil,
         reasonTag: String? = nil
     ) -> SnoozeOutcome {
+        // The session is already verified and logged during the celebration; nothing to snooze.
+        if celebration != nil {
+            return SnoozeOutcome(granted: false, message: "Session already complete.")
+        }
         let now = nowProvider()
         let resolvedRequest = request ?? (isStrictSnoozeStage ? .debtOnlyOverride : .freeOrDebtSnooze)
         let (outcome, updatedProfile) = lockPolicyEngine.handleSnoozeOrOverride(
@@ -826,13 +1038,18 @@ public final class AppSessionCoordinator {
         // Handle idempotently whether or not the KioskLockControlling implementation
         // synchronously invoked `onEmergencyEscapeTriggered`.
         if isLocked {
-            handleEmergencyEscapeTriggered(reason: "recovery_phrase")
+            handleEmergencyEscapeTriggered(reason: KioskLockController.recoveryPhraseEscapeReason)
         }
         return true
     }
 
     /// Handles completion of either the 15-second `Ctrl+Opt+Cmd+Esc` hold or recovery phrase submission.
     public func handleEmergencyEscapeTriggered(reason: String) {
+        // During the celebration the session is already logged: unlock instantly, log no override.
+        if celebration != nil {
+            finishCelebration(animatedUnlock: false, endedEarly: true)
+            return
+        }
         guard isLocked else { return }
 
         let now = nowProvider()
@@ -863,6 +1080,12 @@ public final class AppSessionCoordinator {
     /// guaranteeing kiosk release and clean sensor/audio teardown.
     public func shutdownForTermination() {
         stopScheduler()
+        // Mid-celebration: end it silently (no completion line) and release instantly.
+        celebrationTask?.cancel()
+        celebrationTask = nil
+        celebration = nil
+        celebrationSoundPlayed = false
+        victorySoundPlayer?.stop()
         teardownActiveSession(stopSpeech: true, unlockKiosk: true)
         persistState()
     }
@@ -887,11 +1110,11 @@ public final class AppSessionCoordinator {
 
     public func requestCalendarAccess() async {
         let granted = await activeCallDetector.requestCalendarAccessIfNeeded()
-        calendarAccessGranted = granted
+        calendarAccess = granted ? .granted : activeCallDetector.calendarAccessState()
         let now = nowProvider()
         activeCallStatus = await activeCallDetector.currentStatus(at: now)
         statusMessage = granted
-            ? "Calendar access enabled — meetings will defer locks automatically."
+            ? "Calendar access enabled. Meetings will defer locks automatically."
             : "Calendar access was not granted. You can enable it in System Settings → Privacy & Security."
         refreshScheduleSnapshot(at: now)
     }
@@ -1023,6 +1246,56 @@ public final class AppSessionCoordinator {
         persistState()
     }
 
+    public func setShowSensorDiagnostics(_ enabled: Bool) {
+        preferences.showSensorDiagnostics = enabled
+        persistState()
+    }
+
+    // MARK: - Proactive Pause
+
+    /// Starts today's proactive pause and returns `true`, or returns `false` when
+    /// `pauseEligibility` is unavailable. A duration outside `allowedDurationsMinutes` (or `nil`) falls
+    /// back to `defaultDurationMinutes`. Defers, never cancels: a lock due during the pause fires after
+    /// it with a fresh 2-minute heads-up. Never touches `profile.history`, snooze counts or free snoozes.
+    @discardableResult
+    public func pauseScheduling(minutes requestedMinutes: Int? = nil) -> Bool {
+        let now = nowProvider()
+        let eligibility = pauseEligibility
+        guard eligibility.isAvailable else { return false }
+        let minutes = requestedMinutes.flatMap { eligibility.allowedDurationsMinutes.contains($0) ? $0 : nil }
+            ?? eligibility.defaultDurationMinutes
+        let entry = PauseLogEntry(
+            startedAt: now,
+            requestedMinutes: minutes,
+            scheduledTriggerAtStart: scheduleDecision.nextTriggerDate
+        )
+        pauseLog = PausePolicy.pruned(pauseLog + [entry], now: now, calendar: calendar)
+        pausedUntil = entry.scheduledEnd
+        lastAnnouncedHeadsUpTriggerDate = nil
+        headsUpObservedAt = nil
+        persistState()
+        refreshScheduleSnapshot(at: now)
+        currentTime = now
+        return true
+    }
+
+    /// Ends the active pause early. A lock that came due during the pause gets a fresh 2-minute heads-up.
+    public func resumeScheduling() {
+        guard pausedUntil != nil else { return }
+        let now = nowProvider()
+        endActivePause(at: now, reason: .resumedEarly)
+        refreshScheduleSnapshot(at: now)
+        currentTime = now
+    }
+
+    /// Esc or a click during the celebration: unlock now (animated). No-op (`false`) outside the celebration.
+    @discardableResult
+    public func skipCelebration() -> Bool {
+        guard celebration != nil else { return false }
+        finishCelebration(endedEarly: true)
+        return true
+    }
+
     public func setRestingHeartRateBPM(_ bpm: Double) {
         profile.restingHeartRateBPM = min(110.0, max(40.0, bpm.rounded()))
         persistState()
@@ -1074,6 +1347,9 @@ public final class AppSessionCoordinator {
         }
         kioskController.onEmergencyEscapeTriggered = { [weak self] reason in
             self?.handleEmergencyEscapeTriggered(reason: reason)
+        }
+        kioskController.onPlainEscapeKeyDown = { [weak self] in
+            self?.skipCelebration() ?? false
         }
     }
 
@@ -1148,8 +1424,11 @@ public final class AppSessionCoordinator {
         phaseRemainingSeconds = newPlan.stations[0].workSeconds
         lastAnnouncedRepCount = 0
         lastAnnouncedCountdownSecond = nil
+        latestVisionFrame = nil
         latestFusionSnapshot = nil
         stationPoseQualitySamples = []
+        resetStationPresentationState()
+        lastCompletedSet = nil
         configureFusionEngineForCurrentStation()
 
         if let exercise = currentExercise {
@@ -1182,37 +1461,72 @@ public final class AppSessionCoordinator {
         }
         if let poseQuality {
             stationPoseQualitySamples.append(min(1.0, max(0.0, poseQuality)))
+            let mean = stationPoseQualitySamples.reduce(0, +) / Double(stationPoseQualitySamples.count)
+            if currentFormScore != mean {
+                currentFormScore = mean
+            }
         }
 
         guard let station = currentStation else { return }
+        updateWorkRemaining(station: station, snapshot: snapshot)
+    }
 
-        let remaining = max(0, station.workSeconds - Int(floor(snapshot.elapsedValidSeconds)))
-        phaseRemainingSeconds = snapshot.isUnlockThresholdMet ? 0 : max(remaining, snapshot.elapsedValidSeconds >= snapshot.targetDurationSeconds ? 1 : remaining)
+    /// Work left = the station's work minus verified seconds minus timer-run seconds; finishes the set at zero.
+    private func updateWorkRemaining(station: WorkoutStation, snapshot: FusionSnapshot?) {
+        let verified = Int(floor(snapshot?.elapsedValidSeconds ?? 0))
+        let remaining = max(0, station.workSeconds - verified - timedWorkSeconds)
+        let isDone = snapshot?.isUnlockThresholdMet == true || (timedWorkSeconds > 0 && remaining == 0)
+        let sensorTargetMet = (snapshot.map { $0.elapsedValidSeconds >= $0.targetDurationSeconds }) ?? false
+        phaseRemainingSeconds = isDone ? 0 : max(remaining, sensorTargetMet ? 1 : remaining)
 
         if phaseRemainingSeconds <= 3,
            phaseRemainingSeconds >= 1,
-           !snapshot.isUnlockThresholdMet,
+           !isDone,
            lastAnnouncedCountdownSecond != phaseRemainingSeconds {
             lastAnnouncedCountdownSecond = phaseRemainingSeconds
             audioCoach.announceCountdown(secondsRemaining: phaseRemainingSeconds)
         }
 
-        if snapshot.isUnlockThresholdMet {
+        if isDone {
             finishCurrentStationWork(station: station, finalSnapshot: snapshot)
         }
     }
 
-    private func finishCurrentStationWork(station: WorkoutStation, finalSnapshot: FusionSnapshot) {
-        let stationFormScore: Double
-        if !stationPoseQualitySamples.isEmpty {
-            stationFormScore = stationPoseQualitySamples.reduce(0, +) / Double(stationPoseQualitySamples.count)
-        } else {
-            stationFormScore = finalSnapshot.rollingAverageScore
-        }
+    private func finishCurrentStationWork(station: WorkoutStation, finalSnapshot: FusionSnapshot?) {
+        let cameraFormScore: Double? = stationPoseQualitySamples.isEmpty
+            ? nil
+            : stationPoseQualitySamples.reduce(0, +) / Double(stationPoseQualitySamples.count)
 
-        accumulatedFormScores.append(stationFormScore)
-        accumulatedFusedScores.append(finalSnapshot.rollingAverageScore)
+        // What the rest screen shows for the set that just finished (real sensor data only).
+        let trackingMode = catalog.exercise(withID: station.exerciseId)?.visionSpec.trackingMode
+            ?? latestVisionFrame?.poseResult.trackingMode
+            ?? .isotonicRep
+        lastCompletedSet = CompletedSetSummary(
+            stationIndex: currentStationIndex,
+            exerciseId: station.exerciseId,
+            trackingMode: trackingMode,
+            repCount: currentRepCount,
+            holdSeconds: Self.wholeNumber(latestVisionFrame?.poseResult.validHoldSeconds ?? 0),
+            cadenceCPM: Self.wholeNumber((latestVisionFrame?.poseResult.cadenceCyclesPerMinute ?? 0).rounded()),
+            averageFormScore: cameraFormScore
+        )
+        if trackingMode == .isotonicRep {
+            completedStationRepCounts.append(currentRepCount)
+        }
+        faultLatch.reset()
+        updatePresentedFormFault(nil)
+
+        // Only stations with real camera pose-quality samples contribute to form score / formMeasured.
+        // Watch-only and degraded/timer-run sets stay out of the camera form gate.
+        if let cameraFormScore {
+            accumulatedFormScores.append(cameraFormScore)
+        }
+        if let finalSnapshot,
+           finalSnapshot.sensorMode != .degradedUnavailable || finalSnapshot.elapsedValidSeconds > 0 {
+            accumulatedFusedScores.append(finalSnapshot.rollingAverageScore)
+        }
         completedStationExerciseIDs.append(station.exerciseId)
+        completedStationWorkSeconds += station.workSeconds
         completedStationPatterns.append(station.pattern)
         stationPoseQualitySamples = []
 
@@ -1245,8 +1559,11 @@ public final class AppSessionCoordinator {
         phaseRemainingSeconds = station.workSeconds
         lastAnnouncedRepCount = 0
         lastAnnouncedCountdownSecond = nil
+        latestVisionFrame = nil
         latestFusionSnapshot = nil
         stationPoseQualitySamples = []
+        resetStationPresentationState()
+        lastCompletedSet = nil
 
         configureFusionEngineForCurrentStation()
         if let exercise = currentExercise {
@@ -1259,14 +1576,17 @@ public final class AppSessionCoordinator {
     }
 
     private func completeActiveSession(reportedRPE: Int? = nil) {
-        guard isLocked, let plan = activePlan else { return }
+        guard isLocked, celebration == nil, let plan = activePlan else { return }
         let now = nowProvider()
 
-        let avgForm = accumulatedFormScores.isEmpty
-            ? (latestFusionSnapshot?.rollingAverageScore ?? 1.0)
+        // Only camera-measured stations score form. Watch-only or timer-run sessions log 0 with
+        // `formMeasured: false`, keeping them out of the progression form gate and matching SessionCelebration.
+        let measuredFormScore: Double? = accumulatedFormScores.isEmpty
+            ? nil
             : accumulatedFormScores.reduce(0, +) / Double(accumulatedFormScores.count)
+        let avgForm = measuredFormScore ?? 0
         let avgFused = accumulatedFusedScores.isEmpty
-            ? (latestFusionSnapshot?.rollingAverageScore ?? 1.0)
+            ? 0
             : accumulatedFusedScores.reduce(0, +) / Double(accumulatedFusedScores.count)
 
         let rawPatterns = completedStationPatterns.isEmpty ? plan.scheduledPatterns : completedStationPatterns
@@ -1284,6 +1604,7 @@ public final class AppSessionCoordinator {
             durationSeconds: max(plan.totalDurationSeconds, sessionElapsedSeconds),
             completed: true,
             averageFormScore: min(1.0, max(0.0, avgForm)),
+            formMeasured: measuredFormScore != nil,
             averageFusedScore: min(1.0, max(0.0, avgFused)),
             reportedRPE: reportedRPE,
             snoozeCountBeforeCompletion: snoozeCountBeforeCompletion,
@@ -1292,15 +1613,12 @@ public final class AppSessionCoordinator {
             overrideReason: nil
         )
 
-        let effectiveSensorMode: SensorMode = lastObservedSensorMode == .degradedUnavailable
-            ? .poseOnly
-            : lastObservedSensorMode
-
         let (token, recordedProfile) = lockPolicyEngine.recordCompletion(
             entry: entry,
             for: profile,
             sourceDeviceName: deviceName,
-            sensorMode: effectiveSensorMode,
+            // Stays .degradedUnavailable when no sensor ever reported: the token must not claim a camera check.
+            sensorMode: lastObservedSensorMode,
             now: now
         )
         let progressedProfile = progressionEngine.applyProgressionUpdate(
@@ -1320,24 +1638,97 @@ public final class AppSessionCoordinator {
             calendar: calendar
         )
 
+        markPauseDeferredSessionCompleted(at: now)
         persistState()
-        audioCoach.speakImmediate("Session complete. Well done — unlocking your screen now.")
-        teardownActiveSession(stopSpeech: false, unlockKiosk: true)
-        statusMessage = "Session verified and logged."
-        refreshScheduleSnapshot(at: now)
+
+        let durationSeconds = Self.seconds(of: celebrationDuration)
+        let summary = SessionCelebration(
+            startedAt: now,
+            endsAt: durationSeconds > 0 ? now.addingTimeInterval(durationSeconds) : now,
+            kind: plan.kind,
+            stationsCompleted: completedStationExerciseIDs.count,
+            // A mid-session Floor/Standing or Active Recovery swap keeps the stations already done, so the
+            // total covers both plans and the celebration never reads "7 of 5".
+            totalStations: max(plan.stations.count, completedStationExerciseIDs.count),
+            moveCount: plan.moves.count,
+            roundCount: plan.roundCount,
+            movedSeconds: completedStationWorkSeconds,
+            verifiedRepCount: completedStationRepCounts.reduce(0, +),
+            averageFormScore: measuredFormScore,
+            heartRateBPM: latestWatchSample?.heartRateBPM,
+            token: token
+        )
+        lastCelebration = summary
+
+        // Zero-length celebration: unlock synchronously (sensors stopped once by the teardown).
+        guard celebrationDuration > .zero else {
+            finishCelebration()
+            return
+        }
+
+        // Celebration: sensors and the camera light stop now; the overlay stays up until the deadline,
+        // a skip (Esc / click) or an emergency escape.
+        visionStartTask?.cancel()
+        visionStartTask = nil
+        visionPipeline.stop()
+        watchReceiver.stop()
+        fusionEngine = nil
+        cameraSession = nil
+        latestVisionFrame = nil
+        lastSensorTimestamp = nil
+        sensorsStoppedForCelebration = true
+        faultLatch.reset()
+        updatePresentedFormFault(nil)
+
+        celebration = summary
+        if let volume = VictorySoundPolicy.playbackVolume(for: preferences.audioCoach), let player = victorySoundPlayer {
+            audioCoach.stopSpeaking() // no trailing coach line over the sound
+            celebrationSoundPlayed = player.play(volume: volume)
+        }
+
+        let duration = celebrationDuration
+        celebrationTask = Task { [weak self] in
+            try? await Task.sleep(for: duration)
+            guard !Task.isCancelled, let self, self.celebration != nil else { return }
+            self.finishCelebration()
+        }
     }
 
-    private func teardownActiveSession(stopSpeech: Bool, unlockKiosk: Bool) {
+    /// Ends the celebration: one completion line, then the unlock (animated unless an emergency path). An early
+    /// end (skip, Esc, emergency) while the sound still rings stays silent: the sound is the completion cue. The
+    /// celebration (DirectionCTheme.Motion.celebrationSeconds) outlasts the sound, so a natural end speaks at once.
+    private func finishCelebration(animatedUnlock: Bool = true, endedEarly: Bool = false) {
+        celebrationTask?.cancel()
+        celebrationTask = nil
+        celebration = nil
+        let soundPlayed = celebrationSoundPlayed
+        celebrationSoundPlayed = false
+        if !(endedEarly && soundPlayed) {
+            audioCoach.speakImmediate("Session complete. Well done.")
+        }
+        teardownActiveSession(stopSpeech: false, unlockKiosk: true, animatedUnlock: animatedUnlock)
+        statusMessage = "Session verified and logged."
+        refreshScheduleSnapshot(at: nowProvider())
+    }
+
+    /// Only `finishCelebration` animates the unlock; every other caller (snooze, debt override,
+    /// emergency hold, recovery phrase, termination) keeps the instant default.
+    private func teardownActiveSession(stopSpeech: Bool, unlockKiosk: Bool, animatedUnlock: Bool = false) {
         visionStartTask?.cancel()
         visionStartTask = nil
 
         if stopSpeech {
             audioCoach.stopSpeaking()
         }
-        visionPipeline.stop()
-        watchReceiver.stop()
+        if sensorsStoppedForCelebration {
+            // Already stopped when the celebration began; each sensor is stopped exactly once per session.
+            sensorsStoppedForCelebration = false
+        } else {
+            visionPipeline.stop()
+            watchReceiver.stop()
+        }
         if unlockKiosk {
-            kioskController.unlock()
+            kioskController.unlock(animated: animatedUnlock)
         }
 
         isLocked = false
@@ -1351,6 +1742,8 @@ public final class AppSessionCoordinator {
         escapeProgress = .idle
         fusionEngine = nil
         lastSensorTimestamp = nil
+        faultLatch.reset()
+        updatePresentedFormFault(nil)
     }
 
     private func refreshScheduleSnapshot(at now: Date) {
@@ -1361,14 +1754,183 @@ public final class AppSessionCoordinator {
         )
         let deferForCall = (preferences.deferDuringActiveCalls || preferences.deferDuringCalendarMeetings)
             && activeCallStatus.shouldDeferLock(at: now)
-        scheduleDecision = lockPolicyEngine.evaluateSchedule(
+        applyScheduleDecision(evaluatePolicy(at: now, isInActiveCallOrMeeting: deferForCall), at: now)
+    }
+
+    /// Stores a decision; a new trigger restarts the countdown (`countdownStartedAt`), no trigger clears it. A call
+    /// deferral slides its trigger every tick, so the countdown keeps the start it had when the call began.
+    private func applyScheduleDecision(_ decision: LockScheduleDecision, at now: Date) {
+        let previous = scheduleDecision
+        scheduleDecision = decision
+        guard let trigger = decision.nextTriggerDate else {
+            countdownStartedAt = nil
+            return
+        }
+        let callStillDeferring = previous.deferralReason == .activeCallOrCamera && decision.deferralReason == .activeCallOrCamera
+        if countdownStartedAt == nil || (trigger != previous.nextTriggerDate && !callStillDeferring) {
+            countdownStartedAt = now
+        }
+    }
+
+    private func evaluatePolicy(at now: Date, isInActiveCallOrMeeting: Bool) -> LockScheduleDecision {
+        Self.evaluatePolicy(
+            engine: lockPolicyEngine,
+            profile: profile,
+            now: now,
+            lastSessionEndedAt: lastSessionEndedAt,
+            snoozedUntil: snoozedUntil,
+            launchedAt: launchedAt,
+            lockWasOverdueAtLaunch: lockWasOverdueAtLaunch,
+            pauseLog: pauseLog,
+            headsUpGuardFloor: headsUpGuardFloor,
+            isInActiveCallOrMeeting: isInActiveCallOrMeeting,
+            calendar: calendar
+        )
+    }
+
+    /// The one schedule evaluation path (init, tick, refresh): the engine with the `notBefore` floor.
+    private static func evaluatePolicy(
+        engine: any LockPolicyEvaluating,
+        profile: UserProgressionProfile,
+        now: Date,
+        lastSessionEndedAt: Date?,
+        snoozedUntil: Date?,
+        launchedAt: Date,
+        lockWasOverdueAtLaunch: Bool,
+        pauseLog: [PauseLogEntry],
+        headsUpGuardFloor: Date?,
+        isInActiveCallOrMeeting: Bool,
+        calendar: Calendar
+    ) -> LockScheduleDecision {
+        engine.evaluateSchedule(
             for: profile,
             now: now,
             lastSessionEndedAt: lastSessionEndedAt,
             snoozedUntil: snoozedUntil,
-            isInActiveCallOrMeeting: deferForCall,
+            notBefore: schedulingFloor(
+                launchedAt: launchedAt,
+                lockWasOverdueAtLaunch: lockWasOverdueAtLaunch,
+                profile: profile,
+                pauseLog: pauseLog,
+                headsUpGuardFloor: headsUpGuardFloor,
+                snoozedUntil: snoozedUntil,
+                now: now,
+                calendar: calendar
+            ),
+            isInActiveCallOrMeeting: isInActiveCallOrMeeting,
             calendar: calendar
         )
+    }
+
+    /// Latest of: launch + one interval (never lock on launch; capped at `relaunchGraceSeconds` when a lock was
+    /// already overdue, and at an active snooze so relaunching during a snooze cannot bypass snooze expiry), the
+    /// pause floor (pause end + heads-up), and the heads-up guard.
+    static func schedulingFloor(
+        launchedAt: Date,
+        lockWasOverdueAtLaunch: Bool = false,
+        profile: UserProgressionProfile,
+        pauseLog: [PauseLogEntry],
+        headsUpGuardFloor: Date?,
+        snoozedUntil: Date? = nil,
+        now: Date,
+        calendar: Calendar
+    ) -> Date {
+        let interval = TimeInterval(profile.effectiveSnackIntervalMinutes * 60)
+        var floor = launchedAt.addingTimeInterval(lockWasOverdueAtLaunch ? min(interval, relaunchGraceSeconds) : interval)
+        if let snoozedUntil, snoozedUntil > launchedAt {
+            floor = min(floor, snoozedUntil)
+        }
+        if let pauseFloor = PausePolicy.schedulingFloor(for: pauseLog, now: now) {
+            floor = max(floor, pauseFloor)
+        }
+        if let headsUpGuardFloor {
+            floor = max(floor, headsUpGuardFloor)
+        }
+        return floor
+    }
+
+    /// The heads-up guard: now + the full lead, capped ten seconds (several ticks) before the active window ends so a
+    /// lock first seen late in the day still fires today with what lead is left (defers, never cancels).
+    private func cappedHeadsUpGuard(at now: Date) -> Date {
+        let full = now.addingTimeInterval(LockPolicyEngine.headsUpLeadSeconds)
+        guard let end = profile.activeHours.activeWindowEnd(containing: now, calendar: calendar) else { return full }
+        return min(full, max(now, end.addingTimeInterval(-Self.windowEndHeadroomSeconds)))
+    }
+
+    private func holdTickActivity(_ hold: Bool) {
+        headsUpActivity.setActive(hold)
+    }
+
+    internal func configureTickActivityHooksForTesting(
+        begin: @escaping @Sendable () -> any NSObjectProtocol,
+        end: @escaping @Sendable (any NSObjectProtocol) -> Void
+    ) {
+        headsUpActivity.replaceHandlers(begin: begin, end: end)
+    }
+
+    // MARK: - Pause Log Helpers
+
+    /// Entries whose scheduled end has passed without an explicit end become `.expired` at `scheduledEnd`.
+    private static func finalizeExpiredPauses(_ log: [PauseLogEntry], at now: Date) -> [PauseLogEntry] {
+        log.map { entry in
+            guard entry.endedAt == nil, now >= entry.scheduledEnd else { return entry }
+            var finished = entry
+            finished.endedAt = entry.scheduledEnd
+            finished.endReason = .expired
+            return finished
+        }
+    }
+
+    private func expirePauseIfNeeded(at now: Date) {
+        guard let until = pausedUntil, now >= until else { return }
+        pauseLog = Self.finalizeExpiredPauses(pauseLog, at: now)
+        pausedUntil = nil
+        persistState()
+    }
+
+    private func endActivePause(at now: Date, reason: PauseEndReason) {
+        pauseLog = Self.finalizeExpiredPauses(pauseLog, at: now)
+        if let index = pauseLog.lastIndex(where: { $0.isActive(at: now) }) {
+            pauseLog[index].endedAt = now
+            pauseLog[index].endReason = reason
+        }
+        pausedUntil = nil
+        headsUpObservedAt = nil
+        persistState()
+    }
+
+    /// Stamps only the latest pause started today (or one still running / ending today, e.g. across
+    /// midnight), and only when that pause deferred a lock and has no completion yet.
+    private func markPauseDeferredSessionCompleted(at now: Date) {
+        guard let index = pauseLog.lastIndex(where: { entry in
+            entry.startedAt <= now
+                && (calendar.isDate(entry.startedAt, inSameDayAs: now)
+                    || entry.isActive(at: now)
+                    || calendar.isDate(entry.effectiveEnd, inSameDayAs: now))
+        }) else { return }
+        guard pauseLog[index].deferredALock, pauseLog[index].deferredSessionCompletedAt == nil else { return }
+        pauseLog[index].deferredSessionCompletedAt = now
+    }
+
+    // MARK: - Presentation State Helpers
+
+    /// Per-station live readouts (rep count, form score, fault); called on session start and station change.
+    private func resetStationPresentationState() {
+        timedWorkSeconds = 0
+        if currentRepCount != 0 {
+            currentRepCount = 0
+        }
+        if currentFormScore != nil {
+            currentFormScore = nil
+        }
+        faultLatch.reset()
+        updatePresentedFormFault(nil)
+    }
+
+    private func updatePresentedFormFault(_ fault: FormFault?) {
+        if presentedFormFault != fault {
+            presentedFormFault = fault
+        }
     }
 
     private func persistState() {
@@ -1376,7 +1938,9 @@ public final class AppSessionCoordinator {
             profile: profile,
             preferences: preferences,
             lastSessionEndedAt: lastSessionEndedAt,
-            snoozedUntil: snoozedUntil
+            snoozedUntil: snoozedUntil,
+            pauseLog: pauseLog,
+            lastLaunchAt: launchedAt
         )
         try? settingsStore.saveState(state)
     }
@@ -1392,6 +1956,17 @@ public final class AppSessionCoordinator {
         return result
     }
 
+    private static func seconds(of duration: Duration) -> TimeInterval {
+        let components = duration.components
+        return TimeInterval(components.seconds) + TimeInterval(components.attoseconds) / 1e18
+    }
+
+    /// `Int(value)` that never traps on a non-finite or out-of-range sensor value.
+    private static func wholeNumber(_ value: Double) -> Int {
+        guard value.isFinite else { return 0 }
+        return Int(max(Double(Int.min / 2), min(Double(Int.max / 2), value)))
+    }
+
     public static func formatDuration(_ seconds: Int) -> String {
         let clamped = max(0, seconds)
         let mins = clamped / 60
@@ -1399,19 +1974,91 @@ public final class AppSessionCoordinator {
         return "\(mins):\(secs < 10 ? "0" : "")\(secs)"
     }
 
-    public static func formatClockTime(_ date: Date, calendar: Calendar = .current) -> String {
-        let comps = calendar.dateComponents([.hour, .minute], from: date)
-        let hour = comps.hour ?? 0
-        let minute = comps.minute ?? 0
-        return "\(hour < 10 ? "0" : "")\(hour):\(minute < 10 ? "0" : "")\(minute)"
+    /// "4:10 PM" or "16:10" per the calendar's locale, in its time zone (the one UI clock format).
+    public static func formatClockTime(_ date: Date, calendar: Calendar) -> String {
+        MenuBarFormat.clockString(date, calendar: calendar, locale: calendar.locale ?? .autoupdatingCurrent)
     }
 
+    /// Sentence-case session names (Preferences history, status lines). Active Recovery is the feature's name,
+    /// so it keeps its capitals.
     public static func sessionKindDisplayName(_ kind: SessionKind) -> String {
         switch kind {
-        case .anchor: "Anchor Session"
-        case .morningWarmup: "Morning Warm-Up"
-        case .exerciseSnack: "Exercise Snack"
+        case .anchor: "Anchor session"
+        case .morningWarmup: "Morning warm-up"
+        case .exerciseSnack: "Exercise snack"
         case .activeRecovery: "Active Recovery"
+        }
+    }
+}
+
+/// Thread-safe RAII wrapper around `ProcessInfo` activity assertions so App Nap tokens are always
+/// released on `deinit` cleanly under Swift 6 strict concurrency.
+private final class TickActivityHandle: @unchecked Sendable {
+    private let lock = NSLock()
+    private var token: (any NSObjectProtocol)?
+    private var beginHandler: @Sendable () -> any NSObjectProtocol
+    private var endHandler: @Sendable (any NSObjectProtocol) -> Void
+
+    init(
+        begin: @escaping @Sendable () -> any NSObjectProtocol = {
+            ProcessInfo.processInfo.beginActivity(
+                options: [.userInitiatedAllowingIdleSystemSleep, .latencyCritical],
+                reason: "CaliLock heads-up before a lock"
+            )
+        },
+        end: @escaping @Sendable (any NSObjectProtocol) -> Void = {
+            ProcessInfo.processInfo.endActivity($0)
+        }
+    ) {
+        self.beginHandler = begin
+        self.endHandler = end
+    }
+
+    func setActive(_ hold: Bool) {
+        let toEnd: ((any NSObjectProtocol), @Sendable (any NSObjectProtocol) -> Void)? = lock.withLock {
+            if hold, token == nil {
+                token = beginHandler()
+                return nil
+            } else if !hold, let existing = token {
+                token = nil
+                return (existing, endHandler)
+            }
+            return nil
+        }
+        if let (existing, end) = toEnd {
+            end(existing)
+        }
+    }
+
+    func replaceHandlers(
+        begin: @escaping @Sendable () -> any NSObjectProtocol,
+        end: @escaping @Sendable (any NSObjectProtocol) -> Void
+    ) {
+        let toEnd: ((any NSObjectProtocol), @Sendable (any NSObjectProtocol) -> Void)? = lock.withLock {
+            let previous: ((any NSObjectProtocol), @Sendable (any NSObjectProtocol) -> Void)?
+            if let existing = token {
+                token = nil
+                previous = (existing, endHandler)
+            } else {
+                previous = nil
+            }
+            beginHandler = begin
+            endHandler = end
+            return previous
+        }
+        if let (existing, end) = toEnd {
+            end(existing)
+        }
+    }
+
+    deinit {
+        let toEnd: ((any NSObjectProtocol), @Sendable (any NSObjectProtocol) -> Void)? = lock.withLock {
+            guard let existing = token else { return nil }
+            token = nil
+            return (existing, endHandler)
+        }
+        if let (existing, end) = toEnd {
+            end(existing)
         }
     }
 }

@@ -234,6 +234,9 @@ public struct SessionLogEntry: Codable, Sendable, Equatable, Identifiable {
     public let durationSeconds: Int
     public let completed: Bool
     public let averageFormScore: Double
+    /// False when no sensor measured form (every set ran on its timer); such an entry stays out of the form gate.
+    /// Optional so older logs decode as nil, which counts as measured.
+    public let formMeasured: Bool?
     public let averageFusedScore: Double
     public let reportedRPE: Int?
     public let snoozeCountBeforeCompletion: Int
@@ -251,6 +254,7 @@ public struct SessionLogEntry: Codable, Sendable, Equatable, Identifiable {
         durationSeconds: Int,
         completed: Bool = true,
         averageFormScore: Double = 1.0,
+        formMeasured: Bool? = true,
         averageFusedScore: Double = 1.0,
         reportedRPE: Int? = nil,
         snoozeCountBeforeCompletion: Int = 0,
@@ -267,6 +271,7 @@ public struct SessionLogEntry: Codable, Sendable, Equatable, Identifiable {
         self.durationSeconds = durationSeconds
         self.completed = completed
         self.averageFormScore = averageFormScore
+        self.formMeasured = formMeasured
         self.averageFusedScore = averageFusedScore
         self.reportedRPE = reportedRPE
         self.snoozeCountBeforeCompletion = snoozeCountBeforeCompletion
@@ -324,6 +329,28 @@ public struct ActiveHoursSchedule: Codable, Sendable, Equatable, Hashable {
         }
     }
 
+    /// The end of the active window that contains `date` (the day's end minute, or the next day's for the
+    /// evening part of an overnight window); `nil` when `date` is outside active hours.
+    public func activeWindowEnd(containing date: Date, calendar: Calendar = .current) -> Date? {
+        guard isWithinActiveHours(date, calendar: calendar) else { return nil }
+        let isWeekend = calendar.isDateInWeekend(date)
+        let startMinute = isWeekend ? weekendStartMinute : weekdayStartMinute
+        let endMinute = isWeekend ? weekendEndMinute : weekdayEndMinute
+        let components = calendar.dateComponents([.hour, .minute], from: date)
+        let minuteOfDay = (components.hour ?? 0) * 60 + (components.minute ?? 0)
+        let endsTomorrow = startMinute > endMinute && minuteOfDay >= startMinute
+        return Self.wallClock(minute: endMinute + (endsTomorrow ? 1440 : 0), onDayOf: date, calendar: calendar)
+    }
+
+    /// The wall-clock time `minute` minutes past local midnight of `day`'s date (`1440` and up roll into the
+    /// following days). Built from hour/minute components, not added seconds, so it stays right on DST-change days.
+    static func wallClock(minute: Int, onDayOf day: Date, calendar: Calendar) -> Date? {
+        let wholeDays = minute >= 0 ? minute / 1440 : 0
+        let minuteOfDay = minute - wholeDays * 1440
+        guard let base = calendar.date(byAdding: .day, value: wholeDays, to: calendar.startOfDay(for: day)) else { return nil }
+        return calendar.date(bySettingHour: minuteOfDay / 60, minute: minuteOfDay % 60, second: 0, of: base)
+    }
+
     /// Computes the start of the next active hours window strictly after `date`,
     /// returning `date` itself if already inside active hours.
     public func nextActiveWindowStart(after date: Date, calendar: Calendar = .current) -> Date? {
@@ -344,7 +371,7 @@ public struct ActiveHoursSchedule: Codable, Sendable, Equatable, Hashable {
             let endMinute = isWeekend ? weekendEndMinute : weekdayEndMinute
             guard startMinute != endMinute else { continue }
 
-            guard let windowStart = calendar.date(byAdding: .minute, value: startMinute, to: candidateDay) else {
+            guard let windowStart = Self.wallClock(minute: startMinute, onDayOf: candidateDay, calendar: calendar) else {
                 continue
             }
             if windowStart > date {

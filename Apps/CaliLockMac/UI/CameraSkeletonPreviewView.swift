@@ -31,7 +31,7 @@ final class CameraPreviewHostView: NSView {
         super.init(frame: frameRect)
         wantsLayer = true
         previewLayer.videoGravity = .resizeAspectFill
-        previewLayer.backgroundColor = DirectionCTheme.backgroundNSColor.cgColor
+        previewLayer.backgroundColor = DirectionCTheme.groundNSColor.cgColor
         layer = previewLayer
     }
 
@@ -71,13 +71,15 @@ public struct CameraVideoPreviewRepresentable: NSViewRepresentable {
     }
 }
 
-// MARK: - Direction C Hero Stage: CALI 3D Demo + Live Mirror + Vector Protractor
+// MARK: - Studio Black Hero Stage: CALI 3D Demo + Live Mirror + Vector Protractor
 
-/// Direction C — Mirror center hero stage.
-/// Displays CALI's looping Blender 3D exercise demonstration seamlessly on `#0B0B0A` overlaid with
-/// crisp vector biomechanical guides (dashed volt-lime depth plane, plumb alignment guide, and live
-/// translucent geometric joint-angle protractor arc turning Signal Coral on form faults), with a
-/// minimal `CALI Coach` / `Live Mirror` toggle for switching to full-stage webcam + skeleton view.
+/// The lock screen's centre stage. CALI's alpha clip stands directly in the studio light (no background of its own),
+/// with a breathing ring and cue while resting, a small live camera view when a capture session runs, and a
+/// `CALI Coach` / `Live Mirror` toggle for the full-stage webcam view. `showSkeletonOverlay` draws the user's real
+/// skeleton and protractor (Live Mirror and the PiP), never guides on CALI: they cannot follow the looping clip's joints.
+///
+/// CALI is only ever resized by layout and dimmed by its own brightness input: no scale, rotation, blur, mask,
+/// non-rect clip, drawing group or compositing group is applied to it or its ancestors.
 public struct CameraSkeletonPreviewView: View {
     public let captureSession: AVCaptureSession?
     public let overlayFrame: VisionOverlayFrame?
@@ -88,9 +90,18 @@ public struct CameraSkeletonPreviewView: View {
     public let errorMessage: String?
     public let exerciseId: String?
     public let exerciseSpec: ExerciseSpec?
-    public let isVictoryCelebration: Bool
+    /// Rest phase: CALI dims under the Ember light and the breathing ring paces 4 s in / 6 s out.
+    public let isResting: Bool
+    /// The latched fault the cue and edge glow show (`presentedFormFault`); nil falls back to the frame's raw faults.
+    public let isFormFaultPresented: Bool?
+    /// False parks CALI on its poster and releases the player (the hidden stage during the celebration).
+    public let isMascotPlaybackEnabled: Bool
 
     @State private var stageMode: MirrorStageMode = .caliCoach
+    @Environment(\.studioMotionPolicy) private var motionPolicy
+    @Environment(\.accessibilityReduceMotion) private var systemReduceMotion
+    @Environment(\.lockPhaseTint) private var tint
+    @Environment(\.lockLayoutScale) private var layoutScale
 
     private static let boneConnections: [(BodyJointKey, BodyJointKey)] = [
         (.leftShoulder, .rightShoulder),
@@ -119,7 +130,9 @@ public struct CameraSkeletonPreviewView: View {
         errorMessage: String? = nil,
         exerciseId: String? = nil,
         exerciseSpec: ExerciseSpec? = nil,
-        isVictoryCelebration: Bool = false
+        isResting: Bool = false,
+        isFormFaultPresented: Bool? = nil,
+        isMascotPlaybackEnabled: Bool = true
     ) {
         self.captureSession = captureSession
         self.overlayFrame = overlayFrame
@@ -130,73 +143,116 @@ public struct CameraSkeletonPreviewView: View {
         self.errorMessage = errorMessage
         self.exerciseId = exerciseId
         self.exerciseSpec = exerciseSpec
-        self.isVictoryCelebration = isVictoryCelebration
+        self.isResting = isResting
+        self.isFormFaultPresented = isFormFaultPresented
+        self.isMascotPlaybackEnabled = isMascotPlaybackEnabled
     }
 
     public var body: some View {
+        let motion = motionPolicy.resolved(systemReduceMotion: systemReduceMotion)
         ZStack {
-            DirectionCTheme.background
+            Color.clear
 
-            if isVictoryCelebration {
-                CaliMascotDemoView(exerciseId: CaliMascotAssetLocator.victoryAssetId)
-                    .padding(.vertical, 8)
-            } else {
-                switch stageMode {
-                case .caliCoach:
-                    caliCoachStage
-                case .liveMirror:
-                    liveMirrorStage
-                }
+            switch stageMode {
+            case .caliCoach:
+                caliCoachStage(motion: motion)
+            case .liveMirror:
+                liveMirrorStage
             }
         }
         .overlay(alignment: .topTrailing) {
-            if !isVictoryCelebration {
-                StageModeTogglePill(selectedMode: $stageMode)
-                    .padding(.top, 4)
-                    .padding(.trailing, 4)
-            }
+            // The 30 pt pill centres on the eyebrow row (8 pt below the content row, which sits the k-scaled
+            // stageOverlapTop below the stage top), 24 pt clear of the form column the stage runs under.
+            StageModeTogglePill(selectedMode: $stageMode, motion: motion)
+                .padding(.top, pillTop)
+                .padding(.trailing, LockStageLayout.stageOverlapTrailing * layoutScale + 24)
         }
     }
 
+    private var pillTop: CGFloat { LockStageLayout.stageOverlapTop * layoutScale + 8 - 15 }
+
     // MARK: - CALI Coach Stage (Default)
 
-    private var caliCoachStage: some View {
-        ZStack {
-            CaliMascotDemoView(exerciseId: resolvedMascotId)
-                .padding(.vertical, 6)
+    private func caliCoachStage(motion: ResolvedStudioMotion) -> some View {
+        GeometryReader { proxy in
+            let size = proxy.size
+            // CALI's ink stays 8 pt under the 30 pt mode pill (a short stage, e.g. drawer open, would lift it behind).
+            let figure = LockStageFigure.frame(in: size, ceiling: pillTop + 30 + 8, exerciseId: resolvedMascotId)
+            // The ring centres on the clip's ink, which sits off its square's centre.
+            let ringX = figure.minX + CaliMascotAssetLocator.inkCentreFraction(for: resolvedMascotId) * figure.width
 
-            if showSkeletonOverlay {
-                DirectionCBiomechanicalOverlay(
-                    exerciseSpec: exerciseSpec,
-                    liveAngleDeg: overlayFrame?.primaryAngleDeg,
-                    hasActiveFault: hasActiveFault
-                )
-                .allowsHitTesting(false)
-            }
-
-            // Subtle live webcam PiP corner whenever a real capture session is streaming.
-            if showLivePreview, let captureSession {
-                VStack {
-                    Spacer(minLength: 0)
-                    HStack {
-                        LiveCameraPiPView(
-                            captureSession: captureSession,
-                            overlayFrame: overlayFrame,
-                            showSkeletonOverlay: showSkeletonOverlay,
-                            connections: Self.boneConnections,
-                            onTapExpand: {
-                                withAnimation(.easeInOut(duration: 0.2)) {
-                                    stageMode = .liveMirror
-                                }
-                            }
-                        )
-                        Spacer(minLength: 0)
-                    }
+            ZStack(alignment: .topLeading) {
+                if isResting {
+                    LockBreathingLayer(
+                        ringCenter: CGPoint(x: ringX, y: figure.midY + size.height * 0.02),
+                        cueCenterY: size.height - 22,
+                        motion: motion,
+                        tint: tint
+                    )
+                    .frame(width: size.width, height: size.height)
+                    .allowsHitTesting(false)
+                    .transition(.opacity)
                 }
-                .padding(.leading, 8)
-                .padding(.bottom, 12)
+
+                ZStack {
+                    CaliMascotDemoView(
+                        exerciseId: resolvedMascotId,
+                        isPlaybackEnabled: isMascotPlaybackEnabled,
+                        figureBrightness: isResting ? DirectionCTheme.StudioLight.restFigureBrightness : 1
+                    )
+                    .id(resolvedMascotId)
+                    .transition(mascotTransition(motion))
+                }
+                .animation(
+                    motion.animates ? .timingCurve(0.16, 1, 0.3, 1, duration: 0.9) : nil,
+                    value: resolvedMascotId
+                )
+                .frame(width: figure.width, height: figure.height)
+                .position(x: figure.midX, y: figure.midY)
+                .animation(motion.animates ? DirectionCTheme.Motion.lightCrossfade : nil, value: isResting)
+                .allowsHitTesting(false)
+
+                // Small live camera view whenever a real capture session is streaming.
+                if showLivePreview, let captureSession {
+                    LiveCameraPiPView(
+                        captureSession: captureSession,
+                        overlayFrame: overlayFrame,
+                        showSkeletonOverlay: showSkeletonOverlay,
+                        connections: Self.boneConnections,
+                        protractorAccent: protractorAccent(fault: hasRawFault),
+                        tint: tint,
+                        onTapExpand: {
+                            withAnimation(motion.animates ? .easeInOut(duration: 0.2) : nil) {
+                                stageMode = .liveMirror
+                            }
+                        }
+                    )
+                    .opacity(isResting ? 0.35 : 1)
+                    .padding(.top, 44)
+                    .padding(.trailing, 6)
+                    .frame(width: size.width, height: size.height, alignment: .topTrailing)
+                    .transition(.opacity)
+                }
             }
+            .frame(width: size.width, height: size.height, alignment: .topLeading)
+            .animation(motion.animates ? .easeInOut(duration: 0.8) : nil, value: isResting)
+            .animation(motion.animates ? .easeInOut(duration: 0.4) : nil, value: captureSession != nil)
         }
+    }
+
+    /// The outgoing clip fades on its poster: it releases its player as it leaves, so a station change never runs two.
+    private func mascotTransition(_ motion: ResolvedStudioMotion) -> AnyTransition {
+        guard motion.animates else { return .identity }
+        let leaving = AnyTransition.modifier(active: LockMascotLeaving(isLeaving: true), identity: LockMascotLeaving(isLeaving: false))
+        guard motion.allowsMovement else { return .asymmetric(insertion: .opacity, removal: .opacity.combined(with: leaving)) }
+        return .asymmetric(
+            insertion: .opacity.combined(
+                with: .modifier(active: LockLayoutScale(fraction: 0.97), identity: LockLayoutScale(fraction: 1))
+            ),
+            removal: .opacity.combined(with: leaving).combined(
+                with: .modifier(active: LockLayoutScale(fraction: 0.965), identity: LockLayoutScale(fraction: 1))
+            )
+        )
     }
 
     // MARK: - Live Mirror Stage (Full Webcam + Skeleton Protractor)
@@ -208,10 +264,10 @@ public struct CameraSkeletonPreviewView: View {
                     .overlay {
                         LinearGradient(
                             colors: [
-                                DirectionCTheme.background.opacity(0.45),
+                                DirectionCTheme.ground.opacity(0.45),
                                 Color.clear,
                                 Color.clear,
-                                DirectionCTheme.background.opacity(0.65)
+                                DirectionCTheme.ground.opacity(0.65)
                             ],
                             startPoint: .top,
                             endPoint: .bottom
@@ -229,7 +285,8 @@ public struct CameraSkeletonPreviewView: View {
             if showSkeletonOverlay, let overlayFrame {
                 SkeletonProtractorCanvas(
                     overlayFrame: overlayFrame,
-                    connections: Self.boneConnections
+                    connections: Self.boneConnections,
+                    accentColor: protractorAccent(fault: hasActiveFault)
                 )
                 .allowsHitTesting(false)
             }
@@ -250,8 +307,9 @@ public struct CameraSkeletonPreviewView: View {
                         stageMode = .caliCoach
                     }
                 } label: {
-                    CaliMascotDemoView(exerciseId: resolvedMascotId, isPlaybackEnabled: true)
+                    CaliMascotDemoView(exerciseId: resolvedMascotId, isPlaybackEnabled: isMascotPlaybackEnabled)
                         .frame(width: 96, height: 96)
+                        .background(DirectionCTheme.ground)
                         .clipShape(.rect(cornerRadius: 8))
                         .overlay {
                             RoundedRectangle(cornerRadius: 8)
@@ -278,8 +336,113 @@ public struct CameraSkeletonPreviewView: View {
         return exerciseSpec?.id ?? "squat_box_t1"
     }
 
-    private var hasActiveFault: Bool {
+    private var hasRawFault: Bool {
         !(overlayFrame?.activeFaults.isEmpty ?? true)
+    }
+
+    /// The stage follows the latched fault when given; the PiP keeps the camera's raw per-frame faults.
+    private var hasActiveFault: Bool {
+        isFormFaultPresented ?? hasRawFault
+    }
+
+    /// The real-skeleton protractor's colour: coral on a fault, volt only for a reading inside the target, bone
+    /// otherwise, so the stage never shows a pass the form column does not.
+    private func protractorAccent(fault: Bool) -> Color {
+        if fault { return DirectionCTheme.coral }
+        guard let angle = overlayFrame?.primaryAngleDeg.flatMap({ $0.isFinite ? $0 : nil }) else { return DirectionCTheme.bone }
+        let spec = exerciseSpec?.visionSpec
+        let inTarget = spec?.trackingMode == .rhythmicCadence
+            ? PoseAngleEvaluator.isCadenceInTarget(overlayFrame?.poseResult.cadenceCyclesPerMinute, spec: spec)
+            : JointAngleTargetRange.from(spec: spec).isAngleInTarget(angle)
+        return inTarget ? DirectionCTheme.volt : DirectionCTheme.bone
+    }
+}
+
+// MARK: - Stage figure geometry
+
+/// Where CALI's square sits inside the stage: side `min(w, h − 12)` centred (the light rig's `stageSquare`), lifted
+/// by `LockStageLayout.figureLiftFraction` so the posters' soles land on the floor line. If the clip's top ink
+/// would rise above `ceiling`, the square shrinks about that sole line, so the floor light stays under the feet.
+enum LockStageFigure {
+    static func frame(in size: CGSize, ceiling: CGFloat, exerciseId: String) -> CGRect {
+        let square = StudioLightGeometry.stageSquare(in: CGRect(origin: .zero, size: size))
+        let lifted = square.offsetBy(dx: 0, dy: -square.height * LockStageLayout.figureLiftFraction)
+        let ground = CaliMascotAssetLocator.groundLineFraction(for: exerciseId)
+        let inkHeight = ground - CaliMascotAssetLocator.topInkFraction(for: exerciseId)
+        guard inkHeight > 0 else { return lifted }
+        let soles = lifted.minY + ground * lifted.height
+        let side = max(0, (soles - ceiling) / inkHeight)
+        guard side < lifted.height else { return lifted }
+        return CGRect(x: lifted.midX - side / 2, y: soles - ground * side, width: side, height: side)
+    }
+}
+
+/// Turns video playback off for the clip a transition is removing.
+private struct LockMascotLeaving: ViewModifier {
+    let isLeaving: Bool
+
+    func body(content: Content) -> some View {
+        content.transformEnvironment(\.caliMascotVideoPlaybackEnabled) { if isLeaving { $0 = false } }
+    }
+}
+
+// MARK: - Breathing ring + cue (rest)
+
+/// The rest breathing ring (4 s in, 6 s out) and its Seravek cue. A sibling of CALI, never an ancestor; the
+/// drawing group and scale apply to the ring only. Reduced motion breathes by opacity; frozen shows "Breathe in".
+private struct LockBreathingLayer: View {
+    let ringCenter: CGPoint
+    let cueCenterY: CGFloat
+    let motion: ResolvedStudioMotion
+    let tint: Color
+
+    enum Breath: CaseIterable {
+        case exhaled
+        case inhaled
+    }
+
+    var body: some View {
+        if motion.animates {
+            PhaseAnimator(Breath.allCases) { phase in
+                content(phase)
+            } animation: { phase in
+                phase == .inhaled
+                    ? .easeInOut(duration: DirectionCTheme.Motion.breathInSeconds)
+                    : .easeInOut(duration: DirectionCTheme.Motion.breathOutSeconds)
+            }
+        } else {
+            content(.inhaled)
+        }
+    }
+
+    private func content(_ phase: Breath) -> some View {
+        let inhaled = phase == .inhaled
+        return ZStack(alignment: .topLeading) {
+            ZStack {
+                Circle()
+                    .stroke(tint.opacity(0.16), lineWidth: 26)
+                    .blur(radius: 16)
+                    .frame(width: 420, height: 420)
+                Circle()
+                    .stroke(tint.opacity(0.55), lineWidth: 1.5)
+                    .frame(width: 420, height: 420)
+            }
+            // Room for the blurred halo so the drawing group does not clip it.
+            .frame(width: 500, height: 500)
+            .drawingGroup()
+            .scaleEffect(motion.allowsMovement || !motion.animates ? (inhaled ? 1.06 : 0.78) : 0.92)
+            .opacity(motion.animates && !motion.allowsMovement ? (inhaled ? 1 : 0.35) : 1)
+            .position(ringCenter)
+
+            Text(inhaled ? "Breathe in" : "Breathe out")
+                .font(DirectionCTheme.coach(24))
+                .foregroundStyle(DirectionCTheme.bone.opacity(0.85))
+                // Full motion crossfades the words; Reduce Motion swaps them as the phase starts.
+                .contentTransition(motion.allowsMovement ? .opacity : .identity)
+                .animation(motion.allowsMovement ? .easeInOut(duration: 0.8) : nil, value: inhaled)
+                .fixedSize()
+                .position(x: ringCenter.x, y: cueCenterY)
+        }
     }
 }
 
@@ -287,314 +450,42 @@ public struct CameraSkeletonPreviewView: View {
 
 private struct StageModeTogglePill: View {
     @Binding var selectedMode: MirrorStageMode
+    let motion: ResolvedStudioMotion
+    @Environment(\.lockPhaseTint) private var tint
 
     var body: some View {
         HStack(spacing: 2) {
             ForEach(MirrorStageMode.allCases, id: \.self) { mode in
                 let isSelected = (mode == selectedMode)
                 Button {
-                    withAnimation(.easeInOut(duration: 0.18)) {
+                    withAnimation(motion.animates ? .easeInOut(duration: 0.18) : nil) {
                         selectedMode = mode
                     }
                 } label: {
-                    HStack(spacing: 5) {
+                    HStack(spacing: 6) {
                         if isSelected {
                             Circle()
-                                .fill(DirectionCTheme.accent)
+                                .fill(tint)
                                 .frame(width: 5, height: 5)
                         }
                         Text(mode.displayName)
-                            .font(DirectionCTheme.body(11, weight: isSelected ? .semibold : .medium))
-                            .foregroundStyle(isSelected ? DirectionCTheme.bone : DirectionCTheme.tertiaryText)
+                            .font(DirectionCTheme.body(11.5, weight: isSelected ? .semibold : .medium))
+                            .foregroundStyle(isSelected ? DirectionCTheme.bone : DirectionCTheme.boneTertiary)
                     }
                     .padding(.horizontal, 10)
                     .padding(.vertical, 5)
                     .background(
-                        isSelected ? DirectionCTheme.controlWell : Color.clear,
-                        in: RoundedRectangle(cornerRadius: 4)
+                        isSelected ? DirectionCTheme.bone.opacity(0.07) : Color.clear,
+                        in: RoundedRectangle(cornerRadius: 6)
                     )
                     .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
+                .accessibilityAddTraits(isSelected ? .isSelected : [])
             }
         }
         .padding(3)
-        .background(DirectionCTheme.background.opacity(0.84), in: RoundedRectangle(cornerRadius: 6))
-        .overlay {
-            RoundedRectangle(cornerRadius: 6)
-                .strokeBorder(DirectionCTheme.hairline, lineWidth: 1)
-        }
-    }
-}
-
-// MARK: - Direction C Vector Biomechanical Guides + Protractor Arc Overlay
-
-/// Draws Direction C's crisp editorial biomechanical guides seamlessly over CALI:
-/// floor baseline, dashed volt-lime depth/target plane (`DEPTH ✓`), dashed vertical
-/// alignment plumb line (`KNEE ≤ TOE`), and live translucent geometric joint-angle
-/// protractor wedge + ticked arc (turning `#FF5A36` coral on active form faults).
-private struct DirectionCBiomechanicalOverlay: View {
-    let exerciseSpec: ExerciseSpec?
-    let liveAngleDeg: Double?
-    let hasActiveFault: Bool
-
-    var body: some View {
-        Canvas { context, size in
-            guard size.width > 80, size.height > 80 else { return }
-
-            let accent = hasActiveFault ? DirectionCTheme.caution : DirectionCTheme.accent
-            let anchor = resolvedJointAnchor(in: size)
-            let floorY = size.height * 0.785
-            let guideY = anchor.y
-            let plumbX = anchor.plumbX
-            let leftMargin = size.width * 0.04
-            let rightMargin = size.width * 0.96
-
-            // 1. Crisp floor rule beneath CALI's feet.
-            var floorPath = Path()
-            floorPath.move(to: CGPoint(x: leftMargin, y: floorY))
-            floorPath.addLine(to: CGPoint(x: rightMargin, y: floorY))
-            context.stroke(floorPath, with: .color(DirectionCTheme.tertiaryText.opacity(0.75)), lineWidth: 1.0)
-
-            // 2. Dashed horizontal depth / plane reference line + right-aligned mono callout.
-            var depthPath = Path()
-            depthPath.move(to: CGPoint(x: leftMargin, y: guideY))
-            depthPath.addLine(to: CGPoint(x: rightMargin, y: guideY))
-            context.stroke(
-                depthPath,
-                with: .color(accent.opacity(0.72)),
-                style: StrokeStyle(lineWidth: 1.0, dash: [4, 5])
-            )
-
-            let depthText = Text(depthCalloutLabel)
-                .font(DirectionCTheme.mono(9.5, weight: .semibold))
-                .tracking(1.1)
-                .foregroundStyle(accent)
-            let resolvedDepth = context.resolve(depthText)
-            let depthSize = resolvedDepth.measure(in: size)
-            let depthAnchorPoint = CGPoint(x: rightMargin - 4, y: guideY - 10)
-            let depthPillRect = CGRect(
-                x: depthAnchorPoint.x - depthSize.width - 4,
-                y: depthAnchorPoint.y - depthSize.height * 0.5 - 1.5,
-                width: depthSize.width + 8,
-                height: depthSize.height + 3
-            )
-            context.fill(
-                Path(roundedRect: depthPillRect, cornerRadius: 3),
-                with: .color(DirectionCTheme.background.opacity(0.82))
-            )
-            context.draw(resolvedDepth, at: depthAnchorPoint, anchor: .trailing)
-
-            // 3. Dashed vertical plumb alignment line + mono label.
-            let plumbTopY = max(size.height * 0.24, guideY - size.height * anchor.plumbTopOffsetFraction)
-            var plumbPath = Path()
-            plumbPath.move(to: CGPoint(x: plumbX, y: plumbTopY))
-            plumbPath.addLine(to: CGPoint(x: plumbX, y: floorY))
-            context.stroke(
-                plumbPath,
-                with: .color(DirectionCTheme.secondaryText.opacity(0.65)),
-                style: StrokeStyle(lineWidth: 0.9, dash: [3, 4])
-            )
-
-            let plumbText = Text(plumbCalloutLabel)
-                .font(DirectionCTheme.mono(9.0, weight: .medium))
-                .tracking(1.0)
-                .foregroundStyle(DirectionCTheme.secondaryText)
-            let resolvedPlumb = context.resolve(plumbText)
-            let plumbSize = resolvedPlumb.measure(in: size)
-            let plumbAnchorPoint = CGPoint(x: plumbX + 6, y: plumbTopY + 3)
-            let plumbPillRect = CGRect(
-                x: plumbAnchorPoint.x - 3.5,
-                y: plumbAnchorPoint.y - plumbSize.height * 0.5 - 1.5,
-                width: plumbSize.width + 7,
-                height: plumbSize.height + 3
-            )
-            context.fill(
-                Path(roundedRect: plumbPillRect, cornerRadius: 3),
-                with: .color(DirectionCTheme.background.opacity(0.82))
-            )
-            context.draw(resolvedPlumb, at: plumbAnchorPoint, anchor: .leading)
-
-            // 4. Translucent geometric joint-angle protractor arc + precision ticks.
-            let vertex = CGPoint(x: anchor.x, y: guideY)
-            let radius = min(size.width, size.height) * 0.12
-            let sweepDeg = resolvedSweepDegrees
-            let startAngle = anchor.startAngleRad
-            let sweepRad = CGFloat(sweepDeg) * (.pi / 180.0) * anchor.sweepDirection
-            let endAngle = startAngle + sweepRad
-
-            let steps = 28
-            var wedgePath = Path()
-            var arcPath = Path()
-            wedgePath.move(to: vertex)
-
-            for step in 0...steps {
-                let t = CGFloat(step) / CGFloat(steps)
-                let theta = startAngle + (endAngle - startAngle) * t
-                let pt = CGPoint(
-                    x: vertex.x + cos(theta) * radius,
-                    y: vertex.y + sin(theta) * radius
-                )
-                if step == 0 {
-                    arcPath.move(to: pt)
-                } else {
-                    arcPath.addLine(to: pt)
-                }
-                wedgePath.addLine(to: pt)
-            }
-            wedgePath.closeSubpath()
-
-            context.fill(wedgePath, with: .color(accent.opacity(0.20)))
-            context.stroke(
-                arcPath,
-                with: .color(accent.opacity(0.95)),
-                style: StrokeStyle(lineWidth: 1.7, lineCap: .round)
-            )
-
-            // Protractor graduation ticks along the outer arc.
-            let tickCount = 15
-            for idx in 0...tickCount {
-                let t = CGFloat(idx) / CGFloat(tickCount)
-                let theta = startAngle + (endAngle - startAngle) * t
-                let isMajor = (idx % 3 == 0)
-                let innerR = radius
-                let outerR = radius + (isMajor ? 10.0 : 5.5)
-                var tick = Path()
-                tick.move(to: CGPoint(x: vertex.x + cos(theta) * innerR, y: vertex.y + sin(theta) * innerR))
-                tick.addLine(to: CGPoint(x: vertex.x + cos(theta) * outerR, y: vertex.y + sin(theta) * outerR))
-                context.stroke(tick, with: .color(accent.opacity(0.88)), lineWidth: isMajor ? 1.1 : 0.8)
-            }
-
-            // Subtle anatomical reference rays from vertex.
-            let rayLength = radius * 1.48
-            let rayEndA = CGPoint(x: vertex.x + cos(startAngle) * rayLength, y: vertex.y + sin(startAngle) * rayLength)
-            let rayEndB = CGPoint(x: vertex.x + cos(endAngle) * rayLength, y: vertex.y + sin(endAngle) * rayLength)
-
-            var rayPath = Path()
-            rayPath.move(to: rayEndA)
-            rayPath.addLine(to: vertex)
-            rayPath.addLine(to: rayEndB)
-            context.stroke(
-                rayPath,
-                with: .color(DirectionCTheme.bone.opacity(0.42)),
-                style: StrokeStyle(lineWidth: 1.2, lineCap: .round, lineJoin: .round)
-            )
-
-            // Hollow secondary endpoint nodes.
-            for pt in [rayEndA, rayEndB] {
-                let dotRect = CGRect(x: pt.x - 3.0, y: pt.y - 3.0, width: 6.0, height: 6.0)
-                context.fill(Path(ellipseIn: dotRect), with: .color(DirectionCTheme.background))
-                context.stroke(Path(ellipseIn: dotRect), with: .color(DirectionCTheme.bone.opacity(0.75)), lineWidth: 1.1)
-            }
-
-            // Key active joint vertex dot.
-            let keyRect = CGRect(x: vertex.x - 4.8, y: vertex.y - 4.8, width: 9.6, height: 9.6)
-            context.fill(Path(ellipseIn: keyRect), with: .color(accent))
-            context.stroke(Path(ellipseIn: keyRect), with: .color(DirectionCTheme.background), lineWidth: 1.8)
-        }
-    }
-
-    private struct JointGuideAnchor {
-        let x: CGFloat
-        let y: CGFloat
-        let plumbX: CGFloat
-        let plumbTopOffsetFraction: CGFloat
-        let startAngleRad: CGFloat
-        let sweepDirection: CGFloat
-    }
-
-    private func resolvedJointAnchor(in size: CGSize) -> JointGuideAnchor {
-        let triplet = exerciseSpec?.visionSpec.primaryTriplet ?? []
-        let vertexJoint = triplet.count >= 2 ? triplet[1] : .knee
-        switch vertexJoint {
-        case .shoulder:
-            return JointGuideAnchor(
-                x: size.width * 0.565,
-                y: size.height * 0.455,
-                plumbX: size.width * 0.69,
-                plumbTopOffsetFraction: 0.115,
-                startAngleRad: CGFloat.pi * 0.5,
-                sweepDirection: -1.0
-            )
-        case .elbow:
-            return JointGuideAnchor(
-                x: size.width * 0.555,
-                y: size.height * 0.505,
-                plumbX: size.width * 0.68,
-                plumbTopOffsetFraction: 0.115,
-                startAngleRad: CGFloat.pi * 0.5,
-                sweepDirection: 1.0
-            )
-        case .hip:
-            return JointGuideAnchor(
-                x: size.width * 0.525,
-                y: size.height * 0.575,
-                plumbX: size.width * 0.67,
-                plumbTopOffsetFraction: 0.11,
-                startAngleRad: CGFloat.pi * 0.5,
-                sweepDirection: 1.0
-            )
-        default: // .knee and fallback
-            return JointGuideAnchor(
-                x: size.width * 0.565,
-                y: size.height * 0.625,
-                plumbX: size.width * 0.67,
-                plumbTopOffsetFraction: 0.085,
-                startAngleRad: CGFloat.pi * 0.5,
-                sweepDirection: 1.0
-            )
-        }
-    }
-
-    private var resolvedSweepDegrees: Double {
-        if let liveAngleDeg, liveAngleDeg.isFinite {
-            return min(155.0, max(40.0, liveAngleDeg))
-        }
-        if let spec = exerciseSpec?.visionSpec {
-            switch spec.trackingMode {
-            case .isotonicRep:
-                return min(145.0, max(55.0, spec.downThresholdDeg ?? 92.0))
-            case .isometricHold:
-                let mid = ((spec.holdMinValidDeg ?? 160.0) + (spec.holdMaxValidDeg ?? 180.0)) * 0.5
-                return min(150.0, max(60.0, mid))
-            case .rhythmicCadence:
-                return 95.0
-            }
-        }
-        return 92.0
-    }
-
-    private var depthCalloutLabel: String {
-        if hasActiveFault {
-            return "FORM CHECK"
-        }
-        guard let spec = exerciseSpec else { return "DEPTH ✓" }
-        switch spec.visionSpec.trackingMode {
-        case .isometricHold:
-            return "ALIGNED ✓"
-        case .rhythmicCadence:
-            return "CADENCE ✓"
-        case .isotonicRep:
-            switch spec.pattern {
-            case .squat, .hinge: return "DEPTH ✓"
-            case .push: return "90° LOCK ✓"
-            case .pull: return "RANGE ✓"
-            case .core: return "CONTROL ✓"
-            case .cardioMobility: return "RHYTHM ✓"
-            }
-        }
-    }
-
-    private var plumbCalloutLabel: String {
-        guard let pattern = exerciseSpec?.pattern else { return "KNEE ≤ TOE" }
-        switch pattern {
-        case .squat: return "KNEE ≤ TOE"
-        case .push: return "ELBOWS 45°"
-        case .pull: return "SHOULDERS DOWN"
-        case .hinge: return "FLAT BACK"
-        case .core: return "NEUTRAL SPINE"
-        case .cardioMobility: return "QUIET FEET"
-        }
+        .background(DirectionCTheme.controlFill.opacity(0.9), in: RoundedRectangle(cornerRadius: 8))
     }
 }
 
@@ -605,40 +496,46 @@ private struct LiveCameraPiPView: View {
     let overlayFrame: VisionOverlayFrame?
     let showSkeletonOverlay: Bool
     let connections: [(BodyJointKey, BodyJointKey)]
+    let protractorAccent: Color
+    let tint: Color
     let onTapExpand: () -> Void
 
     var body: some View {
         Button(action: onTapExpand) {
             ZStack(alignment: .topLeading) {
+                LinearGradient(
+                    colors: [Color(.sRGB, red: 26 / 255, green: 25 / 255, blue: 22 / 255), DirectionCTheme.raised],
+                    startPoint: .topLeading,
+                    endPoint: .bottomTrailing
+                )
                 CameraVideoPreviewRepresentable(captureSession: captureSession)
 
                 if showSkeletonOverlay, let overlayFrame {
                     SkeletonProtractorCanvas(
                         overlayFrame: overlayFrame,
                         connections: connections,
+                        accentColor: protractorAccent,
                         isCompactPiP: true
                     )
                     .allowsHitTesting(false)
                 }
 
-                HStack(spacing: 4) {
+                HStack(spacing: 5) {
                     Circle()
-                        .fill(DirectionCTheme.accent)
+                        .fill(tint)
                         .frame(width: 5, height: 5)
-                    Text("LIVE")
-                        .font(DirectionCTheme.mono(8.5, weight: .bold))
-                        .foregroundStyle(DirectionCTheme.bone)
+                    Text("You")
+                        .font(DirectionCTheme.body(10.5, weight: .semibold))
+                        .foregroundStyle(DirectionCTheme.bone.opacity(0.75))
                 }
-                .padding(.horizontal, 6)
-                .padding(.vertical, 3)
-                .background(DirectionCTheme.background.opacity(0.75), in: RoundedRectangle(cornerRadius: 4))
-                .padding(6)
+                .padding(.horizontal, 8)
+                .padding(.vertical, 7)
             }
-            .frame(width: 136, height: 86)
-            .clipShape(.rect(cornerRadius: 8))
+            .frame(width: 150, height: 100)
+            .clipShape(.rect(cornerRadius: 12))
             .overlay {
-                RoundedRectangle(cornerRadius: 8)
-                    .strokeBorder(DirectionCTheme.controlBorder, lineWidth: 1)
+                RoundedRectangle(cornerRadius: 12)
+                    .strokeBorder(DirectionCTheme.hairline, lineWidth: 1)
             }
         }
         .buttonStyle(.plain)
@@ -655,7 +552,7 @@ private struct LiveMirrorStandbyBackdrop: View {
 
     var body: some View {
         ZStack {
-            DirectionCTheme.elevatedSurface
+            DirectionCTheme.raised
 
             Canvas { context, size in
                 let guideColor = DirectionCTheme.bone.opacity(0.06)
@@ -674,16 +571,15 @@ private struct LiveMirrorStandbyBackdrop: View {
                 VStack(spacing: 10) {
                     Image(systemName: iconName)
                         .font(.system(size: 26, weight: .light))
-                        .foregroundStyle(errorMessage == nil ? DirectionCTheme.secondaryText : DirectionCTheme.caution)
+                        .foregroundStyle(errorMessage == nil ? DirectionCTheme.boneSecondary : DirectionCTheme.coral)
 
-                    Text(headlineText.uppercased())
-                        .font(DirectionCTheme.displayBold(20))
-                        .tracking(1.0)
+                    Text(headlineText)
+                        .font(DirectionCTheme.body(17, weight: .semibold))
                         .foregroundStyle(DirectionCTheme.bone)
 
                     Text(detailText)
                         .font(DirectionCTheme.body(12.5))
-                        .foregroundStyle(DirectionCTheme.secondaryText)
+                        .foregroundStyle(DirectionCTheme.boneSecondary)
                         .multilineTextAlignment(.center)
                         .frame(maxWidth: 300)
                 }
@@ -698,14 +594,14 @@ private struct LiveMirrorStandbyBackdrop: View {
     }
 
     private var headlineText: String {
-        if errorMessage != nil { return "Camera Unavailable" }
-        return showLivePreview ? "Preparing On-Device Vision" : "Live Video Hidden"
+        if errorMessage != nil { return "Camera unavailable" }
+        return showLivePreview ? "Preparing on-device vision" : "Live video hidden"
     }
 
     private var detailText: String {
         if let errorMessage { return errorMessage }
         return showLivePreview
-            ? "Position yourself in frame. Processing runs locally at 12 FPS."
+            ? "Position yourself in frame. Processing runs locally at 12 fps."
             : "Skeleton tracking and Apple Watch verification continue privately."
     }
 }
@@ -713,6 +609,7 @@ private struct LiveMirrorStandbyBackdrop: View {
 private struct SkeletonProtractorCanvas: View {
     let overlayFrame: VisionOverlayFrame
     let connections: [(BodyJointKey, BodyJointKey)]
+    let accentColor: Color
     var isCompactPiP: Bool = false
 
     private static let minVisibleConfidence: Double = 0.35
@@ -721,7 +618,7 @@ private struct SkeletonProtractorCanvas: View {
         Canvas { context, size in
             let joints = overlayFrame.poseFrame.joints
 
-            // 1. Crisp Direction C anatomical bone segments (`#F2F0EA`).
+            // 1. Crisp anatomical bone segments (`#F2F0EA`).
             for (startKey, endKey) in connections {
                 guard let start = joints[startKey],
                       let end = joints[endKey],
@@ -754,7 +651,7 @@ private struct SkeletonProtractorCanvas: View {
                     width: dotRadius * 2,
                     height: dotRadius * 2
                 )
-                context.fill(Path(ellipseIn: dotRect), with: .color(DirectionCTheme.background))
+                context.fill(Path(ellipseIn: dotRect), with: .color(DirectionCTheme.ground))
                 context.stroke(Path(ellipseIn: dotRect), with: .color(DirectionCTheme.bone), lineWidth: 1.1)
             }
 
@@ -765,10 +662,6 @@ private struct SkeletonProtractorCanvas: View {
             let ptA = canvasPoint(for: triplet[0], in: size)
             let ptB = canvasPoint(for: triplet[1], in: size)
             let ptC = canvasPoint(for: triplet[2], in: size)
-
-            let accentColor = overlayFrame.activeFaults.isEmpty
-                ? DirectionCTheme.accent
-                : DirectionCTheme.caution
 
             var rays = Path()
             rays.move(to: ptA)
@@ -832,7 +725,7 @@ private struct SkeletonProtractorCanvas: View {
             let vertexR: CGFloat = isCompactPiP ? 3.0 : 4.5
             let vertexRing = CGRect(x: ptB.x - vertexR, y: ptB.y - vertexR, width: vertexR * 2, height: vertexR * 2)
             context.fill(Path(ellipseIn: vertexRing), with: .color(accentColor))
-            context.stroke(Path(ellipseIn: vertexRing), with: .color(DirectionCTheme.background), lineWidth: 1.6)
+            context.stroke(Path(ellipseIn: vertexRing), with: .color(DirectionCTheme.ground), lineWidth: 1.6)
 
             guard !isCompactPiP else { return }
 
@@ -855,7 +748,7 @@ private struct SkeletonProtractorCanvas: View {
             )
 
             let degreeText = Text("\(Int(displayDegrees.rounded()))°")
-                .font(DirectionCTheme.mono(12, weight: .semibold))
+                .font(DirectionCTheme.body(12, weight: .semibold).monospacedDigit())
                 .foregroundStyle(accentColor)
 
             let resolved = context.resolve(degreeText)
@@ -867,7 +760,7 @@ private struct SkeletonProtractorCanvas: View {
                 height: textSize.height + 6
             )
             let backdrop = Path(roundedRect: pillRect, cornerRadius: 4)
-            context.fill(backdrop, with: .color(DirectionCTheme.background.opacity(0.86)))
+            context.fill(backdrop, with: .color(DirectionCTheme.ground.opacity(0.86)))
             context.stroke(backdrop, with: .color(accentColor.opacity(0.5)), lineWidth: 0.8)
             context.draw(resolved, at: clampedCenter, anchor: .center)
         }
@@ -892,34 +785,34 @@ private struct LiveMirrorCameraChip: View {
     var body: some View {
         HStack(spacing: 8) {
             Circle()
-                .fill(isCameraActive ? DirectionCTheme.accent : DirectionCTheme.tertiaryText)
+                .fill(isCameraActive ? DirectionCTheme.volt : DirectionCTheme.boneTertiary)
                 .frame(width: 6, height: 6)
 
-            Text(cameraName ?? (isCameraActive ? "On-Device Camera" : "Camera Standby"))
+            Text(cameraName ?? (isCameraActive ? "On-device camera" : "Camera on standby"))
                 .font(DirectionCTheme.body(11.5, weight: .medium))
                 .foregroundStyle(DirectionCTheme.bone.opacity(0.9))
                 .lineLimit(1)
 
             Text("·")
-                .foregroundStyle(DirectionCTheme.tertiaryText)
+                .foregroundStyle(DirectionCTheme.boneTertiary)
 
-            Text("\(Int(currentFPS.rounded())) FPS")
-                .font(DirectionCTheme.mono(11, weight: .medium))
+            Text("\(Int(currentFPS.rounded())) fps")
+                .font(DirectionCTheme.body(11, weight: .medium).monospacedDigit())
                 .foregroundStyle(
                     thermalMode == .throttled8FPS
-                        ? DirectionCTheme.caution
-                        : DirectionCTheme.secondaryText
+                        ? DirectionCTheme.coral
+                        : DirectionCTheme.boneSecondary
                 )
 
             if thermalMode == .throttled8FPS {
-                Text("THERMAL")
-                    .font(DirectionCTheme.mono(9.5, weight: .semibold))
-                    .foregroundStyle(DirectionCTheme.caution)
+                Text("thermal")
+                    .font(DirectionCTheme.body(9.5, weight: .semibold))
+                    .foregroundStyle(DirectionCTheme.coral)
             }
         }
         .padding(.horizontal, 10)
         .padding(.vertical, 6)
-        .background(DirectionCTheme.background.opacity(0.82), in: RoundedRectangle(cornerRadius: 6))
+        .background(DirectionCTheme.ground.opacity(0.82), in: RoundedRectangle(cornerRadius: 6))
         .overlay {
             RoundedRectangle(cornerRadius: 6)
                 .strokeBorder(DirectionCTheme.hairline, lineWidth: 1)

@@ -2,212 +2,290 @@ import AppKit
 import CaliLockCore
 import SwiftUI
 
-// MARK: - Direction C — Mirror Design System Tokens
+// MARK: - Studio Black Design Tokens
 
-/// Production SwiftUI design tokens resolved losslessly from Direction C — Mirror (`calilock-dir-c-mirror`).
-/// Kinetic sports-poster polarity on near-black (`#0B0B0A`) with Volt Lime (`#D4F04C`) primary accent,
-/// Signal Coral (`#FF5A36`) form-fault / emergency accent, and adaptive Light-mode variants for
-/// native macOS MenuBar and Preferences surfaces.
+/// Production SwiftUI design tokens for CaliLock's "Studio Black" surfaces.
+/// Deep black ground (`#000000`) with raised `#0B0B0A` and control-fill `#131210`
+/// layers, warm bone ink (`#F3EFE6`) at 100 / 66 / 42 / 16 % alphas, Volt Lime (`#D4F04C`) for work and the
+/// primary accent, Ember (`#FFA24A`) for rest, and Signal Coral (`#FF5A36`) for form faults and lock warnings.
+///
+/// The lock overlay, menu bar popover and Preferences are always dark regardless of the system appearance.
+///
+/// Also hosts the three type voices (Avenir Next Condensed posters, SF Pro labels, Seravek coach voice via
+/// `coach(_:weight:)`), the single motion family in ``Motion`` and the lock screen light-rig values in
+/// ``StudioLight``. Everything here is nonisolated so the constants are usable in default arguments.
 public enum DirectionCTheme {
-    // MARK: - Layer 2 Resolved Numeric & Layout Tokens
+    // MARK: - Studio Black Palette
 
-    /// Resolved `--agd-display-weight: 800`.
-    public static let displayWeight: Int = 800
-    /// Resolved `--agd-type-scale: 1.0`.
-    public static let typeScale: CGFloat = 1.0
-    /// Resolved `--agd-figure: 1.0`.
-    public static let figureOpacity: Double = 1.0
-    /// Resolved `--agd-rail-names: block`.
-    public static let showRailNames: Bool = true
+    /// Deep black ground for every Studio Black canvas (`#000000`).
+    public static let ground = Color(.sRGB, red: 0, green: 0, blue: 0, opacity: 1)
+    /// Raised surface: cards, drawers, popover panels (`#0B0B0A`).
+    public static let raised = Color(.sRGB, red: 11.0 / 255.0, green: 11.0 / 255.0, blue: 10.0 / 255.0, opacity: 1)
+    /// Fill behind secondary buttons, rows and inset fields (`#131210`).
+    public static let controlFill = Color(.sRGB, red: 19.0 / 255.0, green: 18.0 / 255.0, blue: 16.0 / 255.0, opacity: 1)
+    /// Primary warm bone ink (`#F3EFE6`).
+    public static let bone = Color(.sRGB, red: 243.0 / 255.0, green: 239.0 / 255.0, blue: 230.0 / 255.0, opacity: 1)
+    /// Secondary bone ink (bone at 66 %).
+    public static let boneSecondary = Color(.sRGB, red: 243.0 / 255.0, green: 239.0 / 255.0, blue: 230.0 / 255.0, opacity: 0.66)
+    /// Tertiary bone ink (bone at 42 %).
+    public static let boneTertiary = Color(.sRGB, red: 243.0 / 255.0, green: 239.0 / 255.0, blue: 230.0 / 255.0, opacity: 0.42)
+    /// Quaternary bone: tracks, inactive rails, faint rules (bone at 16 %).
+    public static let boneQuaternary = Color(.sRGB, red: 243.0 / 255.0, green: 239.0 / 255.0, blue: 230.0 / 255.0, opacity: 0.16)
+    /// Hairline divider (`rgba(243,239,230,.12)`).
+    public static let hairline = Color(.sRGB, red: 243.0 / 255.0, green: 239.0 / 255.0, blue: 230.0 / 255.0, opacity: 0.12)
 
-    // MARK: - Dark Poster Core Palette
+    /// Volt Lime: work phase, CALI's eyes and soles, primary accent (`#D4F04C`).
+    public static let volt = Color(.sRGB, red: 212.0 / 255.0, green: 240.0 / 255.0, blue: 76.0 / 255.0, opacity: 1)
+    /// Ember: rest phase key and floor light (`#FFA24A`).
+    public static let ember = Color(.sRGB, red: 255.0 / 255.0, green: 162.0 / 255.0, blue: 74.0 / 255.0, opacity: 1)
+    /// Signal Coral: form faults and lock warnings (`#FF5A36`).
+    public static let coral = Color(.sRGB, red: 255.0 / 255.0, green: 90.0 / 255.0, blue: 54.0 / 255.0, opacity: 1)
 
-    /// Near-black primary canvas (`--cc-bg: #0B0B0A`).
-    public static let background = Color(red: 11.0 / 255.0, green: 11.0 / 255.0, blue: 10.0 / 255.0)
-    /// Elevated companion / drawer surface (`#161614`).
-    public static let elevatedSurface = Color(red: 22.0 / 255.0, green: 22.0 / 255.0, blue: 20.0 / 255.0)
-    /// Interactive control well (`#1F1F1C`).
-    public static let controlWell = Color(red: 31.0 / 255.0, green: 31.0 / 255.0, blue: 28.0 / 255.0)
-    /// Primary warm bone ink (`--cc-bone: #F2F0EA`).
-    public static let bone = Color(red: 242.0 / 255.0, green: 240.0 / 255.0, blue: 234.0 / 255.0)
-    /// Secondary warm grey (`--cc-d1: #A3A097`).
-    public static let secondaryText = Color(red: 163.0 / 255.0, green: 160.0 / 255.0, blue: 151.0 / 255.0)
-    /// Tertiary muted stone (`--cc-d2: #67645D`).
-    public static let tertiaryText = Color(red: 103.0 / 255.0, green: 100.0 / 255.0, blue: 93.0 / 255.0)
-    /// Track / inactive rail bar (`--cc-d3: #2E2D2A`).
-    public static let track = Color(red: 46.0 / 255.0, green: 45.0 / 255.0, blue: 42.0 / 255.0)
-    /// Hairline divider (`--cc-line: rgba(242,240,234,0.12)`).
-    public static let hairline = Color(red: 242.0 / 255.0, green: 240.0 / 255.0, blue: 234.0 / 255.0).opacity(0.12)
-    /// High-contrast agency control border (`rgba(242,240,234,0.30)`).
-    public static let controlBorder = Color(red: 242.0 / 255.0, green: 240.0 / 255.0, blue: 234.0 / 255.0).opacity(0.30)
+    /// AppKit pure-black ground (sRGB `0, 0, 0, 1`) for kiosk windows, `CALayer` and `NSView` hosts.
+    public static let groundNSColor = NSColor(srgbRed: 0, green: 0, blue: 0, alpha: 1)
 
-    /// Primary kinetic Volt Lime accent (`--agd-accent: #D4F04C`).
-    public static let accent = Color(red: 212.0 / 255.0, green: 240.0 / 255.0, blue: 76.0 / 255.0)
-    /// Caution / form-fault / emergency Signal Coral accent (`#FF5A36`).
-    public static let caution = Color(red: 255.0 / 255.0, green: 90.0 / 255.0, blue: 54.0 / 255.0)
+    // MARK: - Phase Tint
 
-    /// AppKit near-black background matching `#0B0B0A` for `CALayer` / `NSView` hosts.
-    public static let backgroundNSColor = NSColor(red: 11.0 / 255.0, green: 11.0 / 255.0, blue: 10.0 / 255.0, alpha: 1.0)
-
-    // MARK: - Adaptive Light / Dark Tokens (MenuBar & Preferences)
-
-    /// Adaptive Direction C accent: Volt Lime `#D4F04C` in Dark mode, deep olive-moss `#3D6E1C` in Light mode.
-    public static let adaptiveAccent = Color(
-        nsColor: NSColor(name: nil) { appearance in
-            let isDark = appearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
-            return isDark
-                ? NSColor(red: 212.0 / 255.0, green: 240.0 / 255.0, blue: 76.0 / 255.0, alpha: 1.0)
-                : NSColor(red: 61.0 / 255.0, green: 110.0 / 255.0, blue: 28.0 / 255.0, alpha: 1.0)
+    /// Accent tint for a lock light phase: Volt for work and the celebration, Ember for rest.
+    public static func tint(for phase: LockLightPhase) -> Color {
+        switch phase {
+        case .work, .celebrating:
+            return volt
+        case .rest:
+            return ember
         }
-    )
-
-    /// Adaptive caution accent: Signal Coral `#FF5A36` in Dark mode, deep vermilion `#C43C1F` in Light mode.
-    public static let adaptiveCaution = Color(
-        nsColor: NSColor(name: nil) { appearance in
-            let isDark = appearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
-            return isDark
-                ? NSColor(red: 255.0 / 255.0, green: 90.0 / 255.0, blue: 54.0 / 255.0, alpha: 1.0)
-                : NSColor(red: 196.0 / 255.0, green: 60.0 / 255.0, blue: 31.0 / 255.0, alpha: 1.0)
-        }
-    )
-
-    /// Adaptive companion popover canvas: `#161614` in Dark mode, warm alabaster `#F8F7F3` in Light mode.
-    public static let adaptiveCompanionBackground = Color(
-        nsColor: NSColor(name: nil) { appearance in
-            let isDark = appearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
-            return isDark
-                ? NSColor(red: 22.0 / 255.0, green: 22.0 / 255.0, blue: 20.0 / 255.0, alpha: 1.0)
-                : NSColor(red: 248.0 / 255.0, green: 247.0 / 255.0, blue: 243.0 / 255.0, alpha: 1.0)
-        }
-    )
-
-    /// Adaptive subtle surface well for secondary buttons & rows.
-    public static let adaptiveSurfaceWell = Color(
-        nsColor: NSColor(name: nil) { appearance in
-            let isDark = appearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
-            return isDark
-                ? NSColor(red: 31.0 / 255.0, green: 31.0 / 255.0, blue: 28.0 / 255.0, alpha: 1.0)
-                : NSColor(red: 238.0 / 255.0, green: 236.0 / 255.0, blue: 229.0 / 255.0, alpha: 1.0)
-        }
-    )
-
-    /// Adaptive primary ink (`#F2F0EA` dark, `#141412` light).
-    public static let adaptivePrimaryText = Color(
-        nsColor: NSColor(name: nil) { appearance in
-            let isDark = appearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
-            return isDark
-                ? NSColor(red: 242.0 / 255.0, green: 240.0 / 255.0, blue: 234.0 / 255.0, alpha: 1.0)
-                : NSColor(red: 20.0 / 255.0, green: 20.0 / 255.0, blue: 18.0 / 255.0, alpha: 1.0)
-        }
-    )
-
-    /// Adaptive secondary ink (`#A3A097` dark, `#55524B` light).
-    public static let adaptiveSecondaryText = Color(
-        nsColor: NSColor(name: nil) { appearance in
-            let isDark = appearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
-            return isDark
-                ? NSColor(red: 163.0 / 255.0, green: 160.0 / 255.0, blue: 151.0 / 255.0, alpha: 1.0)
-                : NSColor(red: 85.0 / 255.0, green: 82.0 / 255.0, blue: 75.0 / 255.0, alpha: 1.0)
-        }
-    )
-
-    /// Adaptive tertiary ink (`#67645D` dark, `#7A766E` light).
-    public static let adaptiveTertiaryText = Color(
-        nsColor: NSColor(name: nil) { appearance in
-            let isDark = appearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
-            return isDark
-                ? NSColor(red: 103.0 / 255.0, green: 100.0 / 255.0, blue: 93.0 / 255.0, alpha: 1.0)
-                : NSColor(red: 122.0 / 255.0, green: 118.0 / 255.0, blue: 110.0 / 255.0, alpha: 1.0)
-        }
-    )
-
-    /// Adaptive progress track (`#2E2D2A` dark, `#DCD9D0` light).
-    public static let adaptiveTrack = Color(
-        nsColor: NSColor(name: nil) { appearance in
-            let isDark = appearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
-            return isDark
-                ? NSColor(red: 46.0 / 255.0, green: 45.0 / 255.0, blue: 42.0 / 255.0, alpha: 1.0)
-                : NSColor(red: 220.0 / 255.0, green: 217.0 / 255.0, blue: 208.0 / 255.0, alpha: 1.0)
-        }
-    )
-
-    /// Adaptive crisp hairline border.
-    public static let adaptiveHairline = Color(
-        nsColor: NSColor(name: nil) { appearance in
-            let isDark = appearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
-            return isDark
-                ? NSColor(red: 242.0 / 255.0, green: 240.0 / 255.0, blue: 234.0 / 255.0, alpha: 0.14)
-                : NSColor(red: 20.0 / 255.0, green: 20.0 / 255.0, blue: 18.0 / 255.0, alpha: 0.14)
-        }
-    )
-
-    /// Adaptive primary inverted button fill (`#F2F0EA` dark, `#141412` light).
-    public static let adaptivePrimaryButtonFill = Color(
-        nsColor: NSColor(name: nil) { appearance in
-            let isDark = appearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
-            return isDark
-                ? NSColor(red: 242.0 / 255.0, green: 240.0 / 255.0, blue: 234.0 / 255.0, alpha: 1.0)
-                : NSColor(red: 20.0 / 255.0, green: 20.0 / 255.0, blue: 18.0 / 255.0, alpha: 1.0)
-        }
-    )
-
-    /// Adaptive primary inverted button foreground (`#0B0B0A` dark, `#F8F7F3` light).
-    public static let adaptivePrimaryButtonLabel = Color(
-        nsColor: NSColor(name: nil) { appearance in
-            let isDark = appearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
-            return isDark
-                ? NSColor(red: 11.0 / 255.0, green: 11.0 / 255.0, blue: 10.0 / 255.0, alpha: 1.0)
-                : NSColor(red: 248.0 / 255.0, green: 247.0 / 255.0, blue: 243.0 / 255.0, alpha: 1.0)
-        }
-    )
+    }
 
     // MARK: - Typography Helpers
 
     private static let hasAvenirCondensedHeavy: Bool = NSFont(name: "AvenirNextCondensed-Heavy", size: 16) != nil
-    private static let hasAvenirCondensedBold: Bool = NSFont(name: "AvenirNextCondensed-Bold", size: 16) != nil
-    private static let hasAvenirCondensedDemi: Bool = NSFont(name: "AvenirNextCondensed-DemiBold", size: 16) != nil
 
-    /// Heavy condensed poster display font (`--agd-display-weight: 800`, `"AvenirNextCondensed-Heavy"` with SF Pro fallback).
+    /// Heavy condensed poster display font (`"AvenirNextCondensed-Heavy"` with SF Pro fallback).
     public static func displayHeavy(_ size: CGFloat) -> Font {
-        let scaled = size * typeScale
         if hasAvenirCondensedHeavy {
-            return .custom("AvenirNextCondensed-Heavy", size: scaled)
+            return .custom("AvenirNextCondensed-Heavy", size: size)
         }
-        return .system(size: scaled, weight: .heavy)
+        return .system(size: size, weight: .heavy)
     }
 
-    /// Bold condensed display font (`"AvenirNextCondensed-Bold"` with SF Pro fallback).
-    public static func displayBold(_ size: CGFloat) -> Font {
-        let scaled = size * typeScale
-        if hasAvenirCondensedBold {
-            return .custom("AvenirNextCondensed-Bold", size: scaled)
-        }
-        return .system(size: scaled, weight: .bold)
+    /// AppKit twin of `displayHeavy` (same face and fallback), for measuring poster text.
+    static func displayHeavyNSFont(_ size: CGFloat) -> NSFont {
+        NSFont(name: "AvenirNextCondensed-Heavy", size: size) ?? .systemFont(ofSize: size, weight: .heavy)
     }
 
-    /// Demi-bold condensed display font (`"AvenirNextCondensed-DemiBold"` with SF Pro fallback).
-    public static func displayDemi(_ size: CGFloat) -> Font {
-        let scaled = size * typeScale
-        if hasAvenirCondensedDemi {
-            return .custom("AvenirNextCondensed-DemiBold", size: scaled)
-        }
-        return .system(size: scaled, weight: .semibold)
+    /// Ink bounds of `text` set in `font` (glyph outlines, relative to the text origin and baseline). `minX` is the
+    /// first glyph's side bearing: display type pads its leading edge by `-minX` so the ink, not the advance box,
+    /// sits on the column edge.
+    static func inkBounds(_ text: String, font: NSFont) -> CGRect {
+        let line = CTLineCreateWithAttributedString(NSAttributedString(string: text, attributes: [.font: font]))
+        let bounds = CTLineGetBoundsWithOptions(line, .useGlyphPathBounds)
+        return bounds.isNull ? .zero : bounds
     }
 
-    /// Clean SF Pro body typography.
+    /// Joins the last two words with a no-break space, so a wrapped line never ends on a single word.
+    static func keepingLastWords(_ text: String) -> String {
+        guard let space = text.range(of: " ", options: .backwards) else { return text }
+        return text.replacingCharacters(in: space, with: "\u{00A0}")
+    }
+
+    /// Clean SF Pro body typography: labels in sentence case, `.monospacedDigit()` for counts. Nothing on these
+    /// surfaces is set in SF Mono except the emergency recovery phrase (Preferences), which must be retyped exactly.
     public static func body(_ size: CGFloat, weight: Font.Weight = .regular) -> Font {
         .system(size: size, weight: weight)
     }
 
-    /// SF Mono tabular typography for biomechanical labels, angles, and keycaps.
-    public static func mono(_ size: CGFloat, weight: Font.Weight = .medium) -> Font {
-        .system(size: size, weight: weight, design: .monospaced)
+    // MARK: - Coach Voice (Seravek)
+
+    /// Whether the Seravek family (shipped with macOS) is installed; resolved once.
+    public static let isCoachFontAvailable: Bool = NSFont(name: "Seravek", size: 16) != nil
+
+    /// Every Seravek face `coachFontName(for:)` can return, mapped to whether it resolves; resolved once.
+    private static let coachFaceAvailability: [String: Bool] = {
+        let faces = ["Seravek-ExtraLight", "Seravek-Light", "Seravek", "Seravek-Medium", "Seravek-Bold"]
+        var availability: [String: Bool] = [:]
+        for face in faces {
+            availability[face] = NSFont(name: face, size: 16) != nil
+        }
+        return availability
+    }()
+
+    /// PostScript name of the Seravek face used for a SwiftUI weight. Seravek ships ExtraLight, Light, Regular
+    /// (`"Seravek"`), Medium and Bold; there is no `"Seravek-Regular"` or `"Seravek-Semibold"`.
+    public static func coachFontName(for weight: Font.Weight) -> String {
+        switch weight {
+        case .ultraLight, .thin:
+            return "Seravek-ExtraLight"
+        case .light:
+            return "Seravek-Light"
+        case .medium, .semibold:
+            return "Seravek-Medium"
+        case .bold, .heavy, .black:
+            return "Seravek-Bold"
+        default:
+            return "Seravek"
+        }
+    }
+
+    /// Coach voice: everything the coach says (cues, fault cues, rest copy, lead lines, the menu bar sentence).
+    /// Seravek at a fixed size, falling back to the system font when the face is missing.
+    public static func coach(_ size: CGFloat, weight: Font.Weight = .regular) -> Font {
+        let name = coachFontName(for: weight)
+        if isCoachFontAvailable, coachFaceAvailability[name] == true {
+            return .custom(name, fixedSize: size)
+        }
+        return .system(size: size, weight: weight)
+    }
+
+    /// AppKit coach voice with the same face mapping and an `NSFont.systemFont` fallback.
+    public static func coachNSFont(_ size: CGFloat, weight: Font.Weight = .regular) -> NSFont {
+        let name = coachFontName(for: weight)
+        if isCoachFontAvailable, coachFaceAvailability[name] == true, let font = NSFont(name: name, size: size) {
+            return font
+        }
+        return NSFont.systemFont(ofSize: size, weight: appKitWeight(for: weight))
+    }
+
+    private static func appKitWeight(for weight: Font.Weight) -> NSFont.Weight {
+        switch weight {
+        case .ultraLight: return .ultraLight
+        case .thin: return .thin
+        case .light: return .light
+        case .medium: return .medium
+        case .semibold: return .semibold
+        case .bold: return .bold
+        case .heavy: return .heavy
+        case .black: return .black
+        default: return .regular
+        }
+    }
+
+    // MARK: - Motion (one spring family)
+
+    /// The single Studio Black motion family. Motion happens only when the session changes; nothing loops for
+    /// decoration except the rest breathing ring and CALI's clip. Under Reduce Motion, moves become crossfades
+    /// (see `StudioMotionPolicy`). All members are nonisolated constants, usable in default arguments.
+    public enum Motion {
+        /// Base spring for every state change.
+        public static let base: Animation = .spring(response: 0.55, dampingFraction: 0.72)
+        /// Critically damped variant for bars and lines (no overshoot).
+        public static let settle: Animation = .spring(response: 0.55, dampingFraction: 1.0)
+        /// Lock entrance spring; delayed per element by `entranceStagger`.
+        public static let entrance: Animation = .spring(response: 0.6, dampingFraction: 0.85)
+        /// Delay between staggered entrance elements (header, rail, counter, dock).
+        public static let entranceStagger: Double = 0.06
+        /// Distance CALI and the chrome rise during the entrance (points).
+        public static let entranceRise: CGFloat = 18
+
+        /// Kiosk window fade-in when the lock engages.
+        public static let windowFadeInSeconds: TimeInterval = 0.55
+        /// Kiosk window fade-out when the lock releases.
+        public static let windowFadeOutSeconds: TimeInterval = 0.35
+
+        /// Studio light colour crossfade (work, rest, celebration).
+        public static let lightCrossfade: Animation = .timingCurve(0.2, 0.7, 0.2, 1, duration: 1.4)
+        /// Studio light position move (key light travels to centre for the celebration).
+        public static let lightMove: Animation = .timingCurve(0.16, 1, 0.3, 1, duration: 1.1)
+        /// Accent tint shift between phases.
+        public static let tintShift: Animation = .easeInOut(duration: 0.8)
+        /// Form fault arrival (coral angle, fault cue, edge glow).
+        public static let faultIn: Animation = .easeOut(duration: 0.45)
+        /// Form fault release.
+        public static let faultOut: Animation = .easeInOut(duration: 0.6)
+        /// Live joint-angle needle tracking.
+        public static let needle: Animation = .interactiveSpring(response: 0.25)
+
+        /// Rep numeral roll.
+        public static let repRoll: Animation = .timingCurve(0.16, 1, 0.3, 1, duration: 0.55)
+        /// Peak scale of the rep numeral settle bump (7 %).
+        public static let repBump: CGFloat = 1.07
+        /// Coaching cue arrival.
+        public static let cueIn: Animation = .timingCurve(0.16, 1, 0.3, 1, duration: 0.6)
+        /// Delay between headline lines rising in on a station change.
+        public static let lineRiseStagger: Double = 0.07
+
+        /// Rest breathing ring inhale.
+        public static let breathInSeconds: Double = 4
+        /// Rest breathing ring exhale.
+        public static let breathOutSeconds: Double = 6
+        /// Length of the final countdown with the doubled timing-bar pulse.
+        public static let finalCountdownSeconds: Int = 5
+
+        /// Length of the celebration before the kiosk unlocks; the only source of the celebration length. It outlasts the
+        /// 3.84 s CALI Bleeps sound, so the closing coach line never plays over it.
+        public static let celebrationSeconds: TimeInterval = 3.9
+        /// Delay before confetti leaves the floor light.
+        public static let confettiDelay: Double = 0.6
+        /// Delay before the first stat counts up.
+        public static let statsDelay: Double = 0.9
+        /// Delay between consecutive stats.
+        public static let statsStagger: Double = 0.11
+        /// Count-up length of each stat.
+        public static let countUpSeconds: Double = 1.1
+    }
+
+    // MARK: - Studio Light (lock screen light rig)
+
+    /// Light-rig values for the lock screen ("a studio, not a void"): a warm radial key behind CALI, a floor light
+    /// under the sneakers tinted by phase, film grain, a vignette and the coral fault edge. Z-order: ground, light
+    /// rigs, grain, vignette, fault edge, content.
+    public enum StudioLight {
+        private static let warmKeyRed: Double = 255.0 / 255.0
+        private static let warmKeyGreen: Double = 238.0 / 255.0
+        private static let warmKeyBlue: Double = 210.0 / 255.0
+
+        /// Radial key light colour: warm `rgb(255,238,210)` at 13 % for work, Ember at 13 % for rest,
+        /// warm at 16 % for the celebration.
+        public static func key(_ phase: LockLightPhase) -> Color {
+            switch phase {
+            case .work:
+                return Color(.sRGB, red: warmKeyRed, green: warmKeyGreen, blue: warmKeyBlue, opacity: 0.13)
+            case .rest:
+                return Color(.sRGB, red: 255.0 / 255.0, green: 162.0 / 255.0, blue: 74.0 / 255.0, opacity: 0.13)
+            case .celebrating:
+                return Color(.sRGB, red: warmKeyRed, green: warmKeyGreen, blue: warmKeyBlue, opacity: 0.16)
+            }
+        }
+
+        /// Floor light colour: Volt at 16 % for work, Ember at 16 % for rest, Volt at 26 % for the celebration.
+        public static func floor(_ phase: LockLightPhase) -> Color {
+            switch phase {
+            case .work:
+                return Color(.sRGB, red: 212.0 / 255.0, green: 240.0 / 255.0, blue: 76.0 / 255.0, opacity: 0.16)
+            case .rest:
+                return Color(.sRGB, red: 255.0 / 255.0, green: 162.0 / 255.0, blue: 74.0 / 255.0, opacity: 0.16)
+            case .celebrating:
+                return Color(.sRGB, red: 212.0 / 255.0, green: 240.0 / 255.0, blue: 76.0 / 255.0, opacity: 0.26)
+            }
+        }
+
+        /// Key light ellipse radii as fractions of the stage width and height.
+        public static let keyRadiusFraction = CGSize(width: 0.38, height: 0.46)
+        /// Fraction of the key radius where the key light reaches transparent.
+        public static let keyFalloff: Double = 0.70
+        /// Floor light ellipse radii as fractions of the stage width and height.
+        public static let floorRadiusFraction = CGSize(width: 0.22, height: 0.07)
+        /// Fraction of the floor radius where the light reaches transparent.
+        public static let floorFalloff: Double = 0.72
+        /// Sneaker line inside the aspect-fit stage square (fraction of its height from the top).
+        public static let floorLineFraction: CGFloat = 0.82
+        /// Corner vignette colour (black at 65 %).
+        public static let vignette = Color(.sRGB, red: 0, green: 0, blue: 0, opacity: 0.65)
+        /// Film grain layer opacity.
+        public static let grainOpacity: Double = 0.06
+        /// Upper bound of any grain tile pixel alpha (255 × 0.06 × 0.5 ≤ 8 on bare ground).
+        public static let grainMaxTileAlpha: Double = 0.5
+        /// Coral inner edge glow shown during a form fault (coral at 22 %).
+        public static let faultEdge = Color(.sRGB, red: 255.0 / 255.0, green: 90.0 / 255.0, blue: 54.0 / 255.0, opacity: 0.22)
+        /// Scale of CALI's stage square (and the floor light radii) during the celebration.
+        public static let celebrationScale: CGFloat = 1.06
+        /// How far below the work stage centre CALI's celebration square is centred (points).
+        public static let celebrationDrop: CGFloat = 36
     }
 }
 
-// MARK: - Testable Direction C Layout & Telemetry Calculations
+// MARK: - Testable Layout & Telemetry Calculations
 
-/// State of a single vertical bar inside Direction C's 60-bar work/rest timing strip.
+/// State of a single vertical bar inside the 60-bar work/rest timing strip.
 public enum TimelineBarState: String, Sendable, Equatable, Hashable {
     case done
     case current
@@ -215,7 +293,7 @@ public enum TimelineBarState: String, Sendable, Equatable, Hashable {
     case restRemaining
 }
 
-/// Pure, deterministic model for Direction C's 60-bar work/rest segmented timeline strip.
+/// Pure, deterministic model for the 60-bar work/rest segmented timeline strip.
 public struct SixtyBarTimelineModel: Sendable, Equatable {
     public static let totalBars: Int = 60
 
@@ -224,9 +302,26 @@ public struct SixtyBarTimelineModel: Sendable, Equatable {
     public let activeBarIndex: Int?
     public let states: [TimelineBarState]
 
-    /// Fraction (`0...1`) along the strip width where the Rest segment begins.
-    public var restSplitFraction: Double {
-        Double(workBarCount) / Double(Self.totalBars)
+    /// Whole-pixel bar geometry across `width` points at `scale` pixels per point: every bar the same whole number
+    /// of pixels wide and every pitch the same, the first bar at 0. Of the pitches whose bar is 60–75 % of it, the one
+    /// that leaves the fewest pixels after the last bar wins (ties: the bar nearest 70 %); any leftover stays at the end.
+    /// Returns each bar's leading x and the bar width, in points.
+    public static func barGeometry(width: CGFloat, scale: CGFloat, count: Int = totalBars) -> (x: [CGFloat], barWidth: CGFloat) {
+        let scale = max(1, scale)
+        let pixels = Int(max(0, (width * scale).rounded(.down)))
+        guard count > 0, pixels >= count else { return (count > 0 ? Array(repeating: 0, count: count) : [], 0) }
+        let fallbackPitch = max(1, pixels / count)
+        var best = (pitch: fallbackPitch, bar: max(1, Int((CGFloat(fallbackPitch) * 0.7).rounded())), leftover: Int.max, ratioError: CGFloat.infinity)
+        for pitch in max(1, pixels / count)...max(1, pixels / max(1, count - 1)) {
+            let bar = min(Int((CGFloat(pitch) * 0.75).rounded(.down)), pixels - (count - 1) * pitch)
+            guard bar >= Int((CGFloat(pitch) * 0.6).rounded(.up)), bar >= 1 else { continue }
+            let leftover = pixels - (count - 1) * pitch - bar
+            let ratioError = abs(CGFloat(bar) / CGFloat(pitch) - 0.7)
+            if (leftover, ratioError) < (best.leftover, best.ratioError) {
+                best = (pitch, bar, leftover, ratioError)
+            }
+        }
+        return ((0..<count).map { CGFloat($0 * best.pitch) / scale }, CGFloat(best.bar) / scale)
     }
 
     /// Computes exact 60-bar segment states for a station's work/rest schedule and current progress.
@@ -306,7 +401,7 @@ public struct SixtyBarTimelineModel: Sendable, Equatable {
     }
 }
 
-/// Pure, deterministic model for Direction C's linear joint-angle target-range gauge.
+/// Pure, deterministic model for the linear joint-angle target-range gauge.
 public struct JointAngleTargetRange: Sendable, Equatable {
     public let jointLabel: String
     public let scaleMinDeg: Double
@@ -314,6 +409,9 @@ public struct JointAngleTargetRange: Sendable, Equatable {
     public let targetMinDeg: Double
     public let targetMaxDeg: Double
     public let targetSubtitle: String
+    /// False for cadence: the evaluator checks swing and rate, so its target values are only a nominal placement
+    /// and no reading is ever "in target".
+    public let hasZone: Bool
 
     public init(
         jointLabel: String,
@@ -321,7 +419,8 @@ public struct JointAngleTargetRange: Sendable, Equatable {
         scaleMaxDeg: Double,
         targetMinDeg: Double,
         targetMaxDeg: Double,
-        targetSubtitle: String
+        targetSubtitle: String,
+        hasZone: Bool = true
     ) {
         self.jointLabel = jointLabel
         self.scaleMinDeg = scaleMinDeg
@@ -329,6 +428,7 @@ public struct JointAngleTargetRange: Sendable, Equatable {
         self.targetMinDeg = targetMinDeg
         self.targetMaxDeg = max(targetMinDeg, targetMaxDeg)
         self.targetSubtitle = targetSubtitle
+        self.hasZone = hasZone
     }
 
     /// Derives a clean ruler scale and target zone directly from an exercise's `VisionPoseSpec`.
@@ -390,40 +490,26 @@ public struct JointAngleTargetRange: Sendable, Equatable {
             )
 
         case .rhythmicCadence:
+            // The evaluator checks swing amplitude and rate, never an absolute hip zone: the caption names the
+            // swing, and there is no zone (the 65° start only places the needle's resting point).
             let amp = max(25.0, spec.cadenceAmplitudeMinDeg ?? 35.0)
             let tMin = 65.0
             let tMax = min(160.0, tMin + amp)
-            let cpm = Int((spec.targetCadenceCyclesPerMin ?? 60.0).rounded())
             return JointAngleTargetRange(
                 jointLabel: jointLabel,
                 scaleMinDeg: 40,
                 scaleMaxDeg: 170,
                 targetMinDeg: tMin,
                 targetMaxDeg: tMax,
-                targetSubtitle: "CADENCE · TARGET \(cpm) CPM"
+                targetSubtitle: "SWING AT LEAST \(Int((spec.cadenceAmplitudeMinDeg ?? 35).rounded()))°",
+                hasZone: false
             )
         }
     }
 
-    /// Normalizes an angle in degrees onto the gauge's `0...1` horizontal coordinate range.
-    public func normalizedPosition(for angleDeg: Double) -> Double {
-        guard angleDeg.isFinite else { return 0.5 }
-        let span = max(1.0, scaleMaxDeg - scaleMinDeg)
-        return min(1.0, max(0.0, (angleDeg - scaleMinDeg) / span))
-    }
-
-    /// Normalized start (`0...1`) of the shaded target zone bar.
-    public var normalizedTargetStart: Double {
-        normalizedPosition(for: targetMinDeg)
-    }
-
-    /// Normalized width (`0...1`) of the shaded target zone bar.
-    public var normalizedTargetWidth: Double {
-        max(0.04, normalizedPosition(for: targetMaxDeg) - normalizedTargetStart)
-    }
-
-    /// Returns `true` when `angleDeg` lies cleanly within the target window.
+    /// Returns `true` when the range has a target zone and `angleDeg` lies cleanly within the target window.
     public func isAngleInTarget(_ angleDeg: Double) -> Bool {
+        guard hasZone else { return false }
         guard angleDeg.isFinite else { return false }
         return angleDeg >= targetMinDeg && angleDeg <= targetMaxDeg
     }
@@ -437,17 +523,6 @@ public struct SensorBlendRatio: Sendable, Equatable {
 
     public var watchFraction: Double {
         Double(watchPercent) / 100.0
-    }
-
-    public var poseFraction: Double {
-        Double(posePercent) / 100.0
-    }
-
-    public var compactLabel: String {
-        if isDegradedOffline {
-            return "OFFLINE"
-        }
-        return "W\(watchPercent) · P\(posePercent)"
     }
 
     /// Computes live integer percentages summing to 100 from the active `FusionSnapshot`,
@@ -506,14 +581,14 @@ public enum EmergencyHoldRingMetrics {
     }
 }
 
-/// Deterministic target benchmark calculator for Direction C's hero rep/hold/cadence counter.
+/// Deterministic target benchmark calculator for the hero rep/hold/cadence counter.
 public enum StationHeroMetrics {
     /// Controlled ~3s-per-rep isotonic benchmark derived directly from a station's work interval.
     public static func targetRepCount(for workSeconds: Int) -> Int {
         max(6, Int((Double(max(1, workSeconds)) / 3.0).rounded()))
     }
 
-    /// Zero-padded two-digit counter formatting (`00`, `07`, `12`) matching Direction C's condensed poster numerals.
+    /// Zero-padded two-digit counter formatting (`00`, `07`, `12`) matching the condensed poster numerals.
     public static func formattedTwoDigitCount(_ value: Int) -> String {
         let clamped = max(0, value)
         return clamped < 10 ? "0\(clamped)" : "\(clamped)"

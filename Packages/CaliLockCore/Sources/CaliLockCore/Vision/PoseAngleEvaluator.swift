@@ -502,7 +502,7 @@ public struct PoseAngleEvaluator: PoseEvaluating, Sendable {
         timestamp: TimeInterval
     ) -> PoseFrameResult {
         let minAmplitude = max(1.0, spec.cadenceAmplitudeMinDeg ?? 20.0)
-        let targetCPM = max(1.0, spec.targetCadenceCyclesPerMin ?? 60.0)
+        let targetCPM = Self.targetCadenceCPM(spec)
 
         // ZigZag hysteresis extremum detector: confirms peaks and troughs only when
         // the signal reverses by at least `cadenceAmplitudeMinDeg`.
@@ -640,15 +640,30 @@ public struct PoseAngleEvaluator: PoseEvaluating, Sendable {
         return (fullCycles / effectiveSpan) * 60.0
     }
 
+    /// Cadence-to-target ratios that score full marks: a little slow through clearly brisk.
+    public static let fullScoreCadenceBand: ClosedRange<Double> = 0.85...1.50
+
+    /// Whether a rhythmic station's live cadence is on target, i.e. inside the full-score band of the spec's target
+    /// rate. The app's on-target highlight uses this, so it never shows a pass the form score does not give.
+    public static func isCadenceInTarget(_ cpm: Double?, spec: VisionPoseSpec?) -> Bool {
+        guard let cpm else { return false }
+        return fullScoreCadenceBand.contains(cpm / targetCadenceCPM(spec))
+    }
+
+    private static func targetCadenceCPM(_ spec: VisionPoseSpec?) -> Double {
+        max(1.0, spec?.targetCadenceCyclesPerMin ?? 60.0)
+    }
+
     private func cadenceQualityScore(cpm: Double, targetCPM: Double) -> Double {
         guard cpm > 0.0 else { return 0.0 }
         let ratio = cpm / targetCPM
-        if ratio < 0.85 {
-            return Self.clamp01(ratio / 0.85)
-        } else if ratio <= 1.50 {
+        let band = Self.fullScoreCadenceBand
+        if ratio < band.lowerBound {
+            return Self.clamp01(ratio / band.lowerBound)
+        } else if ratio <= band.upperBound {
             return 1.0
         } else {
-            return max(0.30, 1.0 - (ratio - 1.50) * 0.50)
+            return max(0.30, 1.0 - (ratio - band.upperBound) * 0.50)
         }
     }
 

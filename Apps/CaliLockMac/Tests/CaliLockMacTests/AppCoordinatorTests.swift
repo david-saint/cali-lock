@@ -35,14 +35,14 @@ struct AppCoordinatorTests {
 
     @Test("Scheduled heads-up fires voice warning once, then engages lock at trigger time")
     func scheduledHeadsUpAndLockEngagement() async throws {
-        var cal = Calendar(identifier: .gregorian)
-        cal.timeZone = TimeZone(secondsFromGMT: 0)!
         // Stage 1: active window starts 09:00, 120m interval -> trigger at 11:00.
-        let headsUpTime = cal.date(from: DateComponents(year: 2026, month: 1, day: 5, hour: 10, minute: 58, second: 30))!
-        let fixture = try CoordinatorFixture.make(now: headsUpTime)
+        let headsUpTime = at(10, 58, 30)
+        let fixture = try CoordinatorFixture.make(now: headsUpTime.addingTimeInterval(-30))
         defer { fixture.cleanup() }
 
-        // First heads-up tick: 90s before trigger -> headsUp + single voice cue, not locked.
+        // Heads-up seen at its full 2-minute lead, then 90s before trigger -> headsUp + single voice cue, not locked.
+        await fixture.coordinator.evaluateSchedulerTick()
+        fixture.clock.now = headsUpTime
         await fixture.coordinator.evaluateSchedulerTick()
         #expect(fixture.coordinator.scheduleDecision.action == .headsUp)
         #expect(fixture.coordinator.isLocked == false)
@@ -56,18 +56,30 @@ struct AppCoordinatorTests {
         #expect(fixture.audio.announcedTransitions.count == 1)
 
         // Advance to exact trigger timestamp 11:00:00 -> engages lock automatically.
-        fixture.clock.now = cal.date(from: DateComponents(year: 2026, month: 1, day: 5, hour: 11, minute: 0, second: 0))!
+        fixture.clock.now = utc.date(from: DateComponents(year: 2026, month: 1, day: 5, hour: 11, minute: 0, second: 0))!
         await fixture.coordinator.evaluateSchedulerTick()
         #expect(fixture.coordinator.isLocked == true)
         #expect(fixture.kiosk.isLocked == true)
         #expect(fixture.kiosk.lockCallCount == 1)
     }
 
+    @Test("No next trigger clears the countdown start")
+    func noTriggerClearsCountdownStart() throws {
+        let fixture = try CoordinatorFixture.make()
+        defer { fixture.cleanup() }
+        #expect(fixture.coordinator.countdownStartedAt != nil)
+
+        // Empty windows every day: nothing is ever scheduled.
+        fixture.coordinator.updateActiveHours(ActiveHoursSchedule(
+            weekdayStartMinute: 600, weekdayEndMinute: 600, weekendStartMinute: 600, weekendEndMinute: 600
+        ))
+        #expect(fixture.coordinator.scheduleDecision.nextTriggerDate == nil)
+        #expect(fixture.coordinator.countdownStartedAt == nil)
+    }
+
     @Test("Active call and 2-minute post-call cooldown block scheduled lock engagement")
     func activeCallDeferralBlocksLockEngagement() async throws {
-        var cal = Calendar(identifier: .gregorian)
-        cal.timeZone = TimeZone(secondsFromGMT: 0)!
-        let triggerTime = cal.date(from: DateComponents(year: 2026, month: 1, day: 5, hour: 11, minute: 0, second: 0))!
+        let triggerTime = at(11, 0)
         let fixture = try CoordinatorFixture.make(now: triggerTime)
         defer { fixture.cleanup() }
 
@@ -81,21 +93,34 @@ struct AppCoordinatorTests {
         #expect(fixture.coordinator.scheduleDecision.deferralReason == .activeCallOrCamera)
         #expect(fixture.coordinator.isLocked == false)
         #expect(fixture.kiosk.lockCallCount == 0)
+        // The call deferral slides its trigger every tick; the countdown keeps the start it had.
+        let countdownStart = try #require(fixture.coordinator.countdownStartedAt)
 
-        // Call ended 60s ago -> still inside 2-minute post-call cooldown.
-        fixture.callDetector.status = ActiveCallStatus(
-            isMicrophoneActive: false,
-            lastCallEndedAt: triggerTime,
-            postCallCooldownSeconds: 120
-        )
+        // Call ended (hang-up at triggerTime) 60s ago -> still inside the default post-call cooldown,
+        // which is the constant the menu bar's held copy counts with.
+        fixture.callDetector.status = ActiveCallStatus(isMicrophoneActive: false, lastCallEndedAt: triggerTime)
+        let cooldown = fixture.callDetector.status.postCallCooldownSeconds
+        #expect(cooldown == LockPolicyEngine.postCallDeferralSeconds)
         fixture.clock.now = triggerTime.addingTimeInterval(60)
         await fixture.coordinator.evaluateSchedulerTick()
         #expect(fixture.coordinator.scheduleDecision.action == .deferred)
+        #expect(fixture.coordinator.countdownStartedAt == countdownStart)
         #expect(fixture.coordinator.isLocked == false)
         #expect(fixture.kiosk.lockCallCount == 0)
 
-        // 121s after call ended -> cooldown expired, lock now engages cleanly.
-        fixture.clock.now = triggerTime.addingTimeInterval(121)
+        // First tick after the cooldown -> the overdue lock first gets its full heads-up.
+        fixture.clock.now = triggerTime.addingTimeInterval(cooldown + 1)
+        await fixture.coordinator.evaluateSchedulerTick()
+        #expect(fixture.coordinator.scheduleDecision.action == .headsUp)
+        #expect(fixture.coordinator.isLocked == false)
+        #expect(fixture.audio.announcedTransitions.filter { $0.hasPrefix("Heads up") }.count == 1)
+
+        // The lock lands at hang-up + cooldown + heads-up lead (+1 s tick), not a second earlier.
+        let lockAt = triggerTime.addingTimeInterval(cooldown + LockPolicyEngine.headsUpLeadSeconds + 1)
+        fixture.clock.now = lockAt.addingTimeInterval(-1)
+        await fixture.coordinator.evaluateSchedulerTick()
+        #expect(fixture.coordinator.isLocked == false)
+        fixture.clock.now = lockAt
         await fixture.coordinator.evaluateSchedulerTick()
         #expect(fixture.coordinator.isLocked == true)
         #expect(fixture.kiosk.lockCallCount == 1)
@@ -103,9 +128,7 @@ struct AppCoordinatorTests {
 
     @Test("Outside active hours defers scheduled lock without locking kiosk")
     func outsideActiveHoursDefersLock() async throws {
-        var cal = Calendar(identifier: .gregorian)
-        cal.timeZone = TimeZone(secondsFromGMT: 0)!
-        let lateNight = cal.date(from: DateComponents(year: 2026, month: 1, day: 5, hour: 22, minute: 15, second: 0))!
+        let lateNight = at(22, 15)
         let fixture = try CoordinatorFixture.make(now: lateNight)
         defer { fixture.cleanup() }
 
@@ -138,9 +161,7 @@ struct AppCoordinatorTests {
 
     @Test("Floor vs Standing Quiet toggle immediately rebuilds stations without floor-mat exercises")
     func floorVsStandingQuietRebuild() async throws {
-        var cal = Calendar(identifier: .gregorian)
-        cal.timeZone = TimeZone(secondsFromGMT: 0)!
-        let now = cal.date(from: DateComponents(year: 2026, month: 1, day: 5, hour: 10, minute: 30, second: 0))!
+        let now = at(10, 30)
 
         // Recent Push+Squat anchor forces Split B (Pull, Hinge, Core -> includes Dead Bug / Glute Bridge on Floor).
         let recentSplitA = SessionLogEntry(
@@ -154,7 +175,7 @@ struct AppCoordinatorTests {
         )
         let profile = UserProgressionProfile(
             currentStage: .momentum,
-            startedAt: cal.date(byAdding: .day, value: -20, to: now)!,
+            startedAt: utc.date(byAdding: .day, value: -20, to: now)!,
             equipment: UserEquipmentConfig(hasFloorMat: true, quietApartmentOnly: true),
             history: [recentSplitA]
         )
@@ -185,14 +206,12 @@ struct AppCoordinatorTests {
 
     @Test("Free snooze and Exercise Debt borrow release kiosk and persist debt")
     func freeSnoozeAndDebtBorrowPersist() async throws {
-        var cal = Calendar(identifier: .gregorian)
-        cal.timeZone = TimeZone(secondsFromGMT: 0)!
-        let now = cal.date(from: DateComponents(year: 2026, month: 1, day: 5, hour: 10, minute: 30, second: 0))!
+        let now = at(10, 30)
 
         // Stage 2 (Momentum): 1 free snooze/day, 2nd snooze borrows +2m Exercise Debt.
         let profile = UserProgressionProfile(
             currentStage: .momentum,
-            startedAt: cal.date(byAdding: .day, value: -18, to: now)!
+            startedAt: utc.date(byAdding: .day, value: -18, to: now)!
         )
         let fixture = try CoordinatorFixture.make(profile: profile, now: now)
         defer { fixture.cleanup() }
@@ -225,12 +244,10 @@ struct AppCoordinatorTests {
 
     @Test("Stage 3 strict debt-only override enforces non-empty reason tag before unlocking")
     func stage3StrictOverrideRequiresReasonTag() async throws {
-        var cal = Calendar(identifier: .gregorian)
-        cal.timeZone = TimeZone(secondsFromGMT: 0)!
-        let now = cal.date(from: DateComponents(year: 2026, month: 1, day: 5, hour: 13, minute: 0, second: 0))!
+        let now = at(13, 0)
         let profile = UserProgressionProfile(
             currentStage: .resilience,
-            startedAt: cal.date(byAdding: .day, value: -35, to: now)!
+            startedAt: utc.date(byAdding: .day, value: -35, to: now)!
         )
         let fixture = try CoordinatorFixture.make(profile: profile, now: now)
         defer { fixture.cleanup() }
@@ -272,7 +289,7 @@ struct AppCoordinatorTests {
         let overrideEntries = persistedProfile.history.filter(\.usedEmergencyOverride)
         #expect(overrideEntries.count == 1)
         #expect(overrideEntries.first?.completed == false)
-        #expect(overrideEntries.first?.overrideReason == "hotkey_15s_hold")
+        #expect(overrideEntries.first?.overrideReason == KioskLockController.emergencyHoldEscapeReason)
     }
 
     @Test("32-character recovery phrase rejects invalid input and logs single override on valid match")
@@ -302,7 +319,7 @@ struct AppCoordinatorTests {
         let persistedProfile = fixture.store.loadProfile()
         let overrideEntries = persistedProfile.history.filter(\.usedEmergencyOverride)
         #expect(overrideEntries.count == 1)
-        #expect(overrideEntries.first?.overrideReason == "recovery_phrase")
+        #expect(overrideEntries.first?.overrideReason == KioskLockController.recoveryPhraseEscapeReason)
     }
 
     @Test("Verified sensor completion unlocks kiosk, speaks completion cue, and persists SessionLogEntry")
@@ -503,9 +520,11 @@ struct AppCoordinatorTests {
         #expect(fixture.launchAgent.installCount == 1)
         #expect(fixture.coordinator.launchAgentStatus.isInstalled == true)
 
+        #expect(fixture.coordinator.calendarAccess == .notDetermined)
         await fixture.coordinator.requestCalendarAccess()
         #expect(fixture.callDetector.requestCount == 1)
-        #expect(fixture.coordinator.calendarAccessGranted == true)
+        #expect(fixture.coordinator.calendarAccess == .granted)
+        #expect(fixture.coordinator.statusMessage == "Calendar access enabled. Meetings will defer locks automatically.")
 
         let reloaded = fixture.store.loadState()
         #expect(reloaded.profile.activeHours.weekdayStartMinute == 8 * 60)
@@ -522,6 +541,23 @@ struct AppCoordinatorTests {
         fixture.coordinator.setLaunchAtLogin(false)
         #expect(fixture.launchAgent.uninstallCount == 1)
         #expect(fixture.coordinator.launchAgentStatus.isInstalled == false)
+    }
+
+    @Test("Calendar access is its own state: not connected until granted, refreshed on every tick")
+    func calendarAccessStateFollowsDetector() async throws {
+        let fixture = try CoordinatorFixture.make()
+        defer { fixture.cleanup() }
+        // No access must never read as "no meetings": the coordinator says so before any tick.
+        #expect(fixture.coordinator.calendarAccess == .notDetermined)
+        fixture.callDetector.calendarAccess = .denied
+        await fixture.coordinator.evaluateSchedulerTick()
+        #expect(fixture.coordinator.calendarAccess == .denied)
+        fixture.callDetector.calendarGrantResult = false
+        await fixture.coordinator.requestCalendarAccess()
+        #expect(fixture.coordinator.calendarAccess == .denied)
+        fixture.callDetector.calendarAccess = .granted // granted later in System Settings
+        await fixture.coordinator.evaluateSchedulerTick()
+        #expect(fixture.coordinator.calendarAccess == .granted)
     }
 
     @Test("Camera denial degrades gracefully to Apple Watch-only verification and unlocks on valid biometric effort")
@@ -560,6 +596,124 @@ struct AppCoordinatorTests {
         let token = try #require(fixture.coordinator.lastCompletionToken)
         #expect(token.sensorMode == .watchOnly)
         #expect(LockPolicyEngine.verifyToken(token) == true)
+    }
+
+    @Test("Camera off and no Watch: each set runs on its timer, so the lock never traps the user")
+    func cameraUnavailableWithoutWatchRunsSetsOnTimer() async throws {
+        let fixture = try CoordinatorFixture.make()
+        defer { fixture.cleanup() }
+
+        fixture.vision.startErrorToThrow = .cameraPermissionDenied
+        fixture.coordinator.startSession(kind: .anchor)
+        await fixture.coordinator.startVisionForCurrentStation()
+        #expect(fixture.coordinator.cameraErrorMessage != nil)
+        let plan = try #require(fixture.coordinator.activePlan)
+        let first = try #require(plan.stations.first)
+        #expect(first.restSeconds > 0)
+
+        // No frames, no Watch samples: the work clock still moves, one second per tick, with the 3-2-1 cue.
+        fixture.coordinator.advanceWorkoutTick()
+        #expect(fixture.coordinator.cameraOffTimerRunsSet)
+        #expect(fixture.coordinator.phaseRemainingSeconds == first.workSeconds - 1)
+        for _ in 1..<first.workSeconds {
+            fixture.coordinator.advanceWorkoutTick()
+        }
+        #expect(fixture.coordinator.stationPhase == .rest)
+        #expect(fixture.coordinator.phaseRemainingSeconds == first.restSeconds)
+        #expect(fixture.audio.announcedCountdowns.suffix(3) == [3, 2, 1])
+
+        // The whole circuit finishes and unlocks the same way.
+        var ticks = 0
+        while fixture.coordinator.isLocked, ticks < plan.totalDurationSeconds + 60 {
+            ticks += 1
+            fixture.coordinator.advanceWorkoutTick()
+        }
+        #expect(fixture.coordinator.isLocked == false)
+        #expect(fixture.kiosk.unlockCallCount == 1)
+
+        // Nothing measured the session, so it logs no made-up form and the token claims no camera check.
+        let entry = try #require(fixture.coordinator.profile.history.last)
+        #expect(entry.completed)
+        #expect(entry.formMeasured == false)
+        #expect(entry.averageFusedScore == 0)
+        let token = try #require(fixture.coordinator.lastCompletionToken)
+        #expect(token.sensorMode == .degradedUnavailable)
+        #expect(token.sensorMode != .poseOnly)
+    }
+
+    @Test("Camera off with a live Watch: the station change does not hand the set to the timer")
+    func cameraOffWatchKeepsTimingAcrossStations() async throws {
+        let fixture = try CoordinatorFixture.make()
+        defer { fixture.cleanup() }
+        fixture.vision.startErrorToThrow = .cameraPermissionDenied
+        fixture.coordinator.startSession(kind: .anchor)
+        await fixture.coordinator.startVisionForCurrentStation()
+
+        var second = 0
+        var timerRan = false
+        while fixture.coordinator.currentStationIndex == 0, second < 600 {
+            fixture.clock.monotonic = TimeInterval(second)
+            fixture.coordinator.ingestWatchSample(WatchTelemetrySample(
+                timestamp: TimeInterval(second), heartRateBPM: 112, restingHeartRateBPM: 62,
+                wristAccelRMS: 0.35, activeKcal: Double(second) * 0.12
+            ))
+            // The last rest tick runs advanceToNextStation; the Watch still times the set on either side of it.
+            if fixture.coordinator.stationPhase == .rest { fixture.coordinator.advanceWorkoutTick() }
+            timerRan = timerRan || fixture.coordinator.cameraOffTimerRunsSet
+            second += 1
+        }
+        #expect(timerRan == false)
+        #expect(fixture.coordinator.currentStationIndex == 1)
+        #expect(fixture.coordinator.latestFusionSnapshot == nil) // before the next snapshot arrives
+        #expect(fixture.coordinator.cameraOffTimerRunsSet == false)
+    }
+
+    @Test("Camera off with a Watch gone silent for over 60 s: the next station runs on its timer")
+    func cameraOffStaleWatchFallsBackToTimer() async throws {
+        let fixture = try CoordinatorFixture.make()
+        defer { fixture.cleanup() }
+        fixture.vision.startErrorToThrow = .cameraPermissionDenied
+        fixture.coordinator.startSession(kind: .anchor)
+        await fixture.coordinator.startVisionForCurrentStation()
+        #expect(fixture.coordinator.cameraErrorMessage != nil)
+
+        var second = 0
+        while fixture.coordinator.currentStationIndex == 0, second < 600 {
+            fixture.clock.monotonic = TimeInterval(second)
+            fixture.coordinator.ingestWatchSample(WatchTelemetrySample(
+                timestamp: TimeInterval(second), heartRateBPM: 112, restingHeartRateBPM: 62,
+                wristAccelRMS: 0.35, activeKcal: Double(second) * 0.12
+            ))
+            if fixture.coordinator.stationPhase == .rest { fixture.coordinator.advanceWorkoutTick() }
+            second += 1
+        }
+        #expect(fixture.coordinator.currentStationIndex == 1)
+        #expect(fixture.coordinator.stationPhase == .work)
+        #expect(fixture.coordinator.latestFusionSnapshot == nil)
+
+        // The Watch goes quiet: more than 60 s pass on the monotonic clock with no sample.
+        fixture.clock.monotonic = TimeInterval(second) + 61
+        #expect(fixture.coordinator.cameraOffTimerRunsSet == true)
+
+        let before = fixture.coordinator.phaseRemainingSeconds
+        #expect(before > 1)
+        fixture.coordinator.advanceWorkoutTick()
+        #expect(fixture.coordinator.phaseRemainingSeconds == before - 1)
+    }
+
+    @Test("A working camera that sees no one does not run the set on a timer")
+    func cameraRunningWithoutFramesKeepsWorkClockFrozen() async throws {
+        let fixture = try CoordinatorFixture.make()
+        defer { fixture.cleanup() }
+        fixture.coordinator.startSession(kind: .anchor)
+        await fixture.coordinator.startVisionForCurrentStation()
+        #expect(fixture.coordinator.cameraErrorMessage == nil)
+        let first = try #require(fixture.coordinator.activePlan?.stations.first)
+        for _ in 0..<(first.workSeconds + 5) {
+            fixture.coordinator.advanceWorkoutTick()
+        }
+        #expect(fixture.coordinator.stationPhase == .work)
+        #expect(fixture.coordinator.phaseRemainingSeconds == first.workSeconds)
     }
 
     @Test("Cross-device clock domains normalize onto monotonic host clock and stay bothActive until unlock")
@@ -649,5 +803,213 @@ struct AppCoordinatorTests {
         let token = try #require(fixture.coordinator.lastCompletionToken)
         #expect(token.sensorMode == .bothActive)
         #expect(LockPolicyEngine.verifyToken(token) == true)
+    }
+
+    @Test("Camera off with >60 s Watch disconnect on an active station hands off cleanly to the timer")
+    func cameraOffWatchDisconnectOver60SecondsHandsOffToTimer() async throws {
+        let fixture = try CoordinatorFixture.make()
+        defer { fixture.cleanup() }
+
+        fixture.vision.startErrorToThrow = .cameraPermissionDenied
+        fixture.coordinator.startSession(kind: .exerciseSnack)
+        await fixture.coordinator.startVisionForCurrentStation()
+        let plan = try #require(fixture.coordinator.activePlan)
+        let station = try #require(plan.stations.first)
+        #expect(fixture.coordinator.cameraErrorMessage != nil)
+
+        // Stream live Watch telemetry for 10 seconds on station 0 so latestFusionSnapshot is `.watchOnly`.
+        for second in 0...10 {
+            let ts = TimeInterval(second)
+            fixture.clock.monotonic = ts
+            fixture.coordinator.ingestWatchSample(
+                WatchTelemetrySample(
+                    timestamp: ts,
+                    heartRateBPM: 112,
+                    restingHeartRateBPM: 62,
+                    wristAccelRMS: 0.35,
+                    activeKcal: ts * 0.12
+                )
+            )
+        }
+        #expect(fixture.coordinator.isLocked == true)
+        #expect(fixture.coordinator.latestFusionSnapshot?.sensorMode == .watchOnly)
+        #expect(fixture.coordinator.cameraOffTimerRunsSet == false)
+
+        // Simulate sleep / App Nap >60 s gap with Watch disconnected while still on the same station.
+        fixture.clock.monotonic = 75.0
+        #expect(fixture.coordinator.cameraOffTimerRunsSet == true)
+
+        let before = fixture.coordinator.phaseRemainingSeconds
+        #expect(before > 1)
+        fixture.coordinator.advanceWorkoutTick()
+        #expect(fixture.coordinator.latestFusionSnapshot?.sensorMode == .degradedUnavailable)
+        #expect(fixture.coordinator.phaseRemainingSeconds == before - 1)
+
+        // Remaining work completes cleanly on the timer without trapping the user.
+        var ticks = 0
+        while fixture.coordinator.isLocked, ticks < station.workSeconds + 10 {
+            ticks += 1
+            fixture.clock.monotonic += 1.0
+            fixture.coordinator.advanceWorkoutTick()
+        }
+        #expect(fixture.coordinator.isLocked == false)
+        #expect(fixture.kiosk.unlockCallCount == 1)
+    }
+
+    @Test("Watch-only and degraded 0.0 timer sessions never log formMeasured true or poison progression form gate")
+    func watchOnlyAndDegradedTimerSessionsDoNotLogFormMeasured() async throws {
+        // 1. Watch-only completion: biometric fused score is recorded, but camera form was never measured.
+        let watchFixture = try CoordinatorFixture.make()
+        defer { watchFixture.cleanup() }
+        watchFixture.vision.startErrorToThrow = .cameraPermissionDenied
+        watchFixture.coordinator.startSession(kind: .exerciseSnack)
+        await watchFixture.coordinator.startVisionForCurrentStation()
+        let watchStation = try #require(watchFixture.coordinator.activePlan?.stations.first)
+
+        for second in 0...(watchStation.workSeconds + 1) {
+            guard watchFixture.coordinator.isLocked else { break }
+            let ts = TimeInterval(second)
+            watchFixture.clock.monotonic = ts
+            watchFixture.coordinator.ingestWatchSample(
+                WatchTelemetrySample(
+                    timestamp: ts,
+                    heartRateBPM: 112,
+                    restingHeartRateBPM: 62,
+                    wristAccelRMS: 0.35,
+                    activeKcal: ts * 0.12
+                )
+            )
+        }
+        #expect(watchFixture.coordinator.isLocked == false)
+        let watchEntry = try #require(watchFixture.coordinator.profile.history.last)
+        #expect(watchEntry.completed == true)
+        #expect(watchEntry.formMeasured == false)
+        #expect(watchEntry.averageFormScore == 0)
+        #expect(watchEntry.averageFusedScore >= 0.72)
+        #expect(watchFixture.coordinator.lastCelebration?.averageFormScore == nil)
+
+        // 2. Camera off + idle/stationary Watch sample (degraded 0.0 snapshot) followed by timer completion.
+        let degradedFixture = try CoordinatorFixture.make()
+        defer { degradedFixture.cleanup() }
+        degradedFixture.vision.startErrorToThrow = .cameraPermissionDenied
+        degradedFixture.coordinator.startSession(kind: .exerciseSnack)
+        await degradedFixture.coordinator.startVisionForCurrentStation()
+        let degradedStation = try #require(degradedFixture.coordinator.activePlan?.stations.first)
+
+        degradedFixture.clock.monotonic = 1.0
+        degradedFixture.coordinator.ingestWatchSample(
+            WatchTelemetrySample(
+                timestamp: 1.0,
+                heartRateBPM: 62,
+                restingHeartRateBPM: 62,
+                wristAccelRMS: 0.0,
+                activeKcal: 0
+            )
+        )
+        #expect(degradedFixture.coordinator.latestFusionSnapshot?.rollingAverageScore == 0)
+
+        // Watch goes silent and the camera-off timer finishes the set.
+        degradedFixture.clock.monotonic = 70.0
+        var ticks = 0
+        while degradedFixture.coordinator.isLocked, ticks < degradedStation.workSeconds + 10 {
+            ticks += 1
+            degradedFixture.clock.monotonic += 1.0
+            degradedFixture.coordinator.advanceWorkoutTick()
+        }
+        #expect(degradedFixture.coordinator.isLocked == false)
+        let degradedEntry = try #require(degradedFixture.coordinator.profile.history.last)
+        #expect(degradedEntry.completed == true)
+        #expect(degradedEntry.formMeasured == false)
+        #expect(degradedEntry.averageFormScore == 0)
+        #expect(degradedFixture.coordinator.lastCelebration?.averageFormScore == nil)
+    }
+
+    @Test("Stale latestVisionFrame is cleared on station advance and mid-session plan swap")
+    func staleVisionFrameClearedOnStationAdvanceAndPlanSwap() async throws {
+        // 1. Station advance: station 0 vision hold/cadence must never leak into station 1's CompletedSetSummary.
+        let f = try CoordinatorFixture.make()
+        defer { f.cleanup() }
+        f.coordinator.startSession(kind: .anchor)
+        let plan = try #require(f.coordinator.activePlan)
+        try #require(plan.stations.count >= 2)
+        let first = plan.stations[0]
+        let second = plan.stations[1]
+
+        for sec in 0...(first.workSeconds + 1) {
+            guard f.coordinator.stationPhase == .work && f.coordinator.currentStationIndex == 0 else { break }
+            let ts = TimeInterval(sec)
+            f.clock.monotonic = ts
+            let frame = VisionOverlayFrame(
+                poseFrame: PoseFrame(timestamp: ts, joints: [:]),
+                poseResult: PoseFrameResult(
+                    timestamp: ts,
+                    trackingMode: .isometricHold,
+                    primaryAngleDeg: 105,
+                    phase: .holding,
+                    validHoldSeconds: 28,
+                    cadenceCyclesPerMinute: 54,
+                    frameQualityScore: 0.93,
+                    isPoseVisible: true
+                )
+            )
+            f.coordinator.ingestVisionFrame(frame)
+        }
+        #expect(f.coordinator.stationPhase == .rest)
+        #expect(f.coordinator.lastCompletedSet?.holdSeconds == 28)
+        #expect(f.coordinator.lastCompletedSet?.cadenceCPM == 54)
+
+        // Advance through rest to station 1: latestVisionFrame must be cleared.
+        for _ in 0..<first.restSeconds {
+            f.coordinator.advanceWorkoutTick()
+        }
+        #expect(f.coordinator.currentStationIndex == 1)
+        #expect(f.coordinator.stationPhase == .work)
+        #expect(f.coordinator.latestVisionFrame == nil)
+
+        // Complete station 1 with Watch-only telemetry (no new Vision frames): hold/cadence must be 0, not 28/54.
+        let watchStart = Int(f.clock.monotonic) + 1
+        for offset in 0...(second.workSeconds + 2) {
+            guard f.coordinator.currentStationIndex == 1 && f.coordinator.stationPhase == .work else { break }
+            let ts = TimeInterval(watchStart + offset)
+            f.clock.monotonic = ts
+            f.coordinator.ingestWatchSample(
+                WatchTelemetrySample(
+                    timestamp: ts,
+                    heartRateBPM: 114,
+                    restingHeartRateBPM: 62,
+                    wristAccelRMS: 0.36,
+                    activeKcal: Double(offset) * 0.1
+                )
+            )
+        }
+        let station1Set = try #require(f.coordinator.lastCompletedSet)
+        #expect(station1Set.stationIndex == 1)
+        #expect(station1Set.holdSeconds == 0)
+        #expect(station1Set.cadenceCPM == 0)
+        #expect(station1Set.averageFormScore == nil)
+
+        // 2. Plan swap (`swapToActiveRecovery`): clears stale Vision frame before the rebuilt plan runs.
+        let g = try CoordinatorFixture.make()
+        defer { g.cleanup() }
+        g.coordinator.startSession(kind: .anchor)
+        g.clock.monotonic = 5.0
+        g.coordinator.ingestVisionFrame(
+            VisionOverlayFrame(
+                poseFrame: PoseFrame(timestamp: 5.0, joints: [:]),
+                poseResult: PoseFrameResult(
+                    timestamp: 5.0,
+                    trackingMode: .isometricHold,
+                    primaryAngleDeg: 100,
+                    phase: .holding,
+                    validHoldSeconds: 19,
+                    cadenceCyclesPerMinute: 46,
+                    frameQualityScore: 0.91,
+                    isPoseVisible: true
+                )
+            )
+        )
+        #expect(g.coordinator.latestVisionFrame != nil)
+        _ = g.coordinator.swapToActiveRecovery()
+        #expect(g.coordinator.latestVisionFrame == nil)
     }
 }

@@ -30,13 +30,8 @@ struct CaliLockMacApp: App {
         MenuBarExtra {
             MenuBarView(coordinator: coordinator)
         } label: {
-            HStack(spacing: 4) {
-                Image(systemName: coordinator.menuBarIconName)
-                if !coordinator.menuBarCompactLabel.isEmpty {
-                    Text(coordinator.menuBarCompactLabel)
-                        .monospacedDigit()
-                }
-            }
+            // Only the label view observes the 1 Hz heartbeat, so this scene body never re-evaluates per tick.
+            MenuBarStatusLabel(coordinator: coordinator)
         }
         .menuBarExtraStyle(.window)
 

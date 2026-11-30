@@ -58,7 +58,7 @@ public struct ActiveCallStatus: Codable, Sendable, Equatable {
         activeMeetingTitle: String? = nil,
         activeMeetingEndDate: Date? = nil,
         lastCallEndedAt: Date? = nil,
-        postCallCooldownSeconds: TimeInterval = 120.0
+        postCallCooldownSeconds: TimeInterval = LockPolicyEngine.postCallDeferralSeconds
     ) {
         self.isMicrophoneActive = isMicrophoneActive
         self.isCameraInUseByOtherApp = isCameraInUseByOtherApp
@@ -168,16 +168,17 @@ public enum WatchConnectionState: Codable, Sendable, Equatable, Hashable {
         return false
     }
 
+    /// The Watch status tooltip (popover and Preferences).
     public var statusLabel: String {
         switch self {
         case .disconnected:
-            "Watch offline"
+            "No Apple Watch connected."
         case .searching:
-            "Searching for Apple Watch…"
+            "Looking for your Apple Watch on the local network."
         case .connected(let peerName):
-            "Connected to \(peerName)"
+            peerName
         case .failed(let message):
-            "Watch error: \(message)"
+            message
         }
     }
 }
@@ -758,6 +759,9 @@ public struct CaliLockAppPreferences: Codable, Sendable, Equatable {
     public var audioCoach: AudioCoachConfiguration
     public var showSkeletonOverlay: Bool
     public var showLiveCameraPreview: Bool
+    /// Studio Black "Calm" readout: when `false` (default) the lock header shows only heart rate and
+    /// form score; when `true` the sensor blend and camera FPS strip returns.
+    public var showSensorDiagnostics: Bool
 
     public static let `default` = CaliLockAppPreferences()
 
@@ -768,7 +772,8 @@ public struct CaliLockAppPreferences: Codable, Sendable, Equatable {
         preferContinuityCamera: Bool = false,
         audioCoach: AudioCoachConfiguration = .default,
         showSkeletonOverlay: Bool = true,
-        showLiveCameraPreview: Bool = true
+        showLiveCameraPreview: Bool = true,
+        showSensorDiagnostics: Bool = false
     ) {
         self.launchAtLoginEnabled = launchAtLoginEnabled
         self.deferDuringActiveCalls = deferDuringActiveCalls
@@ -777,6 +782,31 @@ public struct CaliLockAppPreferences: Codable, Sendable, Equatable {
         self.audioCoach = audioCoach
         self.showSkeletonOverlay = showSkeletonOverlay
         self.showLiveCameraPreview = showLiveCameraPreview
+        self.showSensorDiagnostics = showSensorDiagnostics
+    }
+
+    /// Tolerant decoding: a key missing from an older state file falls back to its default instead of
+    /// failing the whole `CaliLockPersistedState` decode (which `loadState()` would turn into a reset).
+    /// Encoding stays synthesized.
+    public init(from decoder: any Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        let fallback = CaliLockAppPreferences.default
+        self.launchAtLoginEnabled = try container.decodeIfPresent(Bool.self, forKey: .launchAtLoginEnabled)
+            ?? fallback.launchAtLoginEnabled
+        self.deferDuringActiveCalls = try container.decodeIfPresent(Bool.self, forKey: .deferDuringActiveCalls)
+            ?? fallback.deferDuringActiveCalls
+        self.deferDuringCalendarMeetings = try container.decodeIfPresent(Bool.self, forKey: .deferDuringCalendarMeetings)
+            ?? fallback.deferDuringCalendarMeetings
+        self.preferContinuityCamera = try container.decodeIfPresent(Bool.self, forKey: .preferContinuityCamera)
+            ?? fallback.preferContinuityCamera
+        self.audioCoach = try container.decodeIfPresent(AudioCoachConfiguration.self, forKey: .audioCoach)
+            ?? fallback.audioCoach
+        self.showSkeletonOverlay = try container.decodeIfPresent(Bool.self, forKey: .showSkeletonOverlay)
+            ?? fallback.showSkeletonOverlay
+        self.showLiveCameraPreview = try container.decodeIfPresent(Bool.self, forKey: .showLiveCameraPreview)
+            ?? fallback.showLiveCameraPreview
+        self.showSensorDiagnostics = try container.decodeIfPresent(Bool.self, forKey: .showSensorDiagnostics)
+            ?? fallback.showSensorDiagnostics
     }
 }
 
@@ -786,18 +816,48 @@ public struct CaliLockPersistedState: Codable, Sendable, Equatable {
     public var preferences: CaliLockAppPreferences
     public var lastSessionEndedAt: Date?
     public var snoozedUntil: Date?
+    /// Proactive "Pause 1h" events: their own event type, never part of `profile.history`.
+    public var pauseLog: [PauseLogEntry]
+    /// When the app last started, so a relaunch later the same day can be told apart from the day's first launch.
+    public var lastLaunchAt: Date?
 
     public init(
         profile: UserProgressionProfile = UserProgressionProfile(),
         preferences: CaliLockAppPreferences = .default,
         lastSessionEndedAt: Date? = nil,
-        snoozedUntil: Date? = nil
+        snoozedUntil: Date? = nil,
+        pauseLog: [PauseLogEntry] = [],
+        lastLaunchAt: Date? = nil
     ) {
         self.profile = profile
         self.preferences = preferences
         self.lastSessionEndedAt = lastSessionEndedAt
         self.snoozedUntil = snoozedUntil
+        self.pauseLog = pauseLog
+        self.lastLaunchAt = lastLaunchAt
     }
+
+    /// Tolerant decoding: only `profile` is required; every other key falls back to its default, so a
+    /// state file written before a field existed never decodes as a failure (which `loadState()` would
+    /// turn into a fresh default state, silently wiping profile and history). Encoding stays synthesized.
+    public init(from decoder: any Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        self.profile = try container.decode(UserProgressionProfile.self, forKey: .profile)
+        self.preferences = try container.decodeIfPresent(CaliLockAppPreferences.self, forKey: .preferences)
+            ?? .default
+        self.lastSessionEndedAt = try container.decodeIfPresent(Date.self, forKey: .lastSessionEndedAt)
+        self.snoozedUntil = try container.decodeIfPresent(Date.self, forKey: .snoozedUntil)
+        // Element by element: one unreadable pause entry is dropped instead of resetting the whole state.
+        self.pauseLog = (try? container.decodeIfPresent([LossyElement<PauseLogEntry>].self, forKey: .pauseLog))?
+            .compactMap(\.value) ?? []
+        self.lastLaunchAt = try container.decodeIfPresent(Date.self, forKey: .lastLaunchAt)
+    }
+}
+
+/// Decodes one array element, `nil` when it fails, so a single bad element never fails the array.
+private struct LossyElement<Value: Decodable>: Decodable {
+    let value: Value?
+    init(from decoder: any Decoder) throws { value = try? Value(from: decoder) }
 }
 
 /// Errors surfaced by `VisionPoseStreaming` implementations.
@@ -953,12 +1013,6 @@ public final class CaliLockSettingsStore: @unchecked Sendable {
         loadState().profile
     }
 
-    public func saveProfile(_ profile: UserProgressionProfile) throws {
-        var state = loadState()
-        state.profile = profile
-        try saveState(state)
-    }
-
     public func loadPreferences() -> CaliLockAppPreferences {
         loadState().preferences
     }
@@ -1038,6 +1092,25 @@ public protocol KioskLockControlling: AnyObject {
     /// Validates a 32-character emergency recovery phrase and unlocks if valid.
     @discardableResult
     func submitRecoveryPhrase(_ candidate: String, expectedPhrase: String) -> Bool
+
+    /// Releases the kiosk; `animated: true` fades the overlay windows out (only the end of the
+    /// celebration animates; snooze, override, emergency escape, recovery phrase and termination stay instant).
+    func unlock(animated: Bool)
+
+    /// Plain Esc keyDown (none of Ctrl/Opt/Cmd, not a repeat) while locked. Returns `true` when the key was used;
+    /// then it is swallowed (so AppKit never beeps), otherwise it passes through.
+    var onPlainEscapeKeyDown: (@MainActor @Sendable () -> Bool)? { get set }
+}
+
+public extension KioskLockControlling {
+    func unlock(animated: Bool) {
+        unlock()
+    }
+
+    var onPlainEscapeKeyDown: (@MainActor @Sendable () -> Bool)? {
+        get { nil }
+        set {}
+    }
 }
 
 /// Detects active macOS microphone/camera calls (CoreAudio) and busy EventKit calendar meetings
@@ -1045,6 +1118,16 @@ public protocol KioskLockControlling: AnyObject {
 public protocol ActiveCallDetecting: Sendable {
     func requestCalendarAccessIfNeeded() async -> Bool
     func currentStatus(at now: Date) async -> ActiveCallStatus
+    /// Calendar permission as it stands now (no prompt); "no access" must never read as "no meetings".
+    func calendarAccessState() -> CalendarAccessState
+}
+
+public extension ActiveCallDetecting {
+    func calendarAccessState() -> CalendarAccessState { .notDetermined }
+}
+
+public enum CalendarAccessState: Sendable, Equatable {
+    case notDetermined, granted, denied
 }
 
 /// Installs, queries, and removes `~/Library/LaunchAgents/com.saint.calilock.plist`.

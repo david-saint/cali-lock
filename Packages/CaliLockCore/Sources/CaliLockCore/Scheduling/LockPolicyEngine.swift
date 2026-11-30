@@ -8,6 +8,13 @@ public struct LockPolicyEngine: LockPolicyEvaluating, Sendable {
     /// Mandatory heads-up countdown duration before engaging a lock (`2 minutes`).
     public static let headsUpLeadSeconds: TimeInterval = 120
 
+    /// Whole minutes a heads-up announces with `remainingSeconds` to go: whole minutes rounded down, except that the
+    /// last 10 seconds before a minute count as that minute, so a heads-up first seen a tick late (110–119 s) still
+    /// says "two minutes". `0` under a minute, which the copy reads as "under a minute".
+    public static func headsUpMinutes(remainingSeconds: TimeInterval) -> Int {
+        remainingSeconds < 60 ? 0 : Int((remainingSeconds + 10) / 60)
+    }
+
     /// Deferral buffer applied when an active call, mic, camera, or meeting is in progress (`2 minutes`).
     public static let postCallDeferralSeconds: TimeInterval = 120
 
@@ -29,9 +36,10 @@ public struct LockPolicyEngine: LockPolicyEvaluating, Sendable {
     /// Duration in minutes from active-window start defining the morning wave cutoff for Stage 3 (`3 hours`).
     private static let morningWaveWindowMinutes: Int = 180
 
-    private static let freeSnoozeMarker = "snooze:free"
-    private static let debtSnoozeMarker = "snooze:debt"
-    private static let emergencyEscapeDefaultReason = "emergency_escape"
+    public static let snoozeMarkerPrefix = "snooze:"
+    public static let freeSnoozeMarker = "snooze:free"
+    public static let debtSnoozeMarker = "snooze:debt"
+    public static let emergencyEscapeDefaultReason = "emergency_escape"
 
     private let progressionEngine: ProgressionEngine
     private let completionCalendar: Calendar
@@ -51,6 +59,7 @@ public struct LockPolicyEngine: LockPolicyEvaluating, Sendable {
         now: Date,
         lastSessionEndedAt: Date?,
         snoozedUntil: Date?,
+        notBefore: Date?,
         isInActiveCallOrMeeting: Bool,
         calendar: Calendar
     ) -> LockScheduleDecision {
@@ -70,28 +79,32 @@ public struct LockPolicyEngine: LockPolicyEvaluating, Sendable {
                 strictness: strictness,
                 freeSnoozesRemainingToday: freeRemaining,
                 pendingDebtMinutes: pendingDebt,
-                message: "Outside configured active hours — locks resume at your next active window."
+                message: "Outside your active hours. Locks resume when they start."
             )
         }
 
         // 2. Respect active snooze deferral.
+        // Always report `.snoozed` while `now < snoozedUntil` (even when `notBefore >= snoozedUntil`)
+        // so PausePolicy never allows stacking a proactive pause on top of a running snooze, while
+        // still honoring `notBefore` as a lower bound on the next trigger.
         if let snoozedUntil, now < snoozedUntil {
+            let effectiveTrigger = max(snoozedUntil, notBefore ?? .distantPast)
             let nextKind = determineSessionKind(
                 for: profile,
-                triggerDate: snoozedUntil,
+                triggerDate: effectiveTrigger,
                 now: now,
                 calendar: calendar
             )
             return LockScheduleDecision(
                 action: .deferred,
                 sessionKind: nextKind,
-                nextTriggerDate: snoozedUntil,
+                nextTriggerDate: effectiveTrigger,
                 headsUpLeadSeconds: Self.headsUpLeadSeconds,
                 deferralReason: .snoozed,
                 strictness: strictness,
                 freeSnoozesRemainingToday: freeRemaining,
                 pendingDebtMinutes: pendingDebt,
-                message: "Lock snoozed until \(Self.formattedTime(snoozedUntil, calendar: calendar))."
+                message: "Lock snoozed until \(Self.formattedTime(effectiveTrigger, calendar: calendar))."
             )
         }
 
@@ -107,11 +120,16 @@ public struct LockPolicyEngine: LockPolicyEvaluating, Sendable {
 
         // If a snooze has just expired and no session was completed since the snooze target,
         // the snoozed lock is now due immediately.
-        if let snoozedUntil, now >= snoozedUntil {
+        if let snoozedUntil, now >= snoozedUntil, calendar.isDate(snoozedUntil, inSameDayAs: now) {
             let completedAfterSnooze = lastSessionEndedAt.map { $0 >= snoozedUntil } ?? false
             if !completedAfterSnooze {
                 scheduledTriggerDate = min(scheduledTriggerDate, snoozedUntil)
             }
+        }
+
+        // Floor: nothing fires earlier than `notBefore` (launch + interval, pause end + heads-up, heads-up guard).
+        if let notBefore {
+            scheduledTriggerDate = max(scheduledTriggerDate, notBefore)
         }
 
         let nextKind = determineSessionKind(
@@ -133,7 +151,24 @@ public struct LockPolicyEngine: LockPolicyEvaluating, Sendable {
                 strictness: strictness,
                 freeSnoozesRemainingToday: freeRemaining,
                 pendingDebtMinutes: pendingDebt,
-                message: "Active call or meeting detected — lock automatically deferred."
+                message: "You’re on a call or in a meeting. The lock waits."
+            )
+        }
+
+        // A future trigger outside active hours never heads-up: it moves to the next active window.
+        // An overdue trigger (<= now) is never clamped; `now` is already inside active hours (step 1).
+        if scheduledTriggerDate > now,
+           !profile.activeHours.isWithinActiveHours(scheduledTriggerDate, calendar: calendar) {
+            return LockScheduleDecision(
+                action: .none,
+                sessionKind: nextKind,
+                nextTriggerDate: profile.activeHours.nextActiveWindowStart(after: scheduledTriggerDate, calendar: calendar),
+                headsUpLeadSeconds: Self.headsUpLeadSeconds,
+                deferralReason: nil,
+                strictness: strictness,
+                freeSnoozesRemainingToday: freeRemaining,
+                pendingDebtMinutes: pendingDebt,
+                message: "Next \(Self.sessionLabel(nextKind, stage: profile.currentStage)) scheduled."
             )
         }
 
@@ -150,12 +185,12 @@ public struct LockPolicyEngine: LockPolicyEvaluating, Sendable {
                 strictness: strictness,
                 freeSnoozesRemainingToday: freeRemaining,
                 pendingDebtMinutes: pendingDebt,
-                message: "Time for your \(Self.sessionLabel(nextKind, stage: profile.currentStage)) — pick Floor or Standing Quiet."
+                message: "Time for your \(Self.sessionLabel(nextKind, stage: profile.currentStage)). Pick Floor or Standing quiet."
             )
         }
 
         if secondsUntilTrigger <= Self.headsUpLeadSeconds {
-            let remainingSec = max(1, Int(ceil(secondsUntilTrigger)))
+            let minutes = Self.headsUpMinutes(remainingSeconds: secondsUntilTrigger)
             return LockScheduleDecision(
                 action: .headsUp,
                 sessionKind: nextKind,
@@ -165,21 +200,15 @@ public struct LockPolicyEngine: LockPolicyEvaluating, Sendable {
                 strictness: strictness,
                 freeSnoozesRemainingToday: freeRemaining,
                 pendingDebtMinutes: pendingDebt,
-                message: "Heads-up: your \(Self.sessionLabel(nextKind, stage: profile.currentStage)) starts in \(remainingSec)s."
+                message: "Heads-up: your \(Self.sessionLabel(nextKind, stage: profile.currentStage)) starts in \(minutes == 0 ? "under a minute" : SpokenNumbers.minutes(minutes))."
             )
         }
 
-        let clampedTrigger: Date?
-        if profile.activeHours.isWithinActiveHours(scheduledTriggerDate, calendar: calendar) {
-            clampedTrigger = scheduledTriggerDate
-        } else {
-            clampedTrigger = profile.activeHours.nextActiveWindowStart(after: scheduledTriggerDate, calendar: calendar)
-        }
-
+        // The trigger is in the future, so the outside-hours check above already clamped it if needed.
         return LockScheduleDecision(
             action: .none,
             sessionKind: nextKind,
-            nextTriggerDate: clampedTrigger,
+            nextTriggerDate: scheduledTriggerDate,
             headsUpLeadSeconds: Self.headsUpLeadSeconds,
             deferralReason: nil,
             strictness: strictness,
@@ -218,7 +247,7 @@ public struct LockPolicyEngine: LockPolicyEvaluating, Sendable {
                 requiresReasonTag: false,
                 swappedToActiveRecovery: true,
                 denialReason: nil,
-                message: "Swapped to a gentle Active Recovery mobility session — no debt added."
+                message: "Swapped to a gentle Active Recovery session. No debt added."
             )
             return (outcome, updated)
 
@@ -269,8 +298,8 @@ public struct LockPolicyEngine: LockPolicyEvaluating, Sendable {
                     requiresHoldSeconds: Self.strictOverrideHoldSeconds,
                     requiresReasonTag: true,
                     swappedToActiveRecovery: false,
-                    denialReason: "Free snoozes are unavailable in \(stage.displayName). Use a debt-only override with a reason tag (max 1/day) or swap to Active Recovery.",
-                    message: "Snooze denied in \(stage.displayName): 0 free snoozes available."
+                    denialReason: "\(stage.displayName) has no free snoozes. Use a debt override or swap to Active Recovery.",
+                    message: "No free snoozes in \(stage.displayName)."
                 )
                 return (outcome, updated)
             }
@@ -307,7 +336,9 @@ public struct LockPolicyEngine: LockPolicyEvaluating, Sendable {
                     requiresReasonTag: false,
                     swappedToActiveRecovery: false,
                     denialReason: nil,
-                    message: "Snoozed for \(Self.snoozeDurationMinutes) minutes (\(nextFreeRemaining) free snooze(s) remaining today)."
+                    message: "Snoozed for \(SpokenNumbers.minutes(Self.snoozeDurationMinutes)). " + (nextFreeRemaining == 0
+                        ? "No free snoozes left today."
+                        : "\(SpokenNumbers.sentenceStartWord(nextFreeRemaining)) free \(nextFreeRemaining == 1 ? "snooze" : "snoozes") left today.")
                 )
                 return (outcome, updated)
             }
@@ -324,8 +355,8 @@ public struct LockPolicyEngine: LockPolicyEvaluating, Sendable {
                     requiresHoldSeconds: 0,
                     requiresReasonTag: false,
                     swappedToActiveRecovery: false,
-                    denialReason: "Exercise Debt cap (\(maxDebt) min) reached — complete your anchor or swap to Active Recovery.",
-                    message: "Cannot borrow more Exercise Debt (at \(currentDebt)/\(maxDebt) min cap)."
+                    denialReason: Self.debtCapReason(maxDebt),
+                    message: "You can’t borrow more. Your debt is at its \(SpokenNumbers.minuteAdjective(maxDebt)) limit."
                 )
                 return (outcome, updated)
             }
@@ -369,7 +400,8 @@ public struct LockPolicyEngine: LockPolicyEvaluating, Sendable {
                 requiresReasonTag: false,
                 swappedToActiveRecovery: false,
                 denialReason: nil,
-                message: "Snoozed for \(Self.snoozeDurationMinutes) minutes (+\(addedDebt)m Exercise Debt; total \(updated.exerciseDebtMinutes)m)."
+                message: "Snoozed for \(SpokenNumbers.minutes(Self.snoozeDurationMinutes)). "
+                    + Self.debtAddedSentence(added: addedDebt, total: updated.exerciseDebtMinutes)
             )
             return (outcome, updated)
 
@@ -385,8 +417,8 @@ public struct LockPolicyEngine: LockPolicyEvaluating, Sendable {
                     requiresHoldSeconds: Self.strictOverrideHoldSeconds,
                     requiresReasonTag: true,
                     swappedToActiveRecovery: false,
-                    denialReason: "A non-empty reason tag is required for a debt-only override.",
-                    message: "Override denied: please provide a brief reason tag."
+                    denialReason: "Add a short reason to use a debt override.",
+                    message: "Add a short reason to use a debt override."
                 )
                 return (outcome, updated)
             }
@@ -403,8 +435,8 @@ public struct LockPolicyEngine: LockPolicyEvaluating, Sendable {
                     requiresHoldSeconds: Self.strictOverrideHoldSeconds,
                     requiresReasonTag: true,
                     swappedToActiveRecovery: false,
-                    denialReason: "Daily limit reached: at most \(Self.strictMaxDailyOverrides) debt-only override is permitted per day.",
-                    message: "Override denied: daily debt-only override limit reached."
+                    denialReason: "You’ve used today’s debt override. One a day.",
+                    message: "You’ve used today’s debt override. One a day."
                 )
                 return (outcome, updated)
             }
@@ -420,8 +452,8 @@ public struct LockPolicyEngine: LockPolicyEvaluating, Sendable {
                     requiresHoldSeconds: Self.strictOverrideHoldSeconds,
                     requiresReasonTag: true,
                     swappedToActiveRecovery: false,
-                    denialReason: "Exercise Debt cap (\(maxDebt) min) reached — complete your anchor or swap to Active Recovery.",
-                    message: "Override denied: Exercise Debt cap reached (\(currentDebt)/\(maxDebt) min)."
+                    denialReason: Self.debtCapReason(maxDebt),
+                    message: "Override not available. Your debt is at its \(SpokenNumbers.minuteAdjective(maxDebt)) limit."
                 )
                 return (outcome, updated)
             }
@@ -458,10 +490,21 @@ public struct LockPolicyEngine: LockPolicyEvaluating, Sendable {
                 requiresReasonTag: true,
                 swappedToActiveRecovery: false,
                 denialReason: nil,
-                message: "Debt-only override granted for \(Self.snoozeDurationMinutes) minutes (+\(addedDebt)m debt; total \(updated.exerciseDebtMinutes)m)."
+                message: "Override granted for \(SpokenNumbers.minutes(Self.snoozeDurationMinutes)). "
+                    + Self.debtAddedSentence(added: addedDebt, total: updated.exerciseDebtMinutes)
             )
             return (outcome, updated)
         }
+    }
+
+    private static func debtCapReason(_ maxDebt: Int) -> String {
+        "Your exercise debt is at its \(SpokenNumbers.minuteAdjective(maxDebt)) limit. Finish your anchor or swap to Active Recovery."
+    }
+
+    /// "Two more minutes of exercise debt, four minutes in total."
+    private static func debtAddedSentence(added: Int, total: Int) -> String {
+        "\(SpokenNumbers.sentenceStartWord(added)) more \(added == 1 ? "minute" : "minutes") of exercise debt, "
+            + "\(SpokenNumbers.minutes(total)) in total."
     }
 
     // MARK: - Active Recovery Substitution
@@ -645,7 +688,7 @@ public struct LockPolicyEngine: LockPolicyEvaluating, Sendable {
                   !entry.usedEmergencyOverride,
                   entry.snoozeCountBeforeCompletion > 0,
                   let reason = entry.overrideReason,
-                  !reason.hasPrefix("snooze:")
+                  !reason.hasPrefix(Self.snoozeMarkerPrefix)
             else {
                 return false
             }
@@ -683,14 +726,14 @@ public struct LockPolicyEngine: LockPolicyEvaluating, Sendable {
         let startOfToday = calendar.startOfDay(for: date)
 
         if startMinute < endMinute {
-            return calendar.date(byAdding: .minute, value: startMinute, to: startOfToday) ?? startOfToday
+            return ActiveHoursSchedule.wallClock(minute: startMinute, onDayOf: startOfToday, calendar: calendar) ?? startOfToday
         } else {
             let comps = calendar.dateComponents([.hour, .minute], from: date)
             let minuteOfDay = (comps.hour ?? 0) * 60 + (comps.minute ?? 0)
             let baseDay = minuteOfDay < endMinute
                 ? (calendar.date(byAdding: .day, value: -1, to: startOfToday) ?? startOfToday)
                 : startOfToday
-            return calendar.date(byAdding: .minute, value: startMinute, to: baseDay) ?? baseDay
+            return ActiveHoursSchedule.wallClock(minute: startMinute, onDayOf: baseDay, calendar: calendar) ?? baseDay
         }
     }
 
@@ -723,12 +766,19 @@ public struct LockPolicyEngine: LockPolicyEvaluating, Sendable {
         return completedAnchorToday ? .exerciseSnack : .anchor
     }
 
+    /// The session name inside the schedule messages, in the coach's prose: "five-minute Ignition anchor",
+    /// "five-minute morning warm-up", "60-second exercise snack", "Active Recovery session" (the feature's name
+    /// keeps its capitals).
     private static func sessionLabel(_ kind: SessionKind, stage: ProgressionStage) -> String {
         switch kind {
-        case .anchor: "\(stage.anchorDurationMinutes)-min \(stage.displayName) anchor"
-        case .morningWarmup: "5-min morning warm-up"
-        case .exerciseSnack: "\(stage.snackDurationSeconds)s exercise snack"
-        case .activeRecovery: "Active Recovery mobility session"
+        case .anchor:
+            "\(SpokenNumbers.minuteAdjective(stage.anchorDurationMinutes)) \(stage.displayName) anchor"
+        case .morningWarmup:
+            "\(SpokenNumbers.minuteAdjective(stage.morningWarmupDurationMinutes > 0 ? stage.morningWarmupDurationMinutes : 5)) morning warm-up"
+        case .exerciseSnack:
+            "\(stage.snackDurationSeconds)-second exercise snack"
+        case .activeRecovery:
+            "Active Recovery session"
         }
     }
 

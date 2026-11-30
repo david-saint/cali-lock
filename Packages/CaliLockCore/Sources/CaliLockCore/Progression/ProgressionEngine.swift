@@ -57,6 +57,9 @@ public struct ProgressionEngine: ProgressionManaging, Sendable {
     private static let splitAPatterns: [MovementPattern] = [.push, .squat]
     private static let splitBPatterns: [MovementPattern] = [.pull, .hinge, .core]
 
+    /// Minimum distinct moves per anchor circuit before a cardio/mobility slot is added.
+    public static let minimumCircuitMoves: Int = 3
+
     public init() {}
 
     // MARK: - Readiness Evaluation
@@ -238,7 +241,7 @@ public struct ProgressionEngine: ProgressionManaging, Sendable {
             }
             if profile.exerciseDebtMinutes > Self.stage2MaxDebtMinutes {
                 unmetCriteria.append(
-                    "Keep Exercise Debt at or below \(Self.stage2MaxDebtMinutes) min (currently \(profile.exerciseDebtMinutes) min)."
+                    "Keep exercise debt at or below \(Self.stage2MaxDebtMinutes) min (currently \(profile.exerciseDebtMinutes) min)."
                 )
             }
             isReadyToAdvance = unmetCriteria.isEmpty
@@ -487,6 +490,26 @@ public struct ProgressionEngine: ProgressionManaging, Sendable {
             }
         }
 
+        // Circuit Option 1: a split with fewer than 3 strength slots gets a cardio/mobility slot
+        // (not a strength pattern, so exempt from 48h recovery).
+        if !activePatterns.isEmpty,
+           activePatterns.count < Self.minimumCircuitMoves,
+           !activePatterns.contains(.cardioMobility) {
+            let cardio = eligibleExercises(
+                for: .cardioMobility,
+                minTier: minTier,
+                maxTier: maxTier,
+                equipment: profile.equipment,
+                weeksTendonPrep: weeksTendonPrep,
+                catalog: catalog,
+                preferNonActiveRecovery: true
+            )
+            if !cardio.isEmpty {
+                candidatesByPattern[.cardioMobility] = cardio
+                activePatterns.append(.cardioMobility)
+            }
+        }
+
         // Last-resort fallback if strength patterns had no eligible entries in a minimal catalog.
         if activePatterns.isEmpty {
             let fallback = eligibleExercises(
@@ -520,7 +543,7 @@ public struct ProgressionEngine: ProgressionManaging, Sendable {
 
         let workSec = stage.workIntervalSeconds
         let restSec = stage.restIntervalSeconds
-        let stations = assembleTimedStations(
+        let stations = assembleCircuitStations(
             patterns: activePatterns,
             candidatesByPattern: candidatesByPattern,
             targetDurationSeconds: targetDurationSeconds,
@@ -600,7 +623,7 @@ public struct ProgressionEngine: ProgressionManaging, Sendable {
             )
         }
 
-        let stations = assembleTimedStations(
+        let stations = assembleCircuitStations(
             patterns: activePatterns,
             candidatesByPattern: candidatesByPattern,
             targetDurationSeconds: targetDurationSeconds,
@@ -618,7 +641,8 @@ public struct ProgressionEngine: ProgressionManaging, Sendable {
             isDeloadAdjusted: isDeload,
             isRegressionAdjusted: isRegression,
             scheduledPatterns: Self.orderedUniquePatterns(from: stations),
-            framingMessage: "Morning wave warm-up — loosen joints and prime posture before your afternoon anchor."
+            framingMessage: "Your \(Self.spokenDuration(seconds: actualTotal)) morning warm-up is ready. "
+                + "Loosen your joints and prime your posture before the afternoon anchor."
         )
     }
 
@@ -681,13 +705,14 @@ public struct ProgressionEngine: ProgressionManaging, Sendable {
                     exerciseName: exercise.name,
                     pattern: exercise.pattern,
                     tier: exercise.tier,
-                    workSeconds: max(1, targetDurationSeconds - 15),
-                    restSeconds: min(15, targetDurationSeconds - 1),
+                    workSeconds: targetDurationSeconds,
+                    restSeconds: 0,
                     roundIndex: 1
                 )
             ]
         } else {
-            // Split 75s or 90s into two brisk movement stations summing exactly to targetDurationSeconds.
+            // Split 75s or 90s into two brisk movement stations summing exactly to targetDurationSeconds; the
+            // session ends with the last work interval, so the last station has no rest.
             let firstTotal = targetDurationSeconds / 2
             let secondTotal = targetDurationSeconds - firstTotal
             let patternA = activePatterns[0]
@@ -697,7 +722,6 @@ public struct ProgressionEngine: ProgressionManaging, Sendable {
             let exA = listA[0]
             let exB = (patternA == patternB && listB.count > 1) ? listB[1] : listB[0]
             let restA = min(10, max(0, firstTotal - 20))
-            let restB = min(10, max(0, secondTotal - 20))
             stations = [
                 WorkoutStation(
                     exerciseId: exA.id,
@@ -713,8 +737,8 @@ public struct ProgressionEngine: ProgressionManaging, Sendable {
                     exerciseName: exB.name,
                     pattern: exB.pattern,
                     tier: exB.tier,
-                    workSeconds: secondTotal - restB,
-                    restSeconds: restB,
+                    workSeconds: secondTotal,
+                    restSeconds: 0,
                     roundIndex: 1
                 )
             ]
@@ -730,7 +754,7 @@ public struct ProgressionEngine: ProgressionManaging, Sendable {
             isDeloadAdjusted: false,
             isRegressionAdjusted: isRegression,
             scheduledPatterns: Self.orderedUniquePatterns(from: stations),
-            framingMessage: "Quick \(actualTotal)-second sedentary break — reset posture and circulation."
+            framingMessage: "Time for a quick \(actualTotal)-second break from sitting. Reset your posture and get the blood moving."
         )
     }
 
@@ -780,7 +804,7 @@ public struct ProgressionEngine: ProgressionManaging, Sendable {
                 totalDurationSeconds: 0,
                 isRegressionAdjusted: isRegression,
                 scheduledPatterns: [],
-                framingMessage: "Active Recovery swap — no eligible exercises available for current settings."
+                framingMessage: "No Active Recovery moves fit your current settings."
             )
         }
 
@@ -813,7 +837,8 @@ public struct ProgressionEngine: ProgressionManaging, Sendable {
             isDeloadAdjusted: false,
             isRegressionAdjusted: isRegression,
             scheduledPatterns: Self.orderedUniquePatterns(from: stations),
-            framingMessage: "Active Recovery swap — gentle, verified mobility to keep blood flowing while your body recovers."
+            framingMessage: "Your \(Self.spokenDuration(seconds: actualTotal)) Active Recovery session is ready. "
+                + "Gentle, verified mobility keeps the blood flowing while your body recovers."
         )
     }
 
@@ -936,13 +961,6 @@ public struct ProgressionEngine: ProgressionManaging, Sendable {
             weeksTendonPrep: weeksTendonPrep
         )
 
-        if preferNonActiveRecovery {
-            let nonRecovery = matches.filter { !$0.isActiveRecovery }
-            if !nonRecovery.isEmpty {
-                matches = nonRecovery
-            }
-        }
-
         // If the stage's preferred tier band has no matches under current equipment/mat flags,
         // widen downward to Tier 1...maxTier while still honoring all safety/gear/tendon gates.
         if matches.isEmpty && minTier > 1 {
@@ -953,15 +971,12 @@ public struct ProgressionEngine: ProgressionManaging, Sendable {
                 equipment: equipment,
                 weeksTendonPrep: weeksTendonPrep
             )
-            if preferNonActiveRecovery {
-                let nonRecovery = matches.filter { !$0.isActiveRecovery }
-                if !nonRecovery.isEmpty {
-                    matches = nonRecovery
-                }
-            }
         }
 
         return matches.sorted { lhs, rhs in
+            if preferNonActiveRecovery, lhs.isActiveRecovery != rhs.isActiveRecovery {
+                return !lhs.isActiveRecovery
+            }
             if lhs.tier != rhs.tier {
                 return preferLowerTier ? lhs.tier < rhs.tier : lhs.tier > rhs.tier
             }
@@ -972,69 +987,106 @@ public struct ProgressionEngine: ProgressionManaging, Sendable {
         }
     }
 
-    private func assembleTimedStations(
+    /// Builds a timed circuit (anchor or warm-up) as `distinct moves x rounds`: picks distinct moves round-robin across
+    /// slots (one candidate depth at a time), aiming for ~2 rounds, then repeats the move list in order. Every round is
+    /// at least half the first and every station works at least half an interval: a short partial station folds into
+    /// the last round; a short final round takes more moves when the catalog has them (7 stations: 4 + 3), or fewer at
+    /// the same round count (15: 5 x 3), otherwise it folds into the round before it (7 stations, 3 moves: 3 + 3, a
+    /// little longer each). Totals never change.
+    private func assembleCircuitStations(
         patterns: [MovementPattern],
         candidatesByPattern: [MovementPattern: [ExerciseSpec]],
         targetDurationSeconds: Int,
         workSeconds: Int,
         restSeconds: Int
     ) -> [WorkoutStation] {
-        let stationCycleSeconds = max(1, workSeconds + restSeconds)
-        let fullStationCount = targetDurationSeconds / stationCycleSeconds
-        let remainderSeconds = targetDurationSeconds % stationCycleSeconds
+        let cycle = max(1, workSeconds + restSeconds)
+        let workRatio = Double(workSeconds) / Double(cycle)
+        let fullCount = targetDurationSeconds / cycle
+        let remainder = targetDurationSeconds % cycle
+        let partialWork = min(max(1, Int((Double(remainder) * workRatio).rounded())), remainder)
+        var foldedSeconds = 0
+        var stationCount = fullCount
+        var hasPartial = false
+        if remainder > 0 {
+            if fullCount > 0, partialWork * 2 < workSeconds {
+                foldedSeconds = remainder
+            } else {
+                stationCount += 1
+                hasPartial = true
+            }
+        }
+        guard stationCount > 0, !patterns.isEmpty else { return [] }
+
+        let desiredMoves = min(stationCount, max(patterns.count, (stationCount + 1) / 2))
+        let maxDepth = patterns.map { candidatesByPattern[$0]?.count ?? 0 }.max() ?? 0
+        var pool: [ExerciseSpec] = []
+        var used = Set<String>()
+        for depth in 0..<maxDepth {
+            for pattern in patterns {
+                guard let candidates = candidatesByPattern[pattern], depth < candidates.count else { continue }
+                if used.insert(candidates[depth].id).inserted {
+                    pool.append(candidates[depth])
+                }
+            }
+        }
+        guard !pool.isEmpty else { return [] }
+
+        func isEven(_ count: Int, _ moves: Int) -> Bool { count % moves == 0 || (count % moves) * 2 >= moves }
+        var moveCount = min(desiredMoves, pool.count)
+        if stationCount > moveCount, !isEven(stationCount, moveCount),
+           let wider = (moveCount...min(pool.count, stationCount)).first(where: { isEven(stationCount, $0) }) {
+            moveCount = wider
+        }
+        if stationCount > moveCount, !isEven(stationCount, moveCount) {
+            // Fewer moves, same rounds, when that evens them and keeps the circuit's three moves (15: 7 + 7 + 1 -> 5 x 3).
+            let rounds = (stationCount + moveCount - 1) / moveCount
+            let balanced = (stationCount + rounds - 1) / rounds
+            if balanced >= min(Self.minimumCircuitMoves, moveCount), isEven(stationCount, balanced) {
+                moveCount = balanced
+            }
+        }
+        let tail = stationCount % moveCount
+        if stationCount > moveCount, !isEven(stationCount, moveCount) {
+            foldedSeconds += (tail - 1) * cycle + (hasPartial ? remainder : cycle)
+            stationCount -= tail
+            hasPartial = false
+        }
+        let moves = Array(pool.prefix(moveCount))
+        let lastRoundStart = stationCount - min(moves.count, stationCount)
 
         var stations: [WorkoutStation] = []
-        stations.reserveCapacity(fullStationCount + (remainderSeconds > 0 ? 1 : 0))
-
-        var occurrenceByPattern: [MovementPattern: Int] = [:]
-
-        for idx in 0..<fullStationCount {
-            let pattern = patterns[idx % patterns.count]
-            let candidates = candidatesByPattern[pattern]!
-            let occurrence = occurrenceByPattern[pattern, default: 0]
-            occurrenceByPattern[pattern] = occurrence + 1
-
-            let exercise = candidates[occurrence % candidates.count]
-            let roundIndex = (idx / patterns.count) + 1
+        stations.reserveCapacity(stationCount)
+        for idx in 0..<stationCount {
+            let move = moves[idx % moves.count]
+            let isPartial = hasPartial && idx == stationCount - 1
+            var work = workSeconds
+            var rest = restSeconds
+            if isPartial {
+                work = min(max(1, Int((Double(remainder) * workRatio).rounded())), remainder)
+                rest = remainder - work
+            } else if foldedSeconds > 0, idx >= lastRoundStart {
+                // Spread the folded partial over the last round; the final station takes the rounding.
+                let share = stationCount - lastRoundStart
+                let extra = idx == stationCount - 1
+                    ? foldedSeconds - (share - 1) * (foldedSeconds / share)
+                    : foldedSeconds / share
+                let extraWork = Int((Double(extra) * workRatio).rounded())
+                work += extraWork
+                rest += extra - extraWork
+            }
             stations.append(
                 WorkoutStation(
-                    exerciseId: exercise.id,
-                    exerciseName: exercise.name,
-                    pattern: exercise.pattern,
-                    tier: exercise.tier,
-                    workSeconds: workSeconds,
-                    restSeconds: restSeconds,
-                    roundIndex: roundIndex
+                    exerciseId: move.id,
+                    exerciseName: move.name,
+                    pattern: move.pattern,
+                    tier: move.tier,
+                    workSeconds: work,
+                    restSeconds: rest,
+                    roundIndex: idx / moves.count + 1
                 )
             )
         }
-
-        if remainderSeconds > 0 {
-            let idx = fullStationCount
-            let pattern = patterns[idx % patterns.count]
-            let candidates = candidatesByPattern[pattern]!
-            let occurrence = occurrenceByPattern[pattern, default: 0]
-            let exercise = candidates[occurrence % candidates.count]
-            let roundIndex = (idx / patterns.count) + 1
-
-            let workRatio = Double(workSeconds) / Double(stationCycleSeconds)
-            let partialWork = max(1, Int((Double(remainderSeconds) * workRatio).rounded()))
-            let clampedWork = min(partialWork, remainderSeconds)
-            let partialRest = remainderSeconds - clampedWork
-
-            stations.append(
-                WorkoutStation(
-                    exerciseId: exercise.id,
-                    exerciseName: exercise.name,
-                    pattern: exercise.pattern,
-                    tier: exercise.tier,
-                    workSeconds: clampedWork,
-                    restSeconds: partialRest,
-                    roundIndex: roundIndex
-                )
-            )
-        }
-
         return stations
     }
 
@@ -1059,7 +1111,7 @@ public struct ProgressionEngine: ProgressionManaging, Sendable {
         return trainingWeekNumber > 0 && trainingWeekNumber % deloadWeekInterval == 0
     }
 
-    static func isQualifyingCompletion(_ entry: SessionLogEntry) -> Bool {
+    public static func isQualifyingCompletion(_ entry: SessionLogEntry) -> Bool {
         entry.completed
             && !entry.usedEmergencyOverride
             && (entry.kind == .anchor || entry.kind == .activeRecovery)
@@ -1137,9 +1189,12 @@ public struct ProgressionEngine: ProgressionManaging, Sendable {
         history: [SessionLogEntry],
         rollingWindowEntries: [SessionLogEntry]
     ) -> Double {
+        // Timer-run sessions never measured form; keep them out of the form gate.
+        let measuredHistory = history.filter { $0.formMeasured != false }
+        let measuredWindow = rollingWindowEntries.filter { $0.formMeasured != false }
         let targetSessions: [SessionLogEntry]
         if stage == .momentum {
-            let tenMinAnchors = history.filter {
+            let tenMinAnchors = measuredHistory.filter {
                 $0.kind == .anchor
                     && $0.completed
                     && !$0.usedEmergencyOverride
@@ -1148,16 +1203,16 @@ public struct ProgressionEngine: ProgressionManaging, Sendable {
             if !tenMinAnchors.isEmpty {
                 targetSessions = Array(tenMinAnchors.suffix(10))
             } else {
-                targetSessions = Array(rollingWindowEntries.filter(isQualifyingCompletion).suffix(10))
+                targetSessions = Array(measuredWindow.filter(isQualifyingCompletion).suffix(10))
             }
         } else {
-            let anchors = history.filter {
+            let anchors = measuredHistory.filter {
                 $0.kind == .anchor && $0.completed && !$0.usedEmergencyOverride
             }
             if !anchors.isEmpty {
                 targetSessions = Array(anchors.suffix(10))
             } else {
-                targetSessions = Array(rollingWindowEntries.filter(isQualifyingCompletion).suffix(10))
+                targetSessions = Array(measuredWindow.filter(isQualifyingCompletion).suffix(10))
             }
         }
 
@@ -1296,15 +1351,31 @@ public struct ProgressionEngine: ProgressionManaging, Sendable {
         isRegression: Bool,
         regressionDaysRemaining: Int
     ) -> String {
-        let minutes = max(1, Int((Double(totalDurationSeconds) / 60.0).rounded()))
-        let debtSuffix = debtMinutes > 0 ? " (includes +\(debtMinutes)m carried Exercise Debt)" : ""
+        // Two short, calm sentences in the coach voice; the lock screen shows one per line. Exercise debt always
+        // goes in the second sentence.
+        let duration = Self.spokenDuration(seconds: totalDurationSeconds)
+        let debtSentence = debtMinutes > 0
+            ? "\(SpokenNumbers.sentenceStartWord(debtMinutes)) of those minutes \(debtMinutes == 1 ? "is" : "are") exercise debt."
+            : nil
 
         if isRegression {
-            return "Welcome back — gentle \(minutes)-min \(stage.displayName) re-entry session (\(regressionDaysRemaining) re-entry day(s) left)\(debtSuffix)."
+            let days = max(1, regressionDaysRemaining)
+            let debtClause = debtMinutes > 0
+                ? "; \(SpokenNumbers.minutes(debtMinutes)) \(debtMinutes == 1 ? "is" : "are") exercise debt"
+                : ""
+            return "Your gentle \(duration) \(stage.displayName) re-entry is ready. "
+                + "\(SpokenNumbers.sentenceStartWord(days)) re-entry \(days == 1 ? "day" : "days") left\(debtClause)."
         }
         if isDeload {
-            return "Deload week (−30% volume) — enjoy a restorative \(minutes)-min \(stage.displayName) session\(debtSuffix)."
+            let lighterPercent = Int(((1 - Self.deloadVolumeMultiplier) * 100).rounded())
+            return "Your lighter \(duration) \(stage.displayName) reset is ready. "
+                + (debtSentence ?? "Deload week: \(lighterPercent)% less volume while your joints recover.")
         }
-        return "Your \(minutes)-min \(stage.displayName) reset is ready — pick Floor or Standing Quiet and keep 2–3 reps in reserve\(debtSuffix)."
+        return "Your \(duration) \(stage.displayName) reset is ready. " + (debtSentence ?? "Move the way your body wants today.")
+    }
+
+    /// "five-minute" for a plan's total seconds, rounded to whole minutes (at least one).
+    private static func spokenDuration(seconds: Int) -> String {
+        SpokenNumbers.minuteAdjective(max(1, Int((Double(seconds) / 60.0).rounded())))
     }
 }

@@ -4,7 +4,7 @@ import CaliLockMacKit
 import Foundation
 import Testing
 
-@Suite("Direction C — Mirror Theme, Timeline, Gauge, Blend & CALI Mascot Asset Tests")
+@Suite("Studio Black Theme, Timeline, Gauge, Blend & CALI Mascot Asset Tests")
 struct DirectionCMascotTests {
     // MARK: - CALI Mascot Asset Locator
 
@@ -18,7 +18,7 @@ struct DirectionCMascotTests {
         #expect(size > 1_000)
     }
 
-    @Test("CaliMascotAssetLocator resolves exercise and victory MP4/PNG assets cleanly from a resource bundle")
+    @Test("CaliMascotAssetLocator resolves exercise and victory MOV/PNG assets cleanly from a resource bundle")
     func resolvesExerciseAndVictoryDemoAssetsFromCustomBundle() throws {
         let tempRoot = FileManager.default.temporaryDirectory
             .appendingPathComponent("CaliMascotBundleTest-\(UUID().uuidString)", isDirectory: true)
@@ -57,31 +57,36 @@ struct DirectionCMascotTests {
 
         let sampleIDs = ["squat_box_t1", CaliMascotAssetLocator.victoryAssetId]
         for id in sampleIDs {
-            try Data("mock-mp4-\(id)".utf8).write(to: demosURL.appendingPathComponent("\(id).mp4"))
+            try Data("mock-mov-\(id)".utf8).write(to: demosURL.appendingPathComponent("\(id).mov"))
             try pngData.write(to: demosURL.appendingPathComponent("\(id).png"))
         }
+
+        // A stray legacy opaque `.mp4` alone must never resolve (no fallback that would bring back the plate).
+        let strayLegacyID = "pushup_wall_t1"
+        try Data("mock-mp4-\(strayLegacyID)".utf8).write(to: demosURL.appendingPathComponent("\(strayLegacyID).mp4"))
 
         let customBundle = try #require(Bundle(url: bundleURL))
         CaliMascotAssetLocator.clearPosterImageCache()
 
         for id in sampleIDs {
-            let mp4 = try #require(CaliMascotAssetLocator.demoVideoURL(for: id, in: customBundle))
+            let mov = try #require(CaliMascotAssetLocator.demoVideoURL(for: id, in: customBundle))
             let png = try #require(CaliMascotAssetLocator.demoPosterImageURL(for: id, in: customBundle))
             let image = try #require(CaliMascotAssetLocator.demoPosterImage(for: id, in: customBundle))
 
-            #expect(mp4.lastPathComponent == "\(id).mp4")
+            #expect(mov.lastPathComponent == "\(id).mov")
             #expect(png.lastPathComponent == "\(id).png")
             #expect(image.size.width > 0)
             #expect(image.size.height > 0)
         }
 
+        #expect(CaliMascotAssetLocator.demoVideoURL(for: strayLegacyID, in: customBundle) == nil)
         #expect(CaliMascotAssetLocator.demoVideoURL(for: "nonexistent_exercise_xyz", in: customBundle) == nil)
         #expect(CaliMascotAssetLocator.demoPosterImageURL(for: "   ", in: customBundle) == nil)
     }
 
     // MARK: - 60-Bar Work/Rest Timeline Math
 
-    @Test("SixtyBarTimelineModel matches Direction C Stage 1 30s/30s bar geometry at 13s elapsed")
+    @Test("SixtyBarTimelineModel matches the Stage 1 30s/30s bar geometry at 13s elapsed")
     func sixtyBarStage1WorkProgress() {
         let model = SixtyBarTimelineModel(
             workSeconds: 30,
@@ -93,7 +98,6 @@ struct DirectionCMascotTests {
         #expect(model.states.count == 60)
         #expect(model.workBarCount == 30)
         #expect(model.restBarCount == 30)
-        #expect(model.restSplitFraction == 0.5)
         #expect(model.activeBarIndex == 13)
 
         #expect(model.states.prefix(13).allSatisfy { $0 == .done })
@@ -134,7 +138,7 @@ struct DirectionCMascotTests {
 
     // MARK: - Target-Range Bar Normalization Math
 
-    @Test("JointAngleTargetRange produces valid clamped ranges across all 32 catalog exercises")
+    @Test("JointAngleTargetRange produces valid ranges across all 32 catalog exercises")
     func targetRangeValidAcrossFullCatalog() throws {
         let catalog = try CalisthenicsCatalog.loadBundled()
         #expect(catalog.exercises.count == 32)
@@ -143,14 +147,6 @@ struct DirectionCMascotTests {
             let range = JointAngleTargetRange.from(spec: exercise.visionSpec)
             #expect(range.scaleMinDeg < range.scaleMaxDeg)
             #expect(range.targetMinDeg <= range.targetMaxDeg)
-            #expect(range.normalizedTargetStart >= 0.0 && range.normalizedTargetStart <= 1.0)
-            #expect(range.normalizedTargetWidth > 0.0)
-            #expect(range.normalizedTargetStart + range.normalizedTargetWidth <= 1.0001)
-
-            // Out-of-bounds angles clamp cleanly into 0...1.
-            #expect(range.normalizedPosition(for: -50.0) == 0.0)
-            #expect(range.normalizedPosition(for: 360.0) == 1.0)
-            #expect(range.normalizedPosition(for: .nan) == 0.5)
         }
 
         // Spot-check isotonic Box Squat (`hip`, `knee`, `ankle`, down=105).
@@ -173,7 +169,7 @@ struct DirectionCMascotTests {
         // Spot-check rhythmic cadence (`march_shoulder_rolls_t1`).
         let march = try #require(catalog.exercise(withID: "march_shoulder_rolls_t1"))
         let marchRange = JointAngleTargetRange.from(spec: march.visionSpec)
-        #expect(marchRange.targetSubtitle.contains("60 CPM"))
+        #expect(marchRange.targetSubtitle.contains("25°"))
     }
 
     // MARK: - Sensor Blend Percentage Math
@@ -197,7 +193,6 @@ struct DirectionCMascotTests {
         #expect(bothRatio.watchPercent == 38)
         #expect(bothRatio.posePercent == 62)
         #expect(bothRatio.watchPercent + bothRatio.posePercent == 100)
-        #expect(bothRatio.compactLabel == "W38 · P62")
         #expect(!bothRatio.isDegradedOffline)
 
         let poseOnly = FusionSnapshot(
@@ -216,7 +211,6 @@ struct DirectionCMascotTests {
         let poseOnlyRatio = SensorBlendRatio.compute(snapshot: poseOnly, exercise: nil)
         #expect(poseOnlyRatio.watchPercent == 0)
         #expect(poseOnlyRatio.posePercent == 100)
-        #expect(poseOnlyRatio.compactLabel == "W0 · P100")
 
         let watchOnly = FusionSnapshot(
             timestamp: 12,
@@ -234,7 +228,6 @@ struct DirectionCMascotTests {
         let watchOnlyRatio = SensorBlendRatio.compute(snapshot: watchOnly, exercise: nil)
         #expect(watchOnlyRatio.watchPercent == 100)
         #expect(watchOnlyRatio.posePercent == 0)
-        #expect(watchOnlyRatio.compactLabel == "W100 · P0")
 
         let degraded = FusionSnapshot(
             timestamp: 13,
@@ -251,7 +244,6 @@ struct DirectionCMascotTests {
         )
         let degradedRatio = SensorBlendRatio.compute(snapshot: degraded, exercise: nil)
         #expect(degradedRatio.isDegradedOffline)
-        #expect(degradedRatio.compactLabel == "OFFLINE")
 
         // Fallback to calibrated exercise spec before first live snapshot.
         let catalog = try CalisthenicsCatalog.loadBundled()
@@ -282,19 +274,5 @@ struct DirectionCMascotTests {
         #expect(StationHeroMetrics.formattedTwoDigitCount(12) == "12")
         #expect(StationHeroMetrics.targetRepCount(for: 30) == 10)
         #expect(StationHeroMetrics.targetRepCount(for: 45) == 15)
-    }
-
-    @Test("MenuBarCountdownParser parses coordinator-clock heads-up and snooze labels accurately")
-    func menuBarCountdownParser() {
-        #expect(MenuBarCountdownParser.parseDurationSeconds("1:00") == 60)
-        #expect(MenuBarCountdownParser.parseDurationSeconds("0:45") == 45)
-        #expect(MenuBarCountdownParser.parseDurationSeconds("2:00") == 120)
-        #expect(MenuBarCountdownParser.parseDurationSeconds("Soon") == nil)
-        #expect(MenuBarCountdownParser.parseDurationSeconds("1:99") == nil)
-
-        #expect(MenuBarCountdownParser.parseSnoozeMinutes("15m") == 15)
-        #expect(MenuBarCountdownParser.parseSnoozeMinutes("1m") == 1)
-        #expect(MenuBarCountdownParser.parseSnoozeMinutes("0m") == nil)
-        #expect(MenuBarCountdownParser.parseSnoozeMinutes("Call") == nil)
     }
 }

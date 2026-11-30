@@ -55,10 +55,6 @@ public struct EmergencyEscapeHoldTracker: Sendable, Equatable {
         progress.isHolding
     }
 
-    public var hasTriggered: Bool {
-        progress.triggered
-    }
-
     public init(requiredHoldDuration: TimeInterval = EmergencyEscapeHoldTracker.defaultRequiredHoldSeconds) {
         let clamped = max(0.1, requiredHoldDuration)
         self.requiredHoldDuration = clamped
@@ -309,7 +305,10 @@ public final class KioskOverlayWindow: NSWindow {
         ignoresMouseEvents = false
         isMovable = false
         isMovableByWindowBackground = false
-        backgroundColor = NSColor(calibratedRed: 0.08, green: 0.075, blue: 0.07, alpha: 1.0)
+        // Studio Black: pure-black ground behind the hosted SwiftUI content, and a fixed dark appearance so
+        // system controls inside the lock never follow the system appearance.
+        backgroundColor = DirectionCTheme.groundNSColor
+        appearance = NSAppearance(named: .darkAqua)
 
         let hostingView = NSHostingView(rootView: rootView)
         hostingView.sizingOptions = []
@@ -328,8 +327,22 @@ public final class KioskOverlayWindow: NSWindow {
 internal protocol KioskOverlayWindowHandle: AnyObject {
     var isPrimary: Bool { get }
     func present()
+    /// Orders the window front (and key when primary) synchronously; when `animated`, fades it in.
+    func present(animated: Bool)
     func reassertOrdering()
     func closeAndOrderOut()
+    /// Removes the window; when `animated`, it turns click-through at once, fades out, then closes.
+    func closeAndOrderOut(animated: Bool)
+}
+
+extension KioskOverlayWindowHandle {
+    func present(animated: Bool) {
+        present()
+    }
+
+    func closeAndOrderOut(animated: Bool) {
+        closeAndOrderOut()
+    }
 }
 
 @MainActor
@@ -354,6 +367,25 @@ private final class LiveKioskOverlayWindowHandle: KioskOverlayWindowHandle {
         }
     }
 
+    func present(animated: Bool) {
+        guard animated else {
+            window.alphaValue = 1
+            present()
+            return
+        }
+        // Capture input before the kiosk window is visible: the window takes mouse events, is ordered front and
+        // (on the primary display) becomes key synchronously; only its alpha animates.
+        window.ignoresMouseEvents = false
+        window.alphaValue = 0.01
+        present()
+        let fadingWindow = window
+        NSAnimationContext.runAnimationGroup { context in
+            context.duration = DirectionCTheme.Motion.windowFadeInSeconds
+            context.timingFunction = CAMediaTimingFunction(controlPoints: 0.3, 0, 0.2, 1)
+            fadingWindow.animator().alphaValue = 1
+        }
+    }
+
     func reassertOrdering() {
         window.level = .screenSaver
         window.collectionBehavior = KioskOverlayWindow.kioskCollectionBehavior
@@ -369,6 +401,29 @@ private final class LiveKioskOverlayWindowHandle: KioskOverlayWindowHandle {
         window.orderOut(nil)
         window.close()
     }
+
+    func closeAndOrderOut(animated: Bool) {
+        guard animated else {
+            closeAndOrderOut()
+            return
+        }
+        // Click-through at once so the desktop is usable while the kiosk window fades.
+        window.ignoresMouseEvents = true
+        // The completion keeps this handle alive through the fade; a lock that starts sooner closes it first.
+        NSAnimationContext.runAnimationGroup({ context in
+            context.duration = DirectionCTheme.Motion.windowFadeOutSeconds
+            context.timingFunction = CAMediaTimingFunction(name: .default)
+            self.window.animator().alphaValue = 0
+        }, completionHandler: {
+            MainActor.assumeIsolated {
+                self.closeAndOrderOut()
+            }
+        })
+    }
+}
+
+private struct WeakOverlayWindow {
+    weak var window: (any KioskOverlayWindowHandle)?
 }
 
 internal enum KioskKeyEventKind: Sendable, Equatable {
@@ -626,18 +681,29 @@ public final class KioskLockController: KioskLockControlling {
     ]
 
     public static let emergencyHoldEscapeReason = "15s Ctrl+Opt+Cmd+Esc hold"
+    /// `overrideReason` logged when the recovery phrase ends a lock.
     public static let recoveryPhraseEscapeReason = "32-character recovery phrase"
+    /// What older builds logged for a recovery-phrase unlock; saved history still holds it, so history display
+    /// must keep recognising it. Never logged now.
+    public static let legacyRecoveryPhraseEscapeReason = "recovery_phrase"
     public static let escapeTickIntervalSeconds: TimeInterval = 0.1
 
     public private(set) var isLocked: Bool = false
     public private(set) var escapeProgress: EmergencyEscapeProgress = .idle
     public var onEscapeProgressChanged: (@MainActor @Sendable (EmergencyEscapeProgress) -> Void)?
     public var onEmergencyEscapeTriggered: (@MainActor @Sendable (String) -> Void)?
+    /// Invoked on a plain Escape keyDown (none of Ctrl/Opt/Cmd held, not a key repeat) while locked. Returns `true`
+    /// when it used the key (skipping the victory celebration); the event is then swallowed, otherwise it passes
+    /// through. The callback runs as the last action of the key handler, so it may call `unlock(animated:)`
+    /// re-entrantly.
+    public var onPlainEscapeKeyDown: (@MainActor @Sendable () -> Bool)?
 
     private let environment: KioskPlatformEnvironment
     private var escapeTracker: EmergencyEscapeHoldTracker
     private var activeContentBuilder: (@MainActor (NSScreen, Bool) -> AnyView)?
     private var overlayWindows: [any KioskOverlayWindowHandle] = []
+    /// Windows still fading out after an animated unlock (weak: each lives only until its fade ends).
+    private var fadingWindows: [WeakOverlayWindow] = []
     private var removeKeyMonitors: (@MainActor () -> Void)?
     private var removeLifecycleObservers: (@MainActor () -> Void)?
     private var stopTickTimer: (@MainActor () -> Void)?
@@ -664,6 +730,12 @@ public final class KioskLockController: KioskLockControlling {
     }
 
     public func lock(contentBuilder: @escaping @MainActor (NSScreen, Bool) -> AnyView) {
+        // A lock that starts during the unlock fade closes the old kiosk window at once: the old window hosts the same
+        // live lock view, which must never show the new session while it fades.
+        for faded in fadingWindows {
+            faded.window?.closeAndOrderOut()
+        }
+        fadingWindows = []
         activeContentBuilder = contentBuilder
         isLocked = true
 
@@ -673,12 +745,19 @@ public final class KioskLockController: KioskLockControlling {
 
         installObserversIfNeeded()
         installKeyMonitorsIfNeeded()
-        rebuildOverlayWindows()
+        rebuildOverlayWindows(animated: true)
         applyKioskPresentationAndOrdering()
         refreshFailSafeTeardown()
     }
 
+    /// Instant unlock (emergency escape, recovery phrase, termination, snooze). Same as `unlock(animated: false)`.
     public func unlock() {
+        unlock(animated: false)
+    }
+
+    /// Unlocks. Presentation options, key monitors, observers and the escape timer are always released
+    /// synchronously; only the overlay windows fade out (click-through at once) when `animated`.
+    public func unlock(animated: Bool) {
         failSafeTeardown.disarm()
 
         let wasLocked = isLocked
@@ -688,10 +767,10 @@ public final class KioskLockController: KioskLockControlling {
         stopEscapeTickTimer()
         uninstallKeyMonitors()
         uninstallLifecycleObservers()
-        teardownOverlayWindows()
 
-        // Always restore empty PresentationOptions so the user can never be stranded.
+        // Always restore empty PresentationOptions (before any window fade) so the user can never be stranded.
         environment.setPresentationOptions([])
+        teardownOverlayWindows(animated: animated)
 
         escapeTracker.reset()
         let resetProgress = EmergencyEscapeProgress(
@@ -732,6 +811,7 @@ public final class KioskLockController: KioskLockControlling {
         let now = environment.monotonicNow()
         let updated: EmergencyEscapeProgress
         var shouldSwallowEvent = false
+        var isPlainEscapeKeyDown = false
 
         switch event {
         case .keyDown(let keyCode, let modifiers, let isRepeat):
@@ -746,6 +826,12 @@ public final class KioskLockController: KioskLockControlling {
                modifiers.contains(.requiredEscapeModifiers) {
                 shouldSwallowEvent = true
             }
+            // Plain Escape (none of Ctrl/Opt/Cmd, not a repeat) is reported to `onPlainEscapeKeyDown`; swallowed only if used.
+            if keyCode == EmergencyEscapeHoldTracker.escapeKeyCode,
+               !isRepeat,
+               modifiers.isDisjoint(with: .requiredEscapeModifiers) {
+                isPlainEscapeKeyDown = true
+            }
 
         case .keyUp(let keyCode, let modifiers):
             updated = escapeTracker.handleKeyUp(keyCode: keyCode, modifiers: modifiers, at: now)
@@ -755,6 +841,12 @@ public final class KioskLockController: KioskLockControlling {
         }
 
         processUpdatedEscapeProgress(updated)
+        if isPlainEscapeKeyDown, isLocked, let plainEscapeCallback = onPlainEscapeKeyDown {
+            // Last action: the callback may unlock re-entrantly, so nothing touches state afterwards.
+            // A used Esc is swallowed so AppKit never reaches noResponder(for:) and its NSBeep.
+            let consumed = plainEscapeCallback()
+            return shouldSwallowEvent || consumed
+        }
         return shouldSwallowEvent
     }
 
@@ -781,7 +873,7 @@ public final class KioskLockController: KioskLockControlling {
         switch event {
         case .screenParametersChanged:
             guard isLocked else { return }
-            rebuildOverlayWindows()
+            rebuildOverlayWindows(animated: false)
             applyKioskPresentationAndOrdering()
             refreshFailSafeTeardown()
 
@@ -821,25 +913,30 @@ public final class KioskLockController: KioskLockControlling {
         onEscapeProgressChanged?(progress)
     }
 
-    private func rebuildOverlayWindows() {
-        teardownOverlayWindows()
+    /// Replaces the overlay windows. Any previous windows close instantly; the new ones fade in when `animated`
+    /// (lock engaging) and appear at once otherwise (display configuration changes while locked).
+    private func rebuildOverlayWindows(animated: Bool) {
+        teardownOverlayWindows(animated: false)
         guard let builder = activeContentBuilder else { return }
         let windows = environment.makeOverlayWindows(builder)
         overlayWindows = windows
         // Present secondary displays first so the primary display window finishes key & front-most.
         for window in windows where !window.isPrimary {
-            window.present()
+            window.present(animated: animated)
         }
         for window in windows where window.isPrimary {
-            window.present()
+            window.present(animated: animated)
         }
     }
 
-    private func teardownOverlayWindows() {
+    private func teardownOverlayWindows(animated: Bool) {
         let windows = overlayWindows
         overlayWindows.removeAll()
+        if animated {
+            fadingWindows = windows.map(WeakOverlayWindow.init)
+        }
         for window in windows {
-            window.closeAndOrderOut()
+            window.closeAndOrderOut(animated: animated)
         }
     }
 

@@ -1,4 +1,5 @@
 import AppKit
+import CaliLockCore
 @testable import CaliLockMacKit
 import Foundation
 import os
@@ -14,6 +15,8 @@ private final class MockOverlayWindowHandle: KioskOverlayWindowHandle {
     private(set) var presentCount: Int = 0
     private(set) var reassertCount: Int = 0
     private(set) var closeCount: Int = 0
+    private(set) var presentAnimatedFlags: [Bool] = []
+    private(set) var closeAnimatedFlags: [Bool] = []
 
     init(screenIndex: Int, isPrimary: Bool) {
         self.screenIndex = screenIndex
@@ -24,11 +27,21 @@ private final class MockOverlayWindowHandle: KioskOverlayWindowHandle {
         presentCount += 1
     }
 
+    func present(animated: Bool) {
+        presentAnimatedFlags.append(animated)
+        presentCount += 1
+    }
+
     func reassertOrdering() {
         reassertCount += 1
     }
 
     func closeAndOrderOut() {
+        closeCount += 1
+    }
+
+    func closeAndOrderOut(animated: Bool) {
+        closeAnimatedFlags.append(animated)
         closeCount += 1
     }
 }
@@ -442,7 +455,6 @@ struct KioskLockControllerSafetyTests {
         platform.fireTimerTick()
 
         #expect(callbackReason == KioskLockController.emergencyHoldEscapeReason)
-        #expect(callbackReason == "15s Ctrl+Opt+Cmd+Esc hold")
         #expect(wasLockedDuringCallback == false)
         #expect(presentationOptionsDuringCallback == [])
         #expect(allWindowsClosedDuringCallback == true)
@@ -523,7 +535,7 @@ struct KioskLockControllerSafetyTests {
         #expect(controller.isLocked == false)
         #expect(wasLockedAtCallback == false)
         #expect(optionsAtCallback == [])
-        #expect(triggerReasons == ["32-character recovery phrase"])
+        #expect(triggerReasons == [KioskLockController.recoveryPhraseEscapeReason])
     }
 
     @Test("Fail-safe teardown restores PresentationOptions on willTerminate and on controller deinit")
@@ -557,6 +569,271 @@ struct KioskLockControllerSafetyTests {
         #expect(deinitPlatform.activeKeyMonitorCount == 0)
         #expect(deinitPlatform.activeObserverCount == 0)
         #expect(deinitPlatform.activeTimerCount == 0)
+    }
+
+    @Test("Persisted override reasons keep their literal values (SessionHistoryRow matches them in old logs)")
+    func persistedOverrideReasonLiterals() {
+        #expect(KioskLockController.emergencyHoldEscapeReason == "15s Ctrl+Opt+Cmd+Esc hold")
+        #expect(KioskLockController.recoveryPhraseEscapeReason == "32-character recovery phrase")
+        #expect(KioskLockController.legacyRecoveryPhraseEscapeReason == "recovery_phrase")
+        #expect(LockPolicyEngine.freeSnoozeMarker == "snooze:free")
+        #expect(LockPolicyEngine.debtSnoozeMarker == "snooze:debt")
+        #expect(LockPolicyEngine.emergencyEscapeDefaultReason == "emergency_escape")
+    }
+}
+
+// MARK: - Studio Black Kiosk Window, Fades & Plain Escape Tests
+
+@Suite("KioskLockController Studio Black window, fades & plain Escape hook")
+@MainActor
+struct KioskStudioBlackTests {
+    private static let plainEscape = KioskKeyEventKind.keyDown(
+        keyCode: EmergencyEscapeHoldTracker.escapeKeyCode,
+        modifiers: [],
+        isRepeat: false
+    )
+
+    @Test("lock() fades every window in; a screen-parameter rebuild presents un-animated")
+    func lockPresentsAnimatedRebuildDoesNot() {
+        let platform = MockKioskPlatform()
+        platform.displayCount = 2
+        let controller = KioskLockController(environment: platform.makeEnvironment())
+
+        controller.lock { _, _ in AnyView(EmptyView()) }
+        let lockWindows = platform.latestWindows
+
+        #expect(lockWindows.count == 2)
+        #expect(lockWindows.allSatisfy { $0.presentAnimatedFlags == [true] })
+        #expect(lockWindows.allSatisfy { $0.presentCount == 1 })
+        #expect(platform.currentPresentationOptions == KioskLockController.kioskPresentationOptions)
+
+        platform.displayCount = 3
+        platform.sendLifecycle(.screenParametersChanged)
+        let rebuiltWindows = platform.latestWindows
+
+        #expect(rebuiltWindows.count == 3)
+        #expect(rebuiltWindows.allSatisfy { $0.presentAnimatedFlags == [false] })
+        #expect(rebuiltWindows.allSatisfy { $0.presentCount == 1 })
+        // Replaced windows close instantly and are never presented again.
+        #expect(lockWindows.allSatisfy { $0.presentCount == 1 })
+        #expect(lockWindows.allSatisfy { $0.closeCount == 1 && $0.closeAnimatedFlags == [false] })
+        #expect(platform.currentPresentationOptions == KioskLockController.kioskPresentationOptions)
+
+        controller.unlock()
+        #expect(rebuiltWindows.allSatisfy { $0.closeCount == 1 && $0.closeAnimatedFlags == [false] })
+    }
+
+    @Test("unlock(animated: true) restores options, monitors and observers synchronously; escape valves stay instant")
+    func unlockAnimatedRestoresOptionsSynchronously() {
+        // 1. Animated unlock: everything except the window fade is released in the same call.
+        let platform = MockKioskPlatform()
+        let controller = KioskLockController(environment: platform.makeEnvironment())
+        controller.lock { _, _ in AnyView(EmptyView()) }
+        let windows = platform.latestWindows
+        #expect(platform.activeKeyMonitorCount == 1)
+        #expect(platform.activeObserverCount == 1)
+
+        controller.unlock(animated: true)
+
+        #expect(controller.isLocked == false)
+        #expect(platform.currentPresentationOptions == [])
+        #expect(platform.activeKeyMonitorCount == 0)
+        #expect(platform.activeObserverCount == 0)
+        #expect(platform.activeTimerCount == 0)
+        #expect(controller.escapeProgress == .idle)
+        #expect(windows.allSatisfy { $0.closeCount == 1 && $0.closeAnimatedFlags == [true] })
+
+        let countAfterUnlock = platform.presentationOptionsHistory.count
+        controller.reassertKioskOptions()
+        #expect(platform.presentationOptionsHistory.count == countAfterUnlock)
+
+        // 2. The 15 s emergency hold unlocks instantly.
+        let holdPlatform = MockKioskPlatform()
+        holdPlatform.monotonicClock = 500.0
+        let holdController = KioskLockController(environment: holdPlatform.makeEnvironment())
+        holdController.lock { _, _ in AnyView(EmptyView()) }
+        let holdWindows = holdPlatform.latestWindows
+        holdPlatform.sendKey(
+            .keyDown(
+                keyCode: EmergencyEscapeHoldTracker.escapeKeyCode,
+                modifiers: .requiredEscapeModifiers,
+                isRepeat: false
+            )
+        )
+        holdPlatform.monotonicClock = 515.0
+        holdPlatform.fireTimerTick()
+
+        #expect(holdController.isLocked == false)
+        #expect(holdPlatform.currentPresentationOptions == [])
+        #expect(holdWindows.allSatisfy { $0.closeCount == 1 && $0.closeAnimatedFlags == [false] })
+
+        // 3. The recovery phrase unlocks instantly.
+        let phrasePlatform = MockKioskPlatform()
+        let phraseController = KioskLockController(environment: phrasePlatform.makeEnvironment())
+        let expectedPhrase = CaliLockSettingsStore.generateRecoveryPhrase()
+        phraseController.lock { _, _ in AnyView(EmptyView()) }
+        let phraseWindows = phrasePlatform.latestWindows
+        #expect(phraseController.submitRecoveryPhrase(expectedPhrase, expectedPhrase: expectedPhrase) == true)
+        #expect(phraseWindows.allSatisfy { $0.closeCount == 1 && $0.closeAnimatedFlags == [false] })
+
+        // 4. willTerminate unlocks instantly.
+        let terminatePlatform = MockKioskPlatform()
+        let terminateController = KioskLockController(environment: terminatePlatform.makeEnvironment())
+        terminateController.lock { _, _ in AnyView(EmptyView()) }
+        let terminateWindows = terminatePlatform.latestWindows
+        terminatePlatform.sendLifecycle(.appWillTerminate)
+        #expect(terminateController.isLocked == false)
+        #expect(terminateWindows.allSatisfy { $0.closeCount == 1 && $0.closeAnimatedFlags == [false] })
+
+        // 5. The fail-safe deinit closes through the instant path.
+        let deinitPlatform = MockKioskPlatform()
+        var deinitWindows: [MockOverlayWindowHandle] = []
+        do {
+            let scopedController = KioskLockController(environment: deinitPlatform.makeEnvironment())
+            scopedController.lock { _, _ in AnyView(EmptyView()) }
+            deinitWindows = deinitPlatform.latestWindows
+        }
+        #expect(deinitPlatform.currentPresentationOptions == [])
+        #expect(deinitWindows.allSatisfy { $0.closeCount == 1 && $0.closeAnimatedFlags.isEmpty })
+    }
+
+    @Test("A lock that starts during the unlock fade closes the fading windows at once")
+    func lockDuringUnlockFadeClosesFadingWindows() {
+        let platform = MockKioskPlatform()
+        let controller = KioskLockController(environment: platform.makeEnvironment())
+        controller.lock { _, _ in AnyView(EmptyView()) }
+        let fading = platform.latestWindows
+        controller.unlock(animated: true)
+        #expect(fading.allSatisfy { $0.closeCount == 1 && $0.closeAnimatedFlags == [true] })
+
+        controller.lock { _, _ in AnyView(EmptyView()) }
+        // Closed instantly (the un-animated path) before the new windows present.
+        #expect(fading.allSatisfy { $0.closeCount == 2 && $0.closeAnimatedFlags == [true] })
+        #expect(platform.latestWindows.allSatisfy { $0.presentAnimatedFlags == [true] && $0.closeCount == 0 })
+
+        // A later lock does not close them again.
+        controller.unlock()
+        controller.lock { _, _ in AnyView(EmptyView()) }
+        #expect(fading.allSatisfy { $0.closeCount == 2 })
+    }
+
+    @Test("Plain Escape keyDown fires the callback once while locked and is swallowed only when used")
+    func plainEscapeCallback() {
+        let platform = MockKioskPlatform()
+        let controller = KioskLockController(environment: platform.makeEnvironment())
+        // A reference box: the @Sendable callback reads `used` after the test flips it.
+        final class Probe: @unchecked Sendable { var fires = 0; var used = false }
+        let probe = Probe()
+        controller.onPlainEscapeKeyDown = {
+            probe.fires += 1
+            return probe.used
+        }
+
+        controller.lock { _, _ in AnyView(EmptyView()) }
+
+        // Plain Escape the callback does not use (work phase): fires once, not swallowed.
+        #expect(platform.sendKey(Self.plainEscape) == false)
+        #expect(probe.fires == 1)
+        #expect(controller.isLocked == true)
+
+        // A used Escape (victory skip) is swallowed, so AppKit never reaches noResponder -> NSBeep.
+        probe.used = true
+        #expect(controller.handleKeyEvent(Self.plainEscape) == true)
+        #expect(probe.fires == 2)
+        probe.used = false
+
+        // Key repeat and key up never fire.
+        #expect(platform.sendKey(.keyDown(keyCode: EmergencyEscapeHoldTracker.escapeKeyCode, modifiers: [], isRepeat: true)) == false)
+        #expect(platform.sendKey(.keyUp(keyCode: EmergencyEscapeHoldTracker.escapeKeyCode, modifiers: [])) == false)
+        #expect(probe.fires == 2)
+
+        // Shift is not one of Ctrl/Opt/Cmd: still a plain Escape.
+        #expect(platform.sendKey(.keyDown(keyCode: EmergencyEscapeHoldTracker.escapeKeyCode, modifiers: [.shift], isRepeat: false)) == false)
+        #expect(probe.fires == 3)
+        platform.sendKey(.keyUp(keyCode: EmergencyEscapeHoldTracker.escapeKeyCode, modifiers: [.shift]))
+
+        // Any of Ctrl/Opt/Cmd held: not fired (the full chord is swallowed and starts the emergency hold).
+        for modifiers: EscapeModifierFlags in [[.control], [.option], [.command]] {
+            platform.sendKey(.keyDown(keyCode: EmergencyEscapeHoldTracker.escapeKeyCode, modifiers: modifiers, isRepeat: false))
+            platform.sendKey(.keyUp(keyCode: EmergencyEscapeHoldTracker.escapeKeyCode, modifiers: modifiers))
+        }
+        let swallowed = platform.sendKey(
+            .keyDown(
+                keyCode: EmergencyEscapeHoldTracker.escapeKeyCode,
+                modifiers: .requiredEscapeModifiers,
+                isRepeat: false
+            )
+        )
+        #expect(swallowed == true)
+        #expect(probe.fires == 3)
+        #expect(controller.escapeProgress.isHolding == true)
+        platform.sendKey(.flagsChanged(modifiers: []))
+        platform.sendKey(.keyUp(keyCode: EmergencyEscapeHoldTracker.escapeKeyCode, modifiers: []))
+        #expect(controller.escapeProgress == .idle)
+
+        // Other keys never fire.
+        #expect(platform.sendKey(.keyDown(keyCode: 36, modifiers: [], isRepeat: false)) == false)
+        #expect(probe.fires == 3)
+
+        // Nothing fires once unlocked.
+        controller.unlock()
+        #expect(controller.handleKeyEvent(Self.plainEscape) == false)
+        #expect(platform.sendKey(Self.plainEscape) == false)
+        #expect(probe.fires == 3)
+    }
+
+    @Test("The plain Escape callback may unlock re-entrantly from inside the key monitor")
+    func plainEscapeCallbackMayUnlockReentrantly() {
+        let platform = MockKioskPlatform()
+        let controller = KioskLockController(environment: platform.makeEnvironment())
+        var fireCount = 0
+        controller.onPlainEscapeKeyDown = { [weak controller] in
+            fireCount += 1
+            controller?.unlock(animated: true)
+            return true
+        }
+
+        controller.lock { _, _ in AnyView(EmptyView()) }
+        let windows = platform.latestWindows
+
+        let swallowed = platform.sendKey(Self.plainEscape)
+
+        #expect(swallowed == true)
+        #expect(fireCount == 1)
+        #expect(controller.isLocked == false)
+        #expect(platform.currentPresentationOptions == [])
+        #expect(platform.activeKeyMonitorCount == 0)
+        #expect(platform.activeObserverCount == 0)
+        #expect(platform.activeTimerCount == 0)
+        #expect(controller.escapeProgress == .idle)
+        #expect(windows.allSatisfy { $0.closeCount == 1 && $0.closeAnimatedFlags == [true] })
+
+        // A following keyDown reaches nothing and fires nothing.
+        #expect(platform.sendKey(Self.plainEscape) == false)
+        #expect(controller.handleKeyEvent(Self.plainEscape) == false)
+        #expect(fireCount == 1)
+        #expect(platform.activeTimerCount == 0)
+    }
+
+    @Test("Kiosk overlay window is pure black, opaque and always dark")
+    func overlayWindowIsPureBlackAndDark() throws {
+        guard let screen = NSScreen.main else {
+            // No display attached (headless runner): nothing to construct.
+            return
+        }
+        let window = KioskOverlayWindow(for: screen, rootView: AnyView(EmptyView()))
+        defer { window.close() }
+
+        #expect(window.backgroundColor == DirectionCTheme.groundNSColor)
+        let background = try #require(window.backgroundColor.usingColorSpace(.sRGB))
+        #expect(background.redComponent == 0)
+        #expect(background.greenComponent == 0)
+        #expect(background.blueComponent == 0)
+        #expect(background.alphaComponent == 1)
+        #expect(window.isOpaque == true)
+        #expect(window.ignoresMouseEvents == false)
+        #expect(window.appearance?.name == .darkAqua)
+        #expect(window.isVisible == false)
     }
 }
 

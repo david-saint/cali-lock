@@ -1,7 +1,5 @@
 # Implementation Plan: CaliLock — Progressive Calisthenics-Gated Screen Locking
 
-![Progressive calisthenics journey from 5-minute incline desk work through 10-minute squats to 15-minute full circuits synced across MacBook, Apple Watch, and iPhone](/Users/saint/.gemini/antigravity/brain/a05d00d0-0592-4c4c-aeab-27e02ff5a76a/plan_hero_progression_1795913699964.jpg)
-
 ## Goal Description
 
 Design and build **CaliLock** (working title), a personal cross-device Apple ecosystem application (**macOS + Apple Watch + iOS**, targeting your local **macOS 27.0.1 / Xcode 27.2** toolchain) that periodically locks your screens and unlocks them through verified **5, 10, or 15-minute calisthenics sessions**.
@@ -15,8 +13,6 @@ Rather than launching directly into rigid 15-minute lockouts that cause beginner
 ---
 
 ## Research Foundation: Preventing Beginner Burnout & Abandonment
-
-![Editorial contrast between a rigid cracked brick wall representing punitive lockouts and calm ascending stone landings with stepping stones representing sustainable progressive habits](/Users/saint/.gemini/antigravity/brain/a05d00d0-0592-4c4c-aeab-27e02ff5a76a/plan_lock_psychology_v2_1795913713901.jpg)
 
 Before locking down a single schedule, behavioral science and exercise physiology point to **four predictable failure modes** that cause sedentary users to abandon exercise-gated screen blockers:
 
@@ -33,10 +29,12 @@ Both **workout capacity** (5 → 10 → 15 min) and **lock interval intensity** 
 
 | Stage & Name | Target Window | Anchor Workout (Strength) | Between-Anchor Locks (Snacks) | Lock Strictness & Escape Valve | Readiness Gate to Advance |
 | :--- | :--- | :--- | :--- | :--- | :--- |
-| **Stage 1: Ignition** | Weeks 1–2 | **5 min** · 1×/day · Tier 1 leverage · 30s work / 30s rest | Every **120 min** · 60s posture/mobility snack | **Soft Lock:** 2 free snoozes/day (15m) + 1-tap Active Recovery swap | ≥ 8 of last 10 days completed; avg RPE ≤ 7/10; < 25% snooze rate |
-| **Stage 2: Momentum** | Weeks 3–4 | **10 min** · 1×/day (or 2×5m split) · Tier 1–2 · 35s / 25s | Every **90 min** · 75s standing snack | **Firm Lock:** 1 free snooze/day; 2nd snooze adds **+2m Debt** to next anchor | ≥ 10 completed 10m anchors; form score ≥ 80%; low debt balance |
-| **Stage 3: Resilience** | Weeks 5–6 | **Daily Wave:** 5m morning warm-up + **15 min** afternoon anchor · Tier 2–3 · 40s / 20s | Every **75–90 min** · 90s light squat/mobility | **Strict Lock:** 0 free snoozes; debt-only override (30s hold + reason tag, max 1/day) | ≥ 12 completed 15m anchors; ≥ 6 weeks tendon prep elapsed |
-| **Stage 4: Mastery** | Week 7+ | **15 min** full calisthenics circuit · Tier 3–4 (+ optional pull-up/parallette pack) · 45s / 15s | Configurable **60–90 min** sedentary break snacks | **Strict + Optional Partner PIN:** full kiosk + optional friend-held iOS Screen Time PIN | Self-sustaining; periodic deload week every 5th week (−30% volume) |
+| **Stage 1: Ignition** | Weeks 1–2 | **5 min** · 1×/day · Tier 1 leverage · 30s work / 30s rest | Every **120 min** · 60s posture/mobility snack | **Soft Lock:** 2 free snoozes/day (15m) + 1-tap Active Recovery swap + 1 proactive Pause/day (defers; not during the heads-up; not when it would push the due lock out of today) | ≥ 8 of last 10 days completed; avg RPE ≤ 7/10; < 25% snooze rate (snooze rate counts reactive snoozes only) |
+| **Stage 2: Momentum** | Weeks 3–4 | **10 min** · 1×/day (or 2×5m split) · Tier 1–2 · 35s / 25s | Every **90 min** · 75s standing snack | **Firm Lock:** 1 free snooze/day; 2nd snooze adds **+2m Debt** to next anchor + 1 proactive Pause/day (defers; not during the heads-up; not when it would push the due lock out of today) | ≥ 10 completed 10m anchors; form score ≥ 80%; low debt balance |
+| **Stage 3: Resilience** | Weeks 5–6 | **Daily Wave:** 5m morning warm-up + **15 min** afternoon anchor · Tier 2–3 · 40s / 20s | Every **75–90 min** · 90s light squat/mobility | **Strict Lock:** 0 free snoozes; debt-only override (30s hold + reason tag, max 1/day) + 1 proactive Pause/day (defers; not during the heads-up; not when it would push the due lock out of today), resume time 30m/1h/2h | ≥ 12 completed 15m anchors; ≥ 6 weeks tendon prep elapsed |
+| **Stage 4: Mastery** | Week 7+ | **15 min** full calisthenics circuit · Tier 3–4 (+ optional pull-up/parallette pack) · 45s / 15s | Configurable **60–90 min** sedentary break snacks | **Strict + Optional Partner PIN:** full kiosk + optional friend-held iOS Screen Time PIN + 1 proactive Pause/day with the Stage 3 rules (defers; not during the heads-up; not when it would push the due lock out of today), resume time 30m/1h/2h | Self-sustaining; periodic deload week every 5th week (−30% volume) |
+
+Never lock on launch: nothing fires earlier than launch + one interval, and every lock gets its 2-minute heads-up. The one exception: a relaunch later the same day with a lock already due (no snooze or pause active) waits at most 10 minutes, so quitting and relaunching cannot push a lock out. The day's first launch keeps the full interval.
 
 > [!TIP]
 > **Graceful Regression (Anti-Streak-Death):** If the user misses 3 consecutive days (illness, travel, crunch week), CaliLock automatically steps down one stage for 3 "re-entry" days rather than resetting a streak to zero or slamming them with an overdue 15-minute strict lock.
@@ -119,8 +117,6 @@ Every exercise in `CalisthenicsCatalog.json` carries strict verification geometr
 
 ## Adaptive Dual-Mode Hybrid Sensor Fusion Architecture
 
-![Editorial technical diagram showing Vision Pose squat joint protractor tracking on the left and Apple Watch ECG and motion waves on the right converging into an unlocked padlock](/Users/saint/.gemini/antigravity/brain/a05d00d0-0592-4c4c-aeab-27e02ff5a76a/plan_hybrid_fusion_1795913697228.jpg)
-
 ### 1. Adaptive Per-Exercise Weighting & Graceful Degradation
 
 Different calisthenics exercises produce wildly different sensor signatures—an isometric **Forearm Plank** produces minimal wrist movement and modest heart-rate lift (making Vision pose dominant), whereas **Jumping Jacks** or **Pull-Ups** produce high HR elevation and wrist motion even when the camera loses framing.
@@ -200,7 +196,7 @@ sequenceDiagram
         Watch->>Mac: Stream {bpm, wristRMS, activeKcal} @ 1 Hz
         Mac->>Mac: HybridFusionEngine updates live progress ring
     end
-    Mac->>Mac: Target met -> release Kiosk curtain
+    Mac->>Mac: Target met -> release the kiosk lock
     Mac->>CK: Write signed WorkoutCompletionToken
     CK-->>iOS: Sync completion record -> clear ManagedSettingsStore shield
 ```
@@ -284,7 +280,7 @@ Queries CoreAudio input-device active state + `EventKit` calendar busy/meeting b
 Generates and bootstraps `~/Library/LaunchAgents/com.saint.calilock.plist` (`KeepAlive = true`, `RunAtLoad = true`) with clean install/uninstall toggle inside Preferences.
 
 #### [NEW] `Apps/CaliLockMac/UI/LockOverlayView.swift`
-Calm, distraction-free full-screen workout view (editorial typography, live camera preview with subtle skeletal angle arc overlay, Apple Watch live BPM badge, autonomous *"Swap to Active Recovery"* button, configurable active hours window in Preferences).
+Calm, distraction-free full-screen workout view in the dark Studio Black look (CALI demonstrating the move on a lit stage, station rail, live joint-angle gauge from the camera skeleton, Apple Watch live BPM, autonomous *"Swap to Active Recovery"* button); the active hours window is set in Preferences.
 
 #### [NEW] `Apps/CaliLockMac/Audio/AudioCoach.swift`
 Lightweight on-device `AVSpeechSynthesizer` voice coach (debounced so form alerts don't spam) announcing rep counts, hip-sag/depth corrections, and 3-2-1 work/rest transitions when the user is on the floor facing away from the screen.
@@ -313,7 +309,7 @@ Handles `AuthorizationCenter.shared.requestAuthorization(for: .individual)`, `Fa
 System background extension honoring the ≥ 15-minute `DeviceActivitySchedule` floor so shields engage deterministically even if the iPhone app is force-quit.
 
 #### [NEW] `Apps/CaliLockiOS/Extensions/ShieldConfigurationExtension.swift` & `ShieldActionExtension.swift`
-Custom warm-editorial shield screen displaying the active Anchor/Snack prompt and returning `ShieldActionResponse.openParentalControlsApp` to launch straight into the workout camera.
+Custom shield screen displaying the active Anchor/Snack prompt and returning `ShieldActionResponse.openParentalControlsApp` to launch straight into the workout camera.
 
 #### [NEW] `Apps/CaliLockiOS/Sync/CloudKitUnlockSync.swift`
 Shared between macOS and iOS targets; writes and subscribes to `WorkoutCompletionToken` records in the user's Private CloudKit database so completing a workout on either device clears the lock on both.
@@ -341,9 +337,9 @@ swift test --package-path Packages/CaliLockCore
 ### Manual Hardware Verification
 
 1. **Phase 1B (macOS Kiosk + Webcam Pose):**
-   - Trigger a 5-minute Stage 1 lock on a multi-monitor setup; verify `Cmd+Tab`, Mission Control, Dock, and `Cmd+Opt+Esc` are blocked while the lock curtain covers all displays.
+   - Trigger a 5-minute Stage 1 lock on a multi-monitor setup; verify `Cmd+Tab`, Mission Control, Dock, and `Cmd+Opt+Esc` are blocked while the lock screen covers all displays.
    - Verify active microphone/Zoom call automatically defers a scheduled lock by 2 minutes after call end.
-   - Verify the 15-second emergency escape hold cleanly releases the curtain and logs an override.
+   - Verify the 15-second emergency escape hold cleanly releases the lock and logs an override.
    - Perform a real 5-minute circuit (wall push-ups, box squats, dead bugs, wall angels) in front of the Mac webcam; verify rep counting accuracy, form-cue timing, and CPU/thermal headroom at 12 FPS.
 2. **Phase 2A (Apple Watch Direct LAN + Artifact Filter):**
    - Start a Watch workout while locked on Mac; verify Bonjour auto-discovery connects within < 3 seconds and streams live BPM to `LockOverlayView`.

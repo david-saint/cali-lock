@@ -229,7 +229,7 @@ struct CatalogValidationTests {
                 triplet: [.shoulder, .hip, .ankle],
                 minValidDeg: 155,
                 maxValidDeg: 185,
-                faultCue: "Keep hips in line — avoid sagging"
+                faultCue: "Keep your hips in line. Don’t let them sag."
             )
         ])
         #expect(inclinePushUp.watchSpec.expectedMET == 3.8)
@@ -239,10 +239,10 @@ struct CatalogValidationTests {
         #expect(inclinePushUp.watchSpec.wristFlexionArtifactRisk == .high)
         #expect(inclinePushUp.watchSpec.expectedWristAccelBand == .lowCyclic)
         #expect(inclinePushUp.watchSpec.minWristAccelRMS == nil)
-        #expect(inclinePushUp.coaching.framingCue == "Stand sideways to camera with hands on sturdy desk edge")
+        #expect(inclinePushUp.coaching.framingCue == "Stand side-on to the camera with your hands on a sturdy desk edge.")
         #expect(inclinePushUp.coaching.cues == [
-            "Brace core and keep a straight line from heels to shoulders",
-            "Lower chest smoothly for 2 seconds until elbows pass 90 degrees"
+            "Brace your core and keep a straight line from heels to shoulders.",
+            "Lower your chest smoothly for two seconds until your elbows pass 90 degrees."
         ])
 
         // 3. Full Bodyweight Squat: 0.65 Pose / 0.35 Watch
@@ -438,5 +438,20 @@ struct CatalogValidationTests {
         let encoded = try JSONEncoder().encode(catalog)
         let decoded = try CalisthenicsCatalog.load(from: encoded)
         #expect(decoded == catalog)
+    }
+
+    @Test("Every coach line (cue, framingCue, faultCue) is a spoken sentence: full stop, no em dash, curly apostrophes")
+    func coachLinesReadAsSentences() throws {
+        let catalog = try loadBundledCatalog()
+        let lines = catalog.exercises.flatMap { exercise in
+            [exercise.coaching.framingCue] + exercise.coaching.cues + exercise.visionSpec.formChecks.map(\.faultCue)
+        }
+        #expect(lines.count == 159)
+        for line in lines {
+            #expect(line.last.map { ".!?".contains($0) } == true, "\(line)")
+            #expect(!line.contains("—"), "\(line)")
+            #expect(!line.contains("'"), "\(line)")
+            #expect(!line.contains("to camera"), "\(line)")
+        }
     }
 }

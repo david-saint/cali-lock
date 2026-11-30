@@ -562,6 +562,21 @@ struct PoseAngleEvaluatorTests {
 
     // MARK: - 5. Rhythmic Cadence Tests
 
+    @Test("Cadence is on target exactly inside the full-score band (0.85–1.50 × the spec's target rate)")
+    func cadenceInTargetFollowsFullScoreBand() throws {
+        let march = try #require(CalisthenicsCatalog.loadBundled().exercise(withID: "march_shoulder_rolls_t1")?.visionSpec)
+        #expect(march.targetCadenceCyclesPerMin == 60)
+        let table: [(VisionPoseSpec?, Double?, Bool)] = [
+            (march, 55, true), (march, 51, true), (march, 90, true),
+            (march, 50.9, false), (march, 90.1, false), (march, 40, false), (march, 0, false), (march, nil, false),
+            // No spec: the evaluator's default 60 cpm target.
+            (nil, 60, true), (nil, 45, false)
+        ]
+        for (spec, cpm, expected) in table {
+            #expect(PoseAngleEvaluator.isCadenceInTarget(cpm, spec: spec) == expected, "cpm \(String(describing: cpm))")
+        }
+    }
+
     @Test("Rhythmic cadence tracks target 60 CPM oscillation accurately and ignores low-amplitude noise")
     func rhythmicCadenceTracksPaceAndRejectsNoise() {
         var evaluator = PoseAngleEvaluator(spec: Self.marchCadenceSpec)

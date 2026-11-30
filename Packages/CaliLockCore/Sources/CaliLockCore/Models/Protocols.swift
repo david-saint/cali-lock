@@ -114,6 +114,7 @@ public protocol LockPolicyEvaluating: Sendable {
         now: Date,
         lastSessionEndedAt: Date?,
         snoozedUntil: Date?,
+        notBefore: Date?,
         isInActiveCallOrMeeting: Bool,
         calendar: Calendar
     ) -> LockScheduleDecision
@@ -148,6 +149,25 @@ public protocol LockPolicyEvaluating: Sendable {
 }
 
 public extension LockPolicyEvaluating {
+    func evaluateSchedule(
+        for profile: UserProgressionProfile,
+        now: Date,
+        lastSessionEndedAt: Date?,
+        snoozedUntil: Date?,
+        isInActiveCallOrMeeting: Bool,
+        calendar: Calendar
+    ) -> LockScheduleDecision {
+        evaluateSchedule(
+            for: profile,
+            now: now,
+            lastSessionEndedAt: lastSessionEndedAt,
+            snoozedUntil: snoozedUntil,
+            notBefore: nil,
+            isInActiveCallOrMeeting: isInActiveCallOrMeeting,
+            calendar: calendar
+        )
+    }
+
     func evaluateSchedule(
         for profile: UserProgressionProfile,
         now: Date,

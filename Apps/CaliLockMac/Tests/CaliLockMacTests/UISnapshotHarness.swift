@@ -4,6 +4,7 @@ import CaliLockMacKit
 import Foundation
 import SwiftUI
 import Testing
+import Vision
 
 // MARK: - UI Snapshot Harness
 //
@@ -13,12 +14,15 @@ import Testing
 // speech ever happens. Views are hosted in NSHostingView inside a borderless NSWindow that is never
 // ordered on screen, then captured with bitmapImageRepForCachingDisplay + cacheDisplay at 2x.
 //
-// The suite is SKIPPED unless CALILOCK_SNAPSHOT_DIR is set:
+// The PNG suites are SKIPPED unless CALILOCK_SNAPSHOT_DIR is set:
 //
 //   cd Apps/CaliLockMac
-//   CALILOCK_SNAPSHOT_DIR=/path/to/out swift test --filter UISnapshotHarness
+//   CALILOCK_SNAPSHOT_DIR=/path/to/out swift test --filter 'UISnapshotHarness|MenuBarSnapshotCases'
 //
-// Output: one PNG per surface/state plus manifest.json describing each file.
+// Output: one PNG per surface/state plus manifest.json describing each file. Every render is read back
+// with Vision text recognition and fails if any text was truncated to an ellipsis.
+// Every fixture runs on a fixed clock (lock: Mon 2026-01-05 10:30 UTC; menu bar and Preferences:
+// Fri 2026-01-09 UTC) with en_US and the frozen motion policy, except lock_rest_reduced (.reduced).
 
 enum SnapshotOutput {
     static let environmentKey = "CALILOCK_SNAPSHOT_DIR"
@@ -66,7 +70,8 @@ struct UISnapshotHarness {
                 + "\(f.coordinator.phaseRemainingSeconds)s work left",
             size: SnapshotScenario.lockSize,
             appearance: .darkAqua,
-            notes: SnapshotScenario.planNotes(f)
+            notes: SnapshotScenario.planNotes(f),
+            motion: SnapshotScenario.frozen(f)
         )
     }
 
@@ -89,7 +94,8 @@ struct UISnapshotHarness {
                 + "next: \(f.coordinator.nextStation?.exerciseName ?? "none")",
             size: SnapshotScenario.lockSize,
             appearance: .darkAqua,
-            notes: SnapshotScenario.planNotes(f)
+            notes: SnapshotScenario.planNotes(f),
+            motion: SnapshotScenario.frozen(f)
         )
     }
 
@@ -121,8 +127,8 @@ struct UISnapshotHarness {
                 + "\(SnapshotScenario.angleLabel(f)) live angle, \(f.coordinator.phaseRemainingSeconds)s left",
             size: SnapshotScenario.lockSize,
             appearance: .darkAqua,
-            notes: SnapshotScenario.planNotes(f)
-                + " Plan has more than 6 stations, so the rail uses its ScrollView variant."
+            notes: SnapshotScenario.planNotes(f),
+            motion: SnapshotScenario.frozen(f)
         )
     }
 
@@ -146,38 +152,198 @@ struct UISnapshotHarness {
             size: SnapshotScenario.lockSize,
             appearance: .darkAqua,
             notes: "Fault comes from the exercise's first catalog formChecks rule when present; the primary "
-                + "(elbow/knee/hip) angle stays at its live value and turns coral because a fault is active."
+                + "(elbow/knee/hip) angle stays at its live value and turns coral because a fault is active.",
+            motion: SnapshotScenario.frozen(f)
         )
     }
 
-    @Test("Lock overlay: victory / completion state")
+    @Test("Lock overlay: celebration (celebrating, kiosk still locked)")
     func lockVictory() async throws {
-        let f = try SnapshotScenario.ignitionFixture()
+        let f = try SnapshotScenario.ignitionFixture(celebrationDuration: .seconds(3600))
         defer { f.cleanup() }
-        try await SnapshotScenario.startLockedSession(f, kind: .exerciseSnack)
-        let builder = f.kiosk.lastContentBuilder
-
-        SnapshotScenario.completeCurrentWork(f)
-        try #require(f.coordinator.isLocked == false)
-        try #require(f.coordinator.lastCompletionToken != nil)
-
-        // The kiosk mock keeps the content builder the coordinator handed it, so this renders exactly
-        // the view the overlay window would hold. In production KioskLockController.unlock() tears the
-        // overlay windows down in the same call that completes the session, so nobody sees this state.
-        let view = SnapshotScenario.overlayFromBuilder(builder, isPrimary: true)
-            ?? AnyView(LockOverlayView(coordinator: f.coordinator))
+        let celebration = try await SnapshotScenario.reachCelebration(f)
 
         try SnapshotRenderer.render(
-            view,
+            SnapshotScenario.primaryOverlay(f),
             file: "lock_victory",
             surface: "LockOverlayView",
-            state: "Post-completion: isLocked == false, lastCompletionToken set, so isVictoryCelebration == true "
-                + "(CALI victory_celebrate poster)",
+            state: "Celebration at startedAt + 1.6 s: isCelebrating, isLocked, "
+                + "\(VictoryCopy.headline(celebration)) (\(celebration.stationsCompleted)/\(celebration.totalStations) stations, "
+                + "\(celebration.verifiedRepCount) reps, \(celebration.movedSeconds) s moved)",
             size: SnapshotScenario.lockSize,
             appearance: .darkAqua,
-            notes: "Reachable only by rendering after completion. In the real app the kiosk unlocks and closes "
-                + "the overlay windows in completeActiveSession(), so this frame is never on screen. activePlan is "
-                + "nil here, so the rail, headline, and timers fall back to empty/default values."
+            notes: "Rendered from the kiosk content builder with celebrationDuration 3600 s, frozen at "
+                + "celebration.startedAt + 1.6 s (confetti mid-burst, stats at their final values).",
+            motion: .frozen(referenceDate: celebration.startedAt.addingTimeInterval(1.6))
+        )
+    }
+
+    @Test("Lock overlay: celebration as it starts")
+    func lockVictoryStart() async throws {
+        let f = try SnapshotScenario.ignitionFixture(celebrationDuration: .seconds(3600))
+        defer { f.cleanup() }
+        let celebration = try await SnapshotScenario.reachCelebration(f)
+
+        try SnapshotRenderer.render(
+            SnapshotScenario.primaryOverlay(f),
+            file: "lock_victory_start",
+            surface: "LockOverlayView",
+            state: "Celebration at startedAt + 0.35 s (before the confetti burst at + 0.6 s)",
+            size: SnapshotScenario.lockSize,
+            appearance: .darkAqua,
+            notes: "Same fixture as lock_victory, frozen at celebration.startedAt + 0.35 s.",
+            motion: .frozen(referenceDate: celebration.startedAt.addingTimeInterval(0.35))
+        )
+    }
+
+    @Test("Lock overlay: victory frame holds through the unlock fade")
+    func lockVictoryFade() async throws {
+        let f = try SnapshotScenario.ignitionFixture(celebrationDuration: .seconds(3600))
+        defer { f.cleanup() }
+        _ = try await SnapshotScenario.reachCelebration(f)
+
+        f.coordinator.skipCelebration()
+        try #require(f.coordinator.isLocked == false)
+        let last = try #require(f.coordinator.lastCelebration)
+        try #require(f.kiosk.lastUnlockAnimated == true)
+
+        try SnapshotRenderer.render(
+            SnapshotScenario.primaryOverlay(f),
+            file: "lock_victory_fade",
+            surface: "LockOverlayView",
+            state: "After skipCelebration(): isLocked == false, activePlan == nil, lastCelebration kept; the frame the "
+                + "kiosk window shows while it fades out (must match lock_victory)",
+            size: SnapshotScenario.lockSize,
+            appearance: .darkAqua,
+            notes: "unlock(animated: true) keeps the window on screen for 0.35 s; VictoryPresentation keeps the "
+                + "victory frame up from lastCelebration. Frozen at lastCelebration.startedAt + 1.6 s.",
+            motion: .frozen(referenceDate: last.startedAt.addingTimeInterval(1.6))
+        )
+    }
+
+    @Test("Lock overlay: round two (repeated move lit, finished move checked)")
+    func lockRound2() async throws {
+        let f = try SnapshotScenario.ignitionFixture()
+        defer { f.cleanup() }
+        try await SnapshotScenario.startLockedSession(f, kind: .anchor)
+        SnapshotScenario.advance(f, toStation: 3)
+        try #require(f.coordinator.currentStationIndex == 3)
+        try #require(f.coordinator.stationPhase == .work)
+        SnapshotScenario.streamWork(f, seconds: 10)
+
+        try SnapshotRenderer.render(
+            SnapshotScenario.primaryOverlay(f),
+            file: "lock_round2",
+            surface: "LockOverlayView",
+            state: "Round 2: station \(f.coordinator.currentStationIndex + 1)/\(f.coordinator.totalStationsCount) "
+                + "\(f.coordinator.currentStation?.exerciseName ?? "?"), \(f.coordinator.currentRepCount) reps",
+            size: SnapshotScenario.lockSize,
+            appearance: .darkAqua,
+            notes: SnapshotScenario.planNotes(f),
+            motion: SnapshotScenario.frozen(f)
+        )
+    }
+
+    @Test("Lock overlay: six moves, round two, move four (long names, debt in the lead line)")
+    func lockSixMoves() async throws {
+        let f = try SnapshotScenario.sixMoveMomentumFixture()
+        defer { f.cleanup() }
+        try await SnapshotScenario.startLockedSession(f, kind: .anchor)
+        let plan = try #require(f.coordinator.activePlan)
+        let moveIds = plan.stations.reduce(into: [String]()) { ids, station in
+            if !ids.contains(station.exerciseId) { ids.append(station.exerciseId) }
+        }
+        try #require(moveIds.count == 6, "expected 6 distinct moves, got \(moveIds.count): \(SnapshotScenario.planNotes(f))")
+        try #require(plan.stations.count == 12, "expected 6 moves x 2 rounds: \(SnapshotScenario.planNotes(f))")
+        let longNames = Set(plan.stations.map(\.exerciseName)).filter { $0.count >= 20 }
+        try #require(longNames.count >= 2, "expected two long move names: \(SnapshotScenario.planNotes(f))")
+        try #require(plan.debtMinutesIncluded == 2)
+
+        // Round 2, move 4: station index moves + 3.
+        let target = moveIds.count + 3
+        SnapshotScenario.advance(f, toStation: target)
+        try #require(f.coordinator.currentStationIndex == target)
+        try #require(f.coordinator.stationPhase == .work)
+        let rail = StationRailModel(stations: plan.stations, currentIndex: target)
+        try #require(rail.currentMoveIndex == 3 && rail.currentRound == 2 && rail.totalRounds == 2)
+        SnapshotScenario.streamWork(f, seconds: 10)
+
+        try SnapshotRenderer.render(
+            SnapshotScenario.primaryOverlay(f),
+            file: "lock_six_moves",
+            surface: "LockOverlayView",
+            state: "Stage 2 Momentum with 2 min exercise debt: \(rail.summary), \(rail.roundTitle), "
+                + "station \(target + 1)/\(plan.stations.count) \(f.coordinator.currentStation?.exerciseName ?? "?") "
+                + "(move \((rail.currentMoveIndex ?? 0) + 1)), \(f.coordinator.currentRepCount) reps",
+            size: SnapshotScenario.lockSize,
+            appearance: .darkAqua,
+            notes: "Long names: \(longNames.sorted().joined(separator: ", ")). "
+                + "Lead line: \u{201C}\(plan.framingMessage)\u{201D} " + SnapshotScenario.planNotes(f),
+            motion: SnapshotScenario.frozen(f)
+        )
+    }
+
+    @Test("Lock overlay: work phase with sensor diagnostics on")
+    func lockWorkDiagnostics() async throws {
+        let f = try SnapshotScenario.ignitionFixture(
+            preferences: CaliLockAppPreferences(showSensorDiagnostics: true)
+        )
+        defer { f.cleanup() }
+        try await SnapshotScenario.startLockedSession(f, kind: .anchor)
+        SnapshotScenario.streamWork(f, seconds: 13)
+        #expect(f.coordinator.preferences.showSensorDiagnostics)
+
+        try SnapshotRenderer.render(
+            SnapshotScenario.primaryOverlay(f),
+            file: "lock_work_diagnostics",
+            surface: "LockOverlayView",
+            state: "lock_work with Preferences → Show sensor diagnostics on (blend bar, fps, watch status)",
+            size: SnapshotScenario.lockSize,
+            appearance: .darkAqua,
+            notes: SnapshotScenario.planNotes(f),
+            motion: SnapshotScenario.frozen(f)
+        )
+    }
+
+    @Test("Lock overlay: rest phase under Reduce Motion")
+    func lockRestReduced() async throws {
+        let f = try SnapshotScenario.ignitionFixture()
+        defer { f.cleanup() }
+        try await SnapshotScenario.startLockedSession(f, kind: .anchor)
+        SnapshotScenario.completeCurrentWork(f)
+        try #require(f.coordinator.stationPhase == .rest)
+        SnapshotScenario.tickRest(f, seconds: 9)
+
+        try SnapshotRenderer.render(
+            SnapshotScenario.primaryOverlay(f),
+            file: "lock_rest_reduced",
+            surface: "LockOverlayView",
+            state: "lock_rest with StudioMotionPolicy.reduced (crossfades only; the breathing ring breathes by opacity)",
+            size: SnapshotScenario.lockSize,
+            appearance: .darkAqua,
+            notes: "Reduced motion animates crossfades, so the breathing ring's opacity depends on when the capture lands.",
+            motion: .reduced
+        )
+    }
+
+    @Test("Lock overlay: final five seconds of a work phase")
+    func lockFinal5() async throws {
+        let f = try SnapshotScenario.ignitionFixture()
+        defer { f.cleanup() }
+        try await SnapshotScenario.startLockedSession(f, kind: .anchor)
+        SnapshotScenario.streamWork(f, until: { $0.coordinator.phaseRemainingSeconds == 4 })
+        try #require(f.coordinator.phaseRemainingSeconds == 4)
+        try #require(f.coordinator.stationPhase == .work)
+
+        try SnapshotRenderer.render(
+            SnapshotScenario.primaryOverlay(f),
+            file: "lock_final5",
+            surface: "LockOverlayView",
+            state: "Work phase with 4 s left (final-five numeric roll and 2 Hz bar pulse; frozen at the settled pose)",
+            size: SnapshotScenario.lockSize,
+            appearance: .darkAqua,
+            notes: SnapshotScenario.planNotes(f),
+            motion: SnapshotScenario.frozen(f)
         )
     }
 
@@ -195,11 +361,12 @@ struct UISnapshotHarness {
             SnapshotScenario.primaryOverlay(f),
             file: "lock_cadence",
             surface: "LockOverlayView",
-            state: "Exercise Snack, single station \(exercise.name) (\(exercise.visionSpec.trackingMode.rawValue)), "
+            state: "Exercise snack, single station \(exercise.name) (\(exercise.visionSpec.trackingMode.rawValue)), "
                 + "\(Int(f.coordinator.latestVisionFrame?.poseResult.cadenceCyclesPerMinute ?? 0)) CPM",
             size: SnapshotScenario.lockSize,
             appearance: .darkAqua,
-            notes: "Single-station plan: the timeline label reads FINAL STATION."
+            notes: "Single-station plan: the timeline callout reads \"Then unlock \u{2192}\" and no rest is drawn.",
+            motion: SnapshotScenario.frozen(f)
         )
     }
 
@@ -219,7 +386,58 @@ struct UISnapshotHarness {
             state: "Camera permission denied, Watch-only fusion (\(f.coordinator.latestFusionSnapshot?.sensorMode.rawValue ?? "?")), "
                 + "banner: \(f.coordinator.latestFusionSnapshot?.statusBanner ?? f.coordinator.cameraErrorMessage ?? "none")",
             size: SnapshotScenario.lockSize,
-            appearance: .darkAqua
+            appearance: .darkAqua,
+            motion: SnapshotScenario.frozen(f)
+        )
+    }
+
+    @Test("Lock overlay (extra): camera unavailable and no Apple Watch, so the set runs on its timer")
+    func lockCameraOffNoWatch() async throws {
+        let f = try SnapshotScenario.ignitionFixture()
+        defer { f.cleanup() }
+        f.vision.startErrorToThrow = .cameraPermissionDenied
+        try await SnapshotScenario.startLockedSession(f, kind: .anchor, connectWatch: false)
+        for _ in 0..<11 { f.coordinator.advanceWorkoutTick() }
+        try #require(f.coordinator.latestFusionSnapshot == nil && f.coordinator.cameraOffTimerRunsSet)
+
+        try SnapshotRenderer.render(
+            SnapshotScenario.primaryOverlay(f),
+            file: "lock_camera_off_nowatch",
+            surface: "LockOverlayView",
+            state: "Camera permission denied, no Watch, no sensor mode: the timer runs the set (\(f.coordinator.phaseRemainingSeconds)s left)",
+            size: SnapshotScenario.lockSize,
+            appearance: .darkAqua,
+            motion: SnapshotScenario.frozen(f)
+        )
+    }
+
+    @Test(
+        "Lock overlay at 1024x640 with no Watch: camera only, camera only with a fault, camera off; the cue stays",
+        arguments: ["camonly", "camonly_fault", "camera_off_nowatch"]
+    )
+    func lockNoWatchCompact(_ variant: String) async throws {
+        let f = try SnapshotScenario.ignitionFixture()
+        defer { f.cleanup() }
+        let cameraOff = variant == "camera_off_nowatch"
+        if cameraOff { f.vision.startErrorToThrow = .cameraPermissionDenied }
+        try await SnapshotScenario.startLockedSession(f, kind: .anchor, connectWatch: false)
+        let exercise = try #require(f.coordinator.currentExercise)
+        let fault = variant == "camonly_fault" ? SnapshotScenario.representativeFault(for: exercise) : nil
+        if cameraOff {
+            for _ in 0..<11 { f.coordinator.advanceWorkoutTick() }
+        } else {
+            SnapshotScenario.streamWork(f, seconds: 9, includeWatch: false, faultOnLastFrame: fault)
+            try #require(f.coordinator.latestFusionSnapshot?.sensorMode == .poseOnly)
+        }
+        try SnapshotRenderer.render(
+            SnapshotScenario.primaryOverlay(f),
+            file: "lock_\(variant)_1024x640",
+            surface: "LockOverlayView",
+            state: "No Watch at 1024x640: " + (cameraOff ? "camera denied, the timer runs the set" : "camera only")
+                + (fault.map { ", form fault \"\($0.faultCue)\"" } ?? ""),
+            size: CGSize(width: 1024, height: 640),
+            appearance: .darkAqua,
+            motion: SnapshotScenario.frozen(f)
         )
     }
 
@@ -242,30 +460,108 @@ struct UISnapshotHarness {
             size: SnapshotScenario.lockSize,
             appearance: .darkAqua,
             notes: "Progress injected through the kiosk mock's onEscapeProgressChanged callback, the same path the "
-                + "real KioskLockController uses."
+                + "real KioskLockController uses.",
+            motion: SnapshotScenario.frozen(f)
         )
     }
 
-    // MARK: Secondary display curtain
+    // MARK: Larger Text display sizes and Stage 4
 
-    @Test("Secondary display curtain during a session")
-    func curtain() async throws {
+    @Test(
+        "Lock overlay at Larger Text display sizes, recovery drawer closed and open",
+        arguments: SnapshotScenario.lockCompactSizes, [false, true]
+    )
+    func lockCompact(_ size: CGSize, drawerOpen: Bool) async throws {
+        let f = try SnapshotScenario.ignitionFixture()
+        defer { f.cleanup() }
+        try await SnapshotScenario.startLockedSession(f, kind: .anchor)
+        SnapshotScenario.streamWork(f, seconds: 13)
+        let file = "lock_\(drawerOpen ? "drawer" : "work")_\(Int(size.width))x\(Int(size.height))"
+        let view = drawerOpen
+            ? AnyView(LockOverlayView(coordinator: f.coordinator, initialRecoveryDrawerOpen: true))
+            : SnapshotScenario.primaryOverlay(f)
+
+        try SnapshotRenderer.render(
+            view,
+            file: file,
+            surface: "LockOverlayView",
+            state: "lock_work on a \(Int(size.width))x\(Int(size.height)) pt screen (Larger Text display size)"
+                + (drawerOpen ? " with the recovery-phrase drawer open" : ""),
+            size: size,
+            appearance: .darkAqua,
+            notes: "The kiosk window takes the screen's point size. " + SnapshotScenario.planNotes(f),
+            motion: SnapshotScenario.frozen(f)
+        )
+    }
+
+    @Test("Lock overlay: Stage 4 isotonic anchor with 15 rep pips")
+    func lockStage4() async throws {
+        let f = try SnapshotScenario.masteryFixture()
+        defer { f.cleanup() }
+        try await SnapshotScenario.startLockedSession(f, kind: .anchor)
+        let exercise = try #require(f.coordinator.currentExercise)
+        try #require(exercise.visionSpec.trackingMode == .isotonicRep)
+        SnapshotScenario.streamWork(f, seconds: 13)
+        let target = StationHeroMetrics.targetRepCount(for: try #require(f.coordinator.currentStation?.workSeconds))
+        #expect(target == 15)
+
+        try SnapshotRenderer.render(
+            SnapshotScenario.primaryOverlay(f),
+            file: "lock_stage4",
+            surface: "LockOverlayView",
+            state: "Stage 4 Mastery work phase: \(exercise.name), \(f.coordinator.currentRepCount) of \(target) reps",
+            size: SnapshotScenario.lockSize,
+            appearance: .darkAqua,
+            notes: SnapshotScenario.planNotes(f),
+            motion: SnapshotScenario.frozen(f)
+        )
+    }
+
+    @Test(
+        "Lock overlay: Stage 4 round 1 on move 7, the dense rail's \"+N more\" above and below",
+        arguments: [CGSize(width: 1280, height: 800), CGSize(width: 1024, height: 640)]
+    )
+    func lockStage4Move7(_ size: CGSize) async throws {
+        let f = try SnapshotScenario.masteryFixture()
+        defer { f.cleanup() }
+        try await SnapshotScenario.startLockedSession(f, kind: .anchor)
+        SnapshotScenario.advance(f, toStation: 6)
+        try #require(f.coordinator.currentStationIndex == 6 && f.coordinator.stationPhase == .work)
+        SnapshotScenario.streamWork(f, seconds: 13)
+        let file = "lock_stage4_\(Int(size.width))x\(Int(size.height))_move07"
+        try SnapshotRenderer.render(
+            SnapshotScenario.primaryOverlay(f),
+            file: file,
+            surface: "LockOverlayView",
+            state: "Stage 4 Mastery, station 7 of \(f.coordinator.totalStationsCount): rows hidden above and below the current one",
+            size: size,
+            appearance: .darkAqua,
+            notes: SnapshotScenario.planNotes(f),
+            motion: SnapshotScenario.frozen(f)
+        )
+    }
+
+    // MARK: Secondary display
+
+    @Test("Secondary display during a session")
+    func secondaryDisplay() async throws {
         let f = try SnapshotScenario.ignitionFixture()
         defer { f.cleanup() }
         try await SnapshotScenario.startLockedSession(f, kind: .anchor)
         SnapshotScenario.streamWork(f, seconds: 13)
 
         let view = SnapshotScenario.overlayFromBuilder(f.kiosk.lastContentBuilder, isPrimary: false)
-            ?? AnyView(SecondaryLockCurtainView(coordinator: f.coordinator))
+            ?? AnyView(SecondaryDisplayLockView(coordinator: f.coordinator))
 
         try SnapshotRenderer.render(
             view,
-            file: "curtain",
-            surface: "SecondaryLockCurtainView",
-            state: "Secondary monitor curtain mid-work on \(f.coordinator.currentStation?.exerciseName ?? "?"), "
+            file: "curtain", // file name kept so renders compare across runs
+            surface: "SecondaryDisplayLockView",
+            state: "Secondary monitor lock mid-work on \(f.coordinator.currentStation?.exerciseName ?? "?"), "
                 + "\(f.coordinator.phaseRemainingSeconds)s left",
             size: SnapshotScenario.lockSize,
-            appearance: .darkAqua
+            appearance: .darkAqua,
+            motion: SnapshotScenario.frozen(f)
         )
     }
 
@@ -273,54 +569,61 @@ struct UISnapshotHarness {
 
     @Test("Menu bar: idle next-scheduled-reset countdown (light + dark)")
     func menuBarIdle() async throws {
-        let now = SnapshotScenario.wallClockNow()
-        let calendar = SnapshotScenario.middayCalendar(for: now)
-        // Stage 1 interval is 120 min; last session 73 min ago leaves a 47 min countdown.
-        let f = try SnapshotScenario.realClockFixture(now: now, calendar: calendar, lastSessionEndedAt: now.addingTimeInterval(-73 * 60))
+        // Stage 1 interval is 120 min; the last session ended 13:57, so at 15:10 the countdown reads 47 min.
+        let f = try await SnapshotScenario.menuBarIdleFixture()
         defer { f.cleanup() }
-        await f.coordinator.evaluateSchedulerTick()
         #expect(f.coordinator.scheduleDecision.action == LockAction.none)
+        #expect(f.coordinator.scheduleDecision.nextTriggerDate == SnapshotScenario.friday(15, 57))
+        let week = SnapshotScenario.weekStrip(f)
+        #expect(week.doneCount == 5 && week.countedDays == 7 && week.summary == "5 of 7")
+        #expect(f.coordinator.countdownStartedAt == SnapshotScenario.friday(13, 57))
 
         for appearance in SnapshotAppearance.both {
             try SnapshotRenderer.render(
                 MenuBarView(coordinator: f.coordinator),
                 file: "menubar_idle_\(appearance.suffix)",
                 surface: "MenuBarView",
-                state: "Idle: NEXT SCHEDULED RESET countdown (\(f.coordinator.menuBarStatusSubtitle))",
+                state: "Idle: next reset countdown (\(f.coordinator.menuBarStatusSubtitle)); "
+                    + "this week \(week.summary)",
                 width: 320,
                 appearance: appearance.name,
-                notes: SnapshotScenario.menuBarClockNote
+                notes: SnapshotScenario.menuBarClockNote,
+                motion: SnapshotScenario.frozen(f)
             )
         }
     }
 
     @Test("Menu bar: 2-minute heads-up countdown (light + dark)")
     func menuBarHeadsUp() async throws {
-        let now = SnapshotScenario.wallClockNow()
-        let calendar = SnapshotScenario.middayCalendar(for: now)
-        // 120 min interval minus 84 s: inside the 120 s heads-up window.
-        let f = try SnapshotScenario.realClockFixture(now: now, calendar: calendar, lastSessionEndedAt: now.addingTimeInterval(-(120 * 60 - 84)))
+        // Last session ended 13:11:24: the 120 min trigger at 15:11:24 is 84 s away at 15:10:00 (1:24).
+        // The heads-up is first seen with the full 2:00 lead at 15:09:24, so the guard floor stays unarmed.
+        let f = try SnapshotScenario.fridayFixture(
+            hour: 15, minute: 9, second: 24, lastSessionEndedAt: SnapshotScenario.friday(13, 11, 24)
+        )
         defer { f.cleanup() }
         await f.coordinator.evaluateSchedulerTick()
+        f.clock.now = SnapshotScenario.friday(15, 10, 0)
+        await f.coordinator.evaluateSchedulerTick()
         #expect(f.coordinator.scheduleDecision.action == .headsUp)
+        #expect(f.coordinator.scheduleDecision.nextTriggerDate == SnapshotScenario.friday(15, 11, 24))
 
         for appearance in SnapshotAppearance.both {
             try SnapshotRenderer.render(
                 MenuBarView(coordinator: f.coordinator),
                 file: "menubar_headsup_\(appearance.suffix)",
                 surface: "MenuBarView",
-                state: "Heads-up: \(f.coordinator.menuBarCompactLabel) left (\(f.coordinator.menuBarStatusSubtitle))",
+                state: "Heads-up (\(f.coordinator.menuBarStatusSubtitle))",
                 width: 320,
-                appearance: appearance.name
+                appearance: appearance.name,
+                notes: SnapshotScenario.menuBarClockNote,
+                motion: SnapshotScenario.frozen(f)
             )
         }
     }
 
     @Test("Menu bar: session active (light + dark)")
     func menuBarActive() async throws {
-        let now = SnapshotScenario.wallClockNow()
-        let calendar = SnapshotScenario.middayCalendar(for: now)
-        let f = try SnapshotScenario.realClockFixture(now: now, calendar: calendar, lastSessionEndedAt: nil)
+        let f = try SnapshotScenario.fridayFixture(hour: 15, minute: 10, lastSessionEndedAt: SnapshotScenario.friday(13, 57))
         defer { f.cleanup() }
         try await SnapshotScenario.startLockedSession(f, kind: .anchor)
         SnapshotScenario.streamWork(f, seconds: 13)
@@ -333,7 +636,9 @@ struct UISnapshotHarness {
                 state: "Session active: \(f.coordinator.menuBarStatusSubtitle)",
                 width: 320,
                 appearance: appearance.name,
-                notes: "Start/Snack/Recovery buttons and Quit are disabled while locked."
+                notes: "Start/Snack/Recovery buttons and Quit are disabled while locked. "
+                    + SnapshotScenario.menuBarClockNote,
+                motion: SnapshotScenario.frozen(f)
             )
         }
     }
@@ -342,14 +647,7 @@ struct UISnapshotHarness {
 
     @Test("Preferences window, every tab (light + dark)")
     func preferences() async throws {
-        let now = SnapshotScenario.wallClockNow()
-        let calendar = SnapshotScenario.middayCalendar(for: now)
-        let f = try SnapshotScenario.realClockFixture(
-            now: now,
-            calendar: calendar,
-            lastSessionEndedAt: now.addingTimeInterval(-50 * 60),
-            history: SnapshotScenario.sampleHistory(now: now, calendar: calendar)
-        )
+        let f = try SnapshotScenario.preferencesFixture()
         defer { f.cleanup() }
         await f.coordinator.evaluateSchedulerTick()
 
@@ -365,10 +663,88 @@ struct UISnapshotHarness {
                     state: "\(tab.title) tab",
                     size: SnapshotScenario.preferencesSize,
                     appearance: appearance.name,
-                    notes: "640x620 is PreferencesView's idealWidth/idealHeight (the Settings scene's natural size)."
+                    notes: "640x620 is PreferencesView's idealWidth/idealHeight (the Settings scene's natural size). "
+                        + SnapshotScenario.menuBarClockNote,
+                    motion: SnapshotScenario.frozen(f)
                 )
             }
         }
+
+        // The whole session log, so the override and snooze rows get reviewed (P6).
+        try SnapshotRenderer.render(
+            PreferencesView(coordinator: f.coordinator, initialTab: .emergencyValve),
+            file: "prefs_emergency_log_dark",
+            surface: "PreferencesView",
+            state: "Emergency tab, the whole session log (override, free and debt snoozes, active recovery, snack, anchors)",
+            size: CGSize(width: 640, height: 1200),
+            appearance: .darkAqua,
+            notes: "640x1200 so every log row renders. " + SnapshotScenario.menuBarClockNote,
+            motion: SnapshotScenario.frozen(f)
+        )
+    }
+
+    @Test("Preferences: two-digit hours fill the time field; tendon prep complete (dark)")
+    func preferencesEdgeStates() async throws {
+        var profile = SnapshotScenario.fridayProfile(startedAt: at(8, 0, day: 9).addingTimeInterval(-50 * 86_400))
+        profile.activeHours.weekendStartMinute = 10 * 60
+        profile.activeHours.weekendEndMinute = 12 * 60 + 45
+        let f = try SnapshotScenario.fridayFixture(hour: 15, minute: 10, lastSessionEndedAt: SnapshotScenario.friday(13, 57), profile: profile)
+        defer { f.cleanup() }
+        await f.coordinator.evaluateSchedulerTick()
+        for (tab, file, state) in [
+            (PreferencesTab.schedule, "prefs_two_digit_hours_dark", "Schedule tab, weekend 10:00 AM to 12:45 PM"),
+            (.equipment, "prefs_equipment_complete_dark", "Equipment tab, tendon prep complete"),
+        ] {
+            try SnapshotRenderer.render(
+                PreferencesView(coordinator: f.coordinator, initialTab: tab),
+                file: file,
+                surface: "PreferencesView",
+                state: state,
+                size: SnapshotScenario.preferencesSize,
+                appearance: .darkAqua,
+                notes: SnapshotScenario.menuBarClockNote,
+                motion: SnapshotScenario.frozen(f)
+            )
+        }
+    }
+
+    @Test("Preferences: gear switches during and after tendon prep; the OpenRouter provider (dark)")
+    func preferencesGearAndProvider() async throws {
+        let complete = SnapshotScenario.fridayProfile(startedAt: at(8, 0, day: 9).addingTimeInterval(-50 * 86_400))
+        for (profile, pullUpOnly, file, state) in [
+            (SnapshotScenario.fridayProfile(), true, "prefs_equipment_pullup_dark", "Equipment tab, tendon prep in progress, pull-up bar on"),
+            (complete, false, "prefs_equipment_complete_gear_dark", "Equipment tab, tendon prep complete, both gear switches on"),
+        ] {
+            let f = try SnapshotScenario.fridayFixture(hour: 15, minute: 10, lastSessionEndedAt: SnapshotScenario.friday(13, 57), profile: profile)
+            defer { f.cleanup() }
+            f.coordinator.updateEquipment { $0.hasPullUpBar = true; $0.hasParallettes = !pullUpOnly }
+            await f.coordinator.evaluateSchedulerTick()
+            try SnapshotRenderer.render(
+                PreferencesView(coordinator: f.coordinator, initialTab: .equipment),
+                file: file,
+                surface: "PreferencesView",
+                state: state,
+                size: SnapshotScenario.preferencesSize,
+                appearance: .darkAqua,
+                notes: SnapshotScenario.menuBarClockNote,
+                motion: SnapshotScenario.frozen(f)
+            )
+        }
+
+        let f = try SnapshotScenario.fridayFixture(hour: 15, minute: 10, lastSessionEndedAt: SnapshotScenario.friday(13, 57))
+        defer { f.cleanup() }
+        f.coordinator.updateAudioCoachConfiguration { $0.provider = .openRouter }
+        await f.coordinator.evaluateSchedulerTick()
+        try SnapshotRenderer.render(
+            PreferencesView(coordinator: f.coordinator, initialTab: .sensorsAndAudio),
+            file: "prefs_audio_openrouter_dark",
+            surface: "PreferencesView",
+            state: "Sensors & audio tab, OpenRouter voice provider (its model menu)",
+            size: MenuBarSnapshotCases.diagnosticsSize,
+            appearance: .darkAqua,
+            notes: "640x1400 so the whole Audio coach section is visible. " + SnapshotScenario.menuBarClockNote,
+            motion: SnapshotScenario.frozen(f)
+        )
     }
 }
 
@@ -388,36 +764,57 @@ struct SnapshotAppearance: Sendable {
 @MainActor
 enum SnapshotScenario {
     static let lockSize = CGSize(width: 1512, height: 982)
+    /// Screens at Larger Text: 13-inch (1024x640), 14-inch MacBook Pro (1147x741) and 1280x800.
+    nonisolated static let lockCompactSizes = [CGSize(width: 1024, height: 640), CGSize(width: 1147, height: 741), CGSize(width: 1280, height: 800)]
     static let preferencesSize = CGSize(width: 640, height: 620)
 
-    static let menuBarClockNote = "MenuBarView reads Date() and Calendar.current directly (not the coordinator clock), "
-        + "so menu bar fixtures run on the real clock with a calendar whose time zone puts 'now' at local midday."
+    static let menuBarClockNote = "MenuBarView and PreferencesView read coordinator.currentTime and displayCalendar, so "
+        + "this renders on the fixture clock (Fri 2026-01-09 UTC, en_US, frozen motion), not the wall clock."
 
     // MARK: Fixtures
 
     /// Default CoordinatorFixture: Stage 1 Ignition, day 4, floor mat, Monday 2026-01-05 10:30 UTC.
-    static func ignitionFixture() throws -> CoordinatorFixture {
-        try CoordinatorFixture.make()
+    static func ignitionFixture(
+        preferences: CaliLockAppPreferences = .default,
+        celebrationDuration: Duration = .zero
+    ) throws -> CoordinatorFixture {
+        try CoordinatorFixture.make(preferences: preferences, celebrationDuration: celebrationDuration)
     }
 
-    /// Stage 2 Momentum on day 21 with a Push+Squat anchor 12h ago, so the anchor picks Split B
-    /// (Pull, Hinge, Core) which contains a floor isometric hold (Bird-Dog).
-    static func splitBMomentumFixture() throws -> CoordinatorFixture {
-        var cal = Calendar(identifier: .gregorian)
-        cal.timeZone = TimeZone(secondsFromGMT: 0)!
-        let now = cal.date(from: DateComponents(year: 2026, month: 1, day: 5, hour: 10, minute: 30))!
+    /// Frozen motion at the fixture's clock (every element at its settled pose, TimelineViews drawn at `now`).
+    static func frozen(_ f: CoordinatorFixture) -> StudioMotionPolicy {
+        .frozen(referenceDate: f.clock.now)
+    }
+
+    /// Runs a Stage 1 anchor to its last station and completes it, so the celebration starts
+    /// (`celebrationDuration` must be long enough that the real Task never ends the celebration mid-test).
+    static func reachCelebration(_ f: CoordinatorFixture) async throws -> SessionCelebration {
+        try await startLockedSession(f, kind: .anchor)
+        let stations = try #require(f.coordinator.activePlan?.stations)
+        let lastIndex = stations.count - 1
+        advance(f, toStation: lastIndex)
+        try #require(f.coordinator.currentStationIndex == lastIndex)
+        completeCurrentWork(f)
+        try #require(f.coordinator.isCelebrating && f.coordinator.isLocked && f.coordinator.celebration != nil)
+        return try #require(f.coordinator.celebration)
+    }
+
+    /// Stage 2 Momentum (or `stage`) on day 21 with a Push+Squat anchor 12h ago, so the anchor picks Split B
+    /// (Pull, Hinge, Core); at Momentum it contains a floor isometric hold (Bird-Dog).
+    static func splitBMomentumFixture(stage: ProgressionStage = .momentum) throws -> CoordinatorFixture {
+        let now = at(10, 30)
         let recentSplitA = SessionLogEntry(
             date: now.addingTimeInterval(-12 * 3600),
             kind: .anchor,
-            stageAtSession: .momentum,
+            stageAtSession: stage,
             exerciseIds: ["pushup_incline_t2", "squat_bodyweight_t2"],
             patternsWorked: [.push, .squat],
             durationSeconds: 600,
             completed: true
         )
         let profile = UserProgressionProfile(
-            currentStage: .momentum,
-            startedAt: cal.date(byAdding: .day, value: -20, to: now)!,
+            currentStage: stage,
+            startedAt: utc.date(byAdding: .day, value: -20, to: now)!,
             equipment: .bodyweightOnly,
             restingHeartRateBPM: 62.0,
             history: [recentSplitA]
@@ -425,72 +822,167 @@ enum SnapshotScenario {
         return try CoordinatorFixture.make(profile: profile, now: now)
     }
 
-    /// Fixture on the real wall clock (MenuBarView/PreferencesView read Date() directly).
-    static func realClockFixture(
-        now: Date,
-        calendar: Calendar,
-        lastSessionEndedAt: Date?,
-        history: [SessionLogEntry] = []
-    ) throws -> CoordinatorFixture {
+    /// Stage 2 Momentum in training week 3 (no deload) carrying 2 min of exercise debt: the 12-minute anchor is
+    /// 12 stations, 6 distinct moves x 2 rounds, including "March-in-Place + Shoulder Rolls" and
+    /// "Chair-Assisted Box Squat". Default fixture clock (Mon 2026-01-05 10:30 UTC).
+    static func sixMoveMomentumFixture() throws -> CoordinatorFixture {
+        let now = at(10, 30, day: 5)
         let profile = UserProgressionProfile(
-            currentStage: .ignition,
-            startedAt: calendar.date(byAdding: .day, value: -3, to: now)!,
+            currentStage: .momentum,
+            startedAt: utc.date(byAdding: .day, value: -20, to: now)!,
+            equipment: .bodyweightOnly,
+            restingHeartRateBPM: 62.0,
+            exerciseDebtMinutes: 2
+        )
+        return try CoordinatorFixture.make(profile: profile, now: now)
+    }
+
+    /// Stage 4 Mastery, 200 days in, bodyweight only: the anchor opens on a 45 s isotonic move (15-rep target).
+    static func masteryFixture() throws -> CoordinatorFixture {
+        let now = at(10, 30, day: 5)
+        let profile = UserProgressionProfile(
+            currentStage: .mastery,
+            startedAt: utc.date(byAdding: .day, value: -200, to: now)!,
+            equipment: .bodyweightOnly,
+            restingHeartRateBPM: 62.0
+        )
+        return try CoordinatorFixture.make(profile: profile, now: now)
+    }
+
+    /// A UTC time on Friday 2026-01-09, the menu bar and Preferences fixture day.
+    static func friday(_ hour: Int, _ minute: Int, _ second: Int = 0) -> Date {
+        at(hour, minute, second, day: 9)
+    }
+
+    /// Stable ids so persisted fixture state and every ForEach over history are identical run to run.
+    private static func fixtureID(_ n: Int) -> UUID {
+        UUID(uuidString: String(format: "5EB1AC00-0000-4000-8000-%012d", n))!
+    }
+
+    /// Completed anchors Mon-Thu plus Fri 13:52 (alternating Day A / Day B). On the Sunday-first en_US calendar week
+    /// the strip reads Sun missed, Mon-Fri done (today's anchor included), Sat upcoming: "5 of 7".
+    static func fridayAnchors(stage: ProgressionStage = .ignition) -> [SessionLogEntry] {
+        let dayA = (ids: ["pushup_wall_t1", "squat_box_t1", "march_shoulder_rolls_t1"],
+                    patterns: [MovementPattern.push, .squat, .cardioMobility])
+        let dayB = (ids: ["wall_angels_t1", "hinge_standing_t1", "dead_bug_t1"],
+                    patterns: [MovementPattern.pull, .hinge, .core])
+        let starts: [(day: Int, hour: Int, minute: Int)] = [(5, 10, 14), (6, 11, 32), (7, 9, 48), (8, 14, 6), (9, 13, 52)]
+        return starts.enumerated().map { index, start in
+            let shape = index.isMultiple(of: 2) ? dayA : dayB
+            return SessionLogEntry(
+                id: fixtureID(index + 1),
+                date: at(start.hour, start.minute, day: start.day),
+                kind: .anchor,
+                stageAtSession: stage,
+                exerciseIds: shape.ids,
+                patternsWorked: shape.patterns,
+                durationSeconds: stage.anchorDurationMinutes * 60,
+                averageFormScore: [0.86, 0.9, 0.84, 0.91, 0.88][index],
+                averageFusedScore: [0.84, 0.88, 0.83, 0.9, 0.87][index]
+            )
+        }
+    }
+
+    /// Program started Thu 2026-01-01 08:00 UTC (day 9 on the fixture Friday, as in the concept); Stage 3 and up
+    /// started 70 days earlier, so a later stage never shows week-one numbers.
+    static func fridayProfile(
+        stage: ProgressionStage = .ignition,
+        startedAt: Date? = nil,
+        extraHistory: [SessionLogEntry] = []
+    ) -> UserProgressionProfile {
+        UserProgressionProfile(
+            currentStage: stage,
+            startedAt: startedAt ?? utc.date(byAdding: .day, value: stage >= .resilience ? -70 : 0, to: at(8, 0, day: 1))!,
             equipment: .bodyweightOnly,
             activeHours: .defaultSchedule,
             restingHeartRateBPM: 62.0,
-            history: history
+            history: (fridayAnchors(stage: stage) + extraHistory).sorted { $0.date < $1.date }
         )
-        return try CoordinatorFixture.make(
-            profile: profile,
-            now: now,
+    }
+
+    /// Fixed-date fixture on `day` January 2026 UTC (Friday the 9th by default, en_US calendar) at the given time,
+    /// launched at 09:00 that day (the launch floor sits at 11:00, long before any fixture trigger). MenuBarView and
+    /// PreferencesView read `coordinator.currentTime` / `displayCalendar`, so these renders never depend on the wall clock.
+    static func fridayFixture(
+        hour: Int,
+        minute: Int,
+        second: Int = 0,
+        day: Int = 9,
+        lastSessionEndedAt: Date?,
+        profile: UserProgressionProfile? = nil,
+        preferences: CaliLockAppPreferences = .default,
+        celebrationDuration: Duration = .zero
+    ) throws -> CoordinatorFixture {
+        try CoordinatorFixture.make(
+            profile: profile ?? fridayProfile(),
+            preferences: preferences,
+            now: at(hour, minute, second, day: day),
             lastSessionEndedAt: lastSessionEndedAt,
-            calendar: calendar
+            launchedAt: at(9, 0, day: day),
+            celebrationDuration: celebrationDuration
         )
     }
 
-    /// Real wall-clock time truncated to whole seconds, so profile dates survive the settings-store
-    /// JSON round-trip exactly (sub-second drift flips "days remaining" style computations).
-    static func wallClockNow() -> Date {
-        Date(timeIntervalSinceReferenceDate: Date().timeIntervalSinceReferenceDate.rounded(.down))
+    /// A countdown as the running app shows it: the coordinator is created when the last session ended and ticked
+    /// there, then the clock moves to `now`, so `countdownStartedAt` is the session end and the progress line shows the
+    /// time already elapsed (a coordinator created at `now` would start the countdown there and draw an empty line).
+    static func countdownFixture(
+        sessionEnded: Date,
+        now: Date,
+        profile: UserProgressionProfile? = nil
+    ) async throws -> CoordinatorFixture {
+        let parts = utc.dateComponents([.day, .hour, .minute], from: sessionEnded)
+        let f = try fridayFixture(
+            hour: parts.hour!, minute: parts.minute!, day: parts.day!, lastSessionEndedAt: sessionEnded, profile: profile
+        )
+        await f.coordinator.evaluateSchedulerTick()
+        f.clock.now = now
+        await f.coordinator.evaluateSchedulerTick()
+        return f
     }
 
-    /// Gregorian calendar whose fixed-offset time zone makes `now` land at ~12:00 local time, keeping
-    /// real-clock scenarios inside the default 09:00-21:00 active window on the same calendar day.
-    static func middayCalendar(for now: Date) -> Calendar {
-        var utc = Calendar(identifier: .gregorian)
-        utc.timeZone = TimeZone(secondsFromGMT: 0)!
-        let secondsIntoUTCDay = Int(now.timeIntervalSince(utc.startOfDay(for: now)))
-        var offset = 12 * 3600 - secondsIntoUTCDay
-        offset = (offset / 60) * 60
-        var cal = Calendar(identifier: .gregorian)
-        cal.timeZone = TimeZone(secondsFromGMT: offset) ?? TimeZone(secondsFromGMT: 0)!
-        return cal
+    /// Idle popover at Fri 15:10, 47 min before the 15:57 trigger; the countdown began at 13:57 (73 of 120 min gone).
+    static func menuBarIdleFixture() async throws -> CoordinatorFixture {
+        try await countdownFixture(sessionEnded: friday(13, 57), now: friday(15, 10))
     }
 
-    static func sampleHistory(now: Date, calendar: Calendar) -> [SessionLogEntry] {
-        func daysAgo(_ days: Int, hour: Int) -> Date {
-            let base = calendar.date(byAdding: .day, value: -days, to: calendar.startOfDay(for: now))!
-            return calendar.date(byAdding: .hour, value: hour, to: base)!
-        }
-        return [
-            SessionLogEntry(date: daysAgo(3, hour: 11), kind: .anchor, stageAtSession: .ignition,
-                            exerciseIds: ["pushup_wall_t1", "squat_box_t1"], patternsWorked: [.push, .squat],
-                            durationSeconds: 300, averageFormScore: 0.86, averageFusedScore: 0.84),
-            SessionLogEntry(date: daysAgo(2, hour: 14), kind: .exerciseSnack, stageAtSession: .ignition,
-                            exerciseIds: ["march_shoulder_rolls_t1"], patternsWorked: [.cardioMobility],
-                            durationSeconds: 60, averageFormScore: 0.91, averageFusedScore: 0.88),
-            SessionLogEntry(date: daysAgo(2, hour: 17), kind: .anchor, stageAtSession: .ignition,
+    /// Preferences fixture: Friday 15:10 with a varied history on top of the week's anchors (a snack that ended
+    /// 14:20, so the last session was 50 min ago, an emergency override, a free and a debt snooze, and an active-recovery swap).
+    static func preferencesFixture() throws -> CoordinatorFixture {
+        let extras = [
+            SessionLogEntry(id: fixtureID(11), date: at(17, 5, day: 7), kind: .anchor, stageAtSession: .ignition,
                             exerciseIds: [], patternsWorked: [], durationSeconds: 0, completed: false,
-                            usedEmergencyOverride: true, overrideReason: "hotkey_15s_hold"),
-            SessionLogEntry(date: daysAgo(1, hour: 10), kind: .activeRecovery, stageAtSession: .ignition,
+                            usedEmergencyOverride: true, overrideReason: KioskLockController.emergencyHoldEscapeReason),
+            SessionLogEntry(id: fixtureID(14), date: at(11, 40, day: 7), kind: .anchor, stageAtSession: .ignition,
+                            exerciseIds: [], patternsWorked: [], durationSeconds: 0, completed: false,
+                            overrideReason: LockPolicyEngine.freeSnoozeMarker),
+            SessionLogEntry(id: fixtureID(15), date: at(16, 20, day: 6), kind: .anchor, stageAtSession: .ignition,
+                            exerciseIds: [], patternsWorked: [], durationSeconds: 0, completed: false,
+                            overrideReason: LockPolicyEngine.debtSnoozeMarker),
+            SessionLogEntry(id: fixtureID(12), date: at(10, 0, day: 8), kind: .activeRecovery, stageAtSession: .ignition,
                             exerciseIds: ["wall_angels_t1"], patternsWorked: [.pull, .cardioMobility],
                             durationSeconds: 180, averageFormScore: 0.79, averageFusedScore: 0.8,
                             usedActiveRecoverySwap: true),
-            SessionLogEntry(date: daysAgo(0, hour: 9), kind: .anchor, stageAtSession: .ignition,
-                            exerciseIds: ["wall_angels_t1", "hinge_standing_t1", "dead_bug_t1"],
-                            patternsWorked: [.pull, .hinge, .core], durationSeconds: 300,
-                            averageFormScore: 0.88, averageFusedScore: 0.86)
+            SessionLogEntry(id: fixtureID(13), date: friday(14, 19), kind: .exerciseSnack, stageAtSession: .ignition,
+                            exerciseIds: ["march_shoulder_rolls_t1"], patternsWorked: [.cardioMobility],
+                            durationSeconds: 60, averageFormScore: 0.91, averageFusedScore: 0.88)
         ]
+        return try fridayFixture(
+            hour: 15, minute: 10,
+            lastSessionEndedAt: friday(14, 20),
+            profile: fridayProfile(extraHistory: extras)
+        )
+    }
+
+    /// The popover's "This week" model, exactly as MenuBarView builds it.
+    static func weekStrip(_ f: CoordinatorFixture) -> WeekStripModel {
+        WeekStripModel.make(
+            history: f.coordinator.profile.history,
+            startedAt: f.coordinator.profile.startedAt,
+            activeHours: f.coordinator.profile.activeHours,
+            now: f.coordinator.currentTime,
+            calendar: f.coordinator.displayCalendar
+        )
     }
 
     // MARK: Session driving
@@ -544,6 +1036,23 @@ enum SnapshotScenario {
                 fault: isLast ? faultOnLastFrame : nil,
                 angleOverride: isLast ? lastFrameAngle : nil
             )
+        }
+    }
+
+    /// Streams 1 Hz verified telemetry into the current work station until `condition` holds (or the phase ends).
+    static func streamWork(
+        _ f: CoordinatorFixture,
+        until condition: (CoordinatorFixture) -> Bool,
+        maxSeconds: Int = 90
+    ) {
+        let startIndex = f.coordinator.currentStationIndex
+        for second in 1...maxSeconds {
+            guard !condition(f),
+                  f.coordinator.isLocked,
+                  f.coordinator.stationPhase == .work,
+                  f.coordinator.currentStationIndex == startIndex
+            else { return }
+            ingestOneSecond(f, stationSecond: second, includeVision: true, includeWatch: true, fault: nil, angleOverride: nil)
         }
     }
 
@@ -693,7 +1202,7 @@ enum SnapshotScenario {
 
     // MARK: View construction
 
-    /// Builds the view the coordinator handed to the kiosk (primary overlay or secondary curtain).
+    /// Builds the view the coordinator handed to the kiosk (primary overlay or secondary display).
     static func overlayFromBuilder(
         _ builder: (@MainActor (NSScreen, Bool) -> AnyView)?,
         isPrimary: Bool
@@ -763,6 +1272,7 @@ enum SyntheticPose {
 
 // MARK: - Offscreen Renderer
 
+/// One manifest.json entry: what a PNG shows, so a reviewer can read the renders without the test source.
 struct SnapshotRecord: Codable, Sendable {
     let file: String
     let surface: String
@@ -770,12 +1280,16 @@ struct SnapshotRecord: Codable, Sendable {
     let appearance: String
     let pointWidth: Double
     let pointHeight: Double
-    let pixelWidth: Int
-    let pixelHeight: Int
-    let scale: Double
-    let sampledDistinctColors: Int
-    let nonBackgroundFraction: Double
     let notes: String?
+    /// The StudioMotionPolicy the render was hosted with ("frozen(2026-01-05T10:30:13.000Z)", "reduced", ...).
+    let motion: String
+}
+
+/// An offscreen window that reports a Retina backing scale. A plain window that is never ordered on screen gets a 1x
+/// backing, so SwiftUI resolves `displayScale` = 1 and rasterises text and drawing-handler images at 1x; cacheDisplay
+/// then upsamples them into the 2x bitmap. Reporting 2x makes the renders match what a Retina display draws.
+final class RetinaSnapshotWindow: NSWindow {
+    override var backingScaleFactor: CGFloat { SnapshotRenderer.scale }
 }
 
 @MainActor
@@ -783,6 +1297,8 @@ enum SnapshotRenderer {
     static let scale: CGFloat = 2.0
     /// Far outside any display arrangement; the window is never ordered on screen anyway.
     static let offscreenOrigin = CGPoint(x: -40_000, y: -40_000)
+    /// Mon 2026-01-05 10:30 UTC, the default fixture clock.
+    static let defaultMotion = StudioMotionPolicy.frozen(referenceDate: Date(timeIntervalSince1970: 1_767_609_000))
 
     private static var didPrepareApplication = false
 
@@ -797,23 +1313,19 @@ enum SnapshotRenderer {
         }
     }
 
-    @discardableResult
-    static func render<Content: View>(
+    /// Renders `content` to an sRGB-tagged 2x bitmap through the same hosting, settle and cacheDisplay path
+    /// as `render`, without writing a file or touching the manifest.
+    static func bitmap<Content: View>(
         _ content: Content,
-        file: String,
-        surface: String,
-        state: String,
         size: CGSize? = nil,
         width: CGFloat? = nil,
         appearance appearanceName: NSAppearance.Name,
-        notes: String? = nil
-    ) throws -> SnapshotRecord {
-        let directory = try #require(SnapshotOutput.directory)
-        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        motion: StudioMotionPolicy = defaultMotion
+    ) throws -> NSBitmapImageRep {
         prepareApplication()
 
         let appearance = try #require(NSAppearance(named: appearanceName))
-        let hostingView = NSHostingView(rootView: AnyView(content))
+        let hostingView = NSHostingView(rootView: hostedRoot(content, motion: motion))
         hostingView.appearance = appearance
 
         // Resolve the snapshot size: explicit, or the view's natural fitting size at `width`.
@@ -827,7 +1339,7 @@ enum SnapshotRenderer {
             targetSize = CGSize(width: ceil(width ?? fitting.width), height: ceil(fitting.height))
         }
 
-        let window = NSWindow(
+        let window = RetinaSnapshotWindow(
             contentRect: NSRect(origin: offscreenOrigin, size: targetSize),
             styleMask: [.borderless],
             backing: .buffered,
@@ -883,31 +1395,61 @@ enum SnapshotRenderer {
             hostingView.cacheDisplay(in: bounds, to: rep)
         }
 
-        let tagged = rep.retagging(with: .sRGB) ?? rep
-        let png = try #require(tagged.representation(using: .png, properties: [:]))
+        return rep.retagging(with: .sRGB) ?? rep
+    }
+
+    /// Writes `<file>.png` and its manifest record, and fails if any text in the render was cut short.
+    static func render<Content: View>(
+        _ content: Content,
+        file: String,
+        surface: String,
+        state: String,
+        size: CGSize? = nil,
+        width: CGFloat? = nil,
+        appearance appearanceName: NSAppearance.Name,
+        notes: String? = nil,
+        motion: StudioMotionPolicy = defaultMotion
+    ) throws {
+        let directory = try #require(SnapshotOutput.directory)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+
+        let rep = try bitmap(content, size: size, width: width, appearance: appearanceName, motion: motion)
         let url = directory.appendingPathComponent("\(file).png", isDirectory: false)
-        try png.write(to: url, options: .atomic)
-
-        let stats = PixelStats.measure(tagged)
-        let record = SnapshotRecord(
-            file: url.lastPathComponent,
-            surface: surface,
-            state: state,
-            appearance: appearanceName == .darkAqua ? "dark" : "light",
-            pointWidth: Double(bounds.width),
-            pointHeight: Double(bounds.height),
-            pixelWidth: tagged.pixelsWide,
-            pixelHeight: tagged.pixelsHigh,
-            scale: Double(scale),
-            sampledDistinctColors: stats.distinctColors,
-            nonBackgroundFraction: stats.nonBackgroundFraction,
-            notes: notes
+        try #require(rep.representation(using: .png, properties: [:])).write(to: url, options: .atomic)
+        try SnapshotManifest.upsert(
+            SnapshotRecord(
+                file: url.lastPathComponent,
+                surface: surface,
+                state: state,
+                appearance: appearanceName == .darkAqua ? "dark" : "light",
+                pointWidth: Double(rep.pixelsWide) / scale,
+                pointHeight: Double(rep.pixelsHigh) / scale,
+                notes: notes,
+                motion: SnapshotMotion.describe(motion)
+            ),
+            in: directory
         )
-        try SnapshotManifest.upsert(record, in: directory)
 
-        #expect(stats.distinctColors >= 8, "\(file).png looks blank (\(stats.distinctColors) distinct sampled colors)")
-        #expect(stats.nonBackgroundFraction > 0.005, "\(file).png is almost entirely background")
-        return record
+        let truncated = try TruncatedText.lines(in: rep)
+        #expect(truncated.isEmpty, "\(file).png cuts text short: \(truncated)")
+    }
+
+    /// Poster-only CALI, the motion policy and en_US; frozen renders also strip every animation from transactions.
+    private static func hostedRoot<Content: View>(_ content: Content, motion: StudioMotionPolicy) -> AnyView {
+        let configured = content
+            .environment(\.displayScale, scale)
+            .environment(\.caliMascotVideoPlaybackEnabled, false)
+            .environment(\.studioMotionPolicy, motion)
+            .environment(\.locale, Locale(identifier: "en_US"))
+        if case .frozen = motion {
+            return AnyView(
+                configured.transaction { transaction in
+                    transaction.animation = nil
+                    transaction.disablesAnimations = true
+                }
+            )
+        }
+        return AnyView(configured)
     }
 
     /// Forces layout and lets SwiftUI/Core Animation commit (async image loads, Observation updates).
@@ -925,43 +1467,15 @@ enum SnapshotRenderer {
     }
 }
 
-enum PixelStats {
-    struct Result {
-        let distinctColors: Int
-        let nonBackgroundFraction: Double
-    }
-
-    /// Samples a 96x96 grid; "background" is the top-left pixel's colour.
-    static func measure(_ rep: NSBitmapImageRep) -> Result {
-        let width = rep.pixelsWide
-        let height = rep.pixelsHigh
-        guard width > 0, height > 0 else { return Result(distinctColors: 0, nonBackgroundFraction: 0) }
-
-        func key(_ x: Int, _ y: Int) -> UInt32 {
-            guard let color = rep.colorAt(x: x, y: y)?.usingColorSpace(.sRGB) else { return 0 }
-            let r = UInt32((color.redComponent * 255).rounded()) >> 2
-            let g = UInt32((color.greenComponent * 255).rounded()) >> 2
-            let b = UInt32((color.blueComponent * 255).rounded()) >> 2
-            let a = UInt32((color.alphaComponent * 255).rounded()) >> 2
-            return (r << 18) | (g << 12) | (b << 6) | a
+enum SnapshotMotion {
+    static func describe(_ motion: StudioMotionPolicy) -> String {
+        switch motion {
+        case .automatic: "automatic"
+        case .full: "full"
+        case .reduced: "reduced"
+        case .frozen(let referenceDate):
+            "frozen(\(referenceDate.formatted(Date.ISO8601FormatStyle(includingFractionalSeconds: true))))"
         }
-
-        let background = key(1, 1)
-        let steps = 96
-        var seen = Set<UInt32>()
-        var differing = 0
-        var total = 0
-        for row in 0..<steps {
-            for col in 0..<steps {
-                let x = min(width - 1, col * width / steps)
-                let y = min(height - 1, row * height / steps)
-                let k = key(x, y)
-                seen.insert(k)
-                if k != background { differing += 1 }
-                total += 1
-            }
-        }
-        return Result(distinctColors: seen.count, nonBackgroundFraction: Double(differing) / Double(max(1, total)))
     }
 }
 
@@ -978,5 +1492,21 @@ enum SnapshotManifest {
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes]
         try encoder.encode(records).write(to: url, options: .atomic)
+    }
+}
+
+/// Text the layout cut short, read back from the render: a word running into an ellipsis ("Chair-Assisted Bo…"; text
+/// recognition reads a bold ellipsis as two or three dots).
+/// Commands that open a further step end in an ellipsis by convention, so those words are allowed.
+enum TruncatedText {
+    static let commandsWithEllipsis: Set<String> = ["Preferences", "Regenerate", "Requesting"]
+
+    static func lines(in rep: NSBitmapImageRep) throws -> [String] {
+        let request = VNRecognizeTextRequest()
+        request.usesLanguageCorrection = false
+        try VNImageRequestHandler(cgImage: try #require(rep.cgImage)).perform([request])
+        return (request.results ?? []).compactMap { $0.topCandidates(1).first?.string }.filter { line in
+            line.matches(of: #/(\w+)(…|\.\.+)/#).contains { !commandsWithEllipsis.contains(String($0.1)) }
+        }
     }
 }

@@ -29,7 +29,7 @@
             "triplet": ["shoulder", "hip", "ankle"],
             "minValidDeg": 155,
             "maxValidDeg": 185,
-            "faultCue": "Keep hips in line — avoid arching your lower back"
+            "faultCue": "Hips in line. Don’t let your lower back arch."
           }
         ],
         "minJointConfidence": 0.55
@@ -43,11 +43,11 @@
         "expectedWristAccelBand": "low_cyclic"
       },
       "coaching": {
-        "framingCue": "Stand sideways to camera an arm's length from a sturdy wall",
+        "framingCue": "Stand side-on to the camera, an arm’s length from a sturdy wall.",
         "cues": [
-          "Place palms flat on the wall at shoulder height and width",
-          "Lower chest smoothly toward the wall while keeping elbows tucked at 45 degrees",
-          "Press back to straight arms without shrugging your shoulders"
+          "Palms flat on the wall, at shoulder height and width.",
+          "Lower your chest smoothly toward the wall, elbows tucked at 45 degrees.",
+          "Press back to straight arms without shrugging your shoulders."
         ]
       }
     },
@@ -78,7 +78,7 @@
             "triplet": ["shoulder", "hip", "ankle"],
             "minValidDeg": 155,
             "maxValidDeg": 185,
-            "faultCue": "Keep hips in line — avoid sagging"
+            "faultCue": "Keep your hips in line. Don’t let them sag."
           }
         ],
         "minJointConfidence": 0.55
@@ -92,10 +92,10 @@
         "expectedWristAccelBand": "low_cyclic"
       },
       "coaching": {
-        "framingCue": "Stand sideways to camera with hands on sturdy desk edge",
+        "framingCue": "Stand side-on to the camera with your hands on a sturdy desk edge.",
         "cues": [
-          "Brace core and keep a straight line from heels to shoulders",
-          "Lower chest smoothly for 2 seconds until elbows pass 90 degrees"
+          "Brace your core and keep a straight line from heels to shoulders.",
+          "Lower your chest smoothly for two seconds until your elbows pass 90 degrees."
         ]
       }
     },
@@ -127,7 +127,7 @@
             "triplet": ["shoulder", "hip", "ankle"],
             "minValidDeg": 160,
             "maxValidDeg": 185,
-            "faultCue": "Keep hips level — brace glutes and core to prevent sagging"
+            "faultCue": "Keep your hips level. Brace your glutes and core."
           }
         ],
         "minJointConfidence": 0.55
@@ -141,11 +141,11 @@
         "expectedWristAccelBand": "low_cyclic"
       },
       "coaching": {
-        "framingCue": "Position yourself sideways to camera in a full floor high plank",
+        "framingCue": "Set up side-on to the camera in a full high plank on the floor.",
         "cues": [
-          "Screw palms into the floor with elbows tracking back at 45 degrees",
-          "Lower chest smoothly until elbows reach 90 degrees, then press to full lockout",
-          "Keep glutes squeezed so hips move as one unit with your shoulders"
+          "Screw your palms into the floor, elbows tracking back at 45 degrees.",
+          "Lower your chest smoothly until your elbows reach 90 degrees, then press to full lockout.",
+          "Keep your glutes squeezed so your hips move as one unit with your shoulders."
         ]
       }
     },
@@ -177,7 +177,7 @@
             "triplet": ["shoulder", "hip", "ankle"],
             "minValidDeg": 160,
             "maxValidDeg": 185,
-            "faultCue": "Hold a rigid plank line — avoid dipping hips at the bottom"
+            "faultCue": "Hold a rigid plank. Don’t let your hips dip at the bottom."
           }
         ],
         "minJointConfidence": 0.55
@@ -191,11 +191,11 @@
         "expectedWristAccelBand": "low_cyclic"
       },
       "coaching": {
-        "framingCue": "Set up sideways to camera with thumbs and index fingers forming a close diamond under your sternum",
+        "framingCue": "Set up side-on to the camera, thumbs and index fingers forming a close diamond under your sternum.",
         "cues": [
-          "Keep elbows tracking close to your ribs on the descent",
-          "Lower chest smoothly toward your hands under full tricep control",
-          "Press up strongly without flaring elbows or sagging at the waist"
+          "Keep your elbows close to your ribs on the way down.",
+          "Lower your chest smoothly toward your hands under full triceps control.",
+          "Press up strongly without flaring your elbows or sagging at the waist."
         ]
       }
     },
@@ -227,7 +227,7 @@
             "triplet": ["shoulder", "hip", "ankle"],
             "minValidDeg": 70,
             "maxValidDeg": 125,
-            "faultCue": "Keep hips stacked high in an inverted V for vertical shoulder load"
+            "faultCue": "Keep your hips stacked high in an inverted V to load your shoulders vertically."
           }
         ],
         "minJointConfidence": 0.55
@@ -241,11 +241,11 @@
         "expectedWristAccelBand": "low_cyclic"
       },
       "coaching": {
-        "framingCue": "Face sideways to camera in an inverted-V pike with full body visible",
+        "framingCue": "Set up side-on to the camera in an inverted-V pike, your whole body in view.",
         "cues": [
-          "Shift weight forward so the top of your head aims ahead of your fingertips",
-          "Lower smoothly with elbows bending back rather than wide to the sides",
-          "Press back up into full shoulder elevation at the top of each rep"
+          "Shift your weight forward so the top of your head aims ahead of your fingertips.",
+          "Lower smoothly, elbows bending back rather than out to the sides.",
+          "Press back up into full shoulder elevation at the top of each rep."
         ]
       }
     },
@@ -277,7 +277,7 @@
             "triplet": ["shoulder", "hip", "knee"],
             "minValidDeg": 110,
             "maxValidDeg": 185,
-            "faultCue": "Avoid excessive swinging — keep torso controlled over the parallettes"
+            "faultCue": "Don’t swing. Keep your torso controlled over the parallettes."
           }
         ],
         "minJointConfidence": 0.55
@@ -291,11 +291,11 @@
         "expectedWristAccelBand": "low_cyclic"
       },
       "coaching": {
-        "framingCue": "Place parallettes sideways to camera with full upper body and hips in frame",
+        "framingCue": "Place the parallettes side-on to the camera, with your upper body and hips in frame.",
         "cues": [
-          "Depress shoulders away from your ears before beginning each descent",
-          "Lower under 2-second control until upper arms reach parallel to the bars",
-          "Press to full elbow lockout while keeping wrists neutral over the grips"
+          "Draw your shoulders down away from your ears before each descent.",
+          "Lower under two-second control until your upper arms are parallel to the bars.",
+          "Press to full elbow lockout, wrists neutral over the grips."
         ]
       }
     },
@@ -327,7 +327,7 @@
             "triplet": ["shoulder", "elbow", "wrist"],
             "minValidDeg": 70,
             "maxValidDeg": 160,
-            "faultCue": "Keep wrists and forearms gliding gently against the wall"
+            "faultCue": "Keep your wrists and forearms gliding gently against the wall."
           }
         ],
         "minJointConfidence": 0.55
@@ -341,11 +341,11 @@
         "expectedWristAccelBand": "low_cyclic"
       },
       "coaching": {
-        "framingCue": "Stand facing the camera with your back, hips, and head lightly touching a flat wall",
+        "framingCue": "Stand facing the camera with your back, hips, and head lightly touching a flat wall.",
         "cues": [
-          "Tuck ribs slightly so your lower back stays calm against the wall",
-          "Slide elbows and backs of hands up into a tall Y, then pull down into a W",
-          "Move slowly and keep your neck relaxed throughout every glide"
+          "Tuck your ribs slightly so your lower back stays calm against the wall.",
+          "Slide your elbows and the backs of your hands up into a tall Y, then pull down into a W.",
+          "Move slowly and keep your neck relaxed through every glide."
         ]
       }
     },
@@ -377,7 +377,7 @@
             "triplet": ["shoulder", "hip", "ankle"],
             "minValidDeg": 160,
             "maxValidDeg": 185,
-            "faultCue": "Stand tall without flaring ribs or arching your lower back"
+            "faultCue": "Stand tall without flaring your ribs or arching your lower back."
           }
         ],
         "minJointConfidence": 0.55
@@ -391,11 +391,11 @@
         "expectedWristAccelBand": "low_cyclic"
       },
       "coaching": {
-        "framingCue": "Stand sideways to camera with full arms and torso visible",
+        "framingCue": "Stand side-on to the camera with your arms and torso in view.",
         "cues": [
-          "Reach both hands straight forward at chest height to protract your shoulder blades",
-          "Drive elbows back past your ribs and squeeze your shoulder blades together for 1 second",
-          "Keep shoulders down away from your ears as you pull"
+          "Reach both hands straight forward at chest height to spread your shoulder blades.",
+          "Drive your elbows back past your ribs and squeeze your shoulder blades together for one second.",
+          "Keep your shoulders down, away from your ears, as you pull."
         ]
       }
     },
@@ -427,7 +427,7 @@
             "triplet": ["shoulder", "hip", "ankle"],
             "minValidDeg": 160,
             "maxValidDeg": 185,
-            "faultCue": "Keep legs and hips grounded — lift through your upper back without overarching"
+            "faultCue": "Keep your legs and hips grounded. Lift through your upper back without overarching."
           }
         ],
         "minJointConfidence": 0.55
@@ -441,11 +441,11 @@
         "expectedWristAccelBand": "low_cyclic"
       },
       "coaching": {
-        "framingCue": "Lie face down on a mat facing the camera with full arm sweep visible",
+        "framingCue": "Lie face down on a mat facing the camera, with your full arm sweep in view.",
         "cues": [
-          "Hover chest slightly with thumbs pointing toward the ceiling",
-          "Sweep smoothly from an overhead Y through a wide T down into a tight W squeeze",
-          "Keep your gaze toward the mat to maintain a neutral neck"
+          "Hover your chest slightly, thumbs pointing toward the ceiling.",
+          "Sweep smoothly from an overhead Y through a wide T down into a tight W squeeze.",
+          "Keep your gaze on the mat to hold a neutral neck."
         ]
       }
     },
@@ -477,7 +477,7 @@
             "triplet": ["shoulder", "hip", "ankle"],
             "minValidDeg": 155,
             "maxValidDeg": 185,
-            "faultCue": "Keep your body straight from heels to shoulders as you row"
+            "faultCue": "Keep your body straight from heels to shoulders as you row."
           }
         ],
         "minJointConfidence": 0.55
@@ -491,11 +491,11 @@
         "expectedWristAccelBand": "low_cyclic"
       },
       "coaching": {
-        "framingCue": "Stand sideways to camera with a sturdy towel gripped around a solid door frame or handles",
+        "framingCue": "Stand side-on to the camera, gripping a sturdy towel looped around a solid door frame or handles.",
         "cues": [
-          "Lean back onto your heels with straight arms and a braced core",
-          "Pull chest toward the doorway by driving elbows close to your sides",
-          "Lower back to straight arms under 2-second control without dropping your hips"
+          "Lean back onto your heels with straight arms and a braced core.",
+          "Pull your chest toward the doorway, driving your elbows close to your sides.",
+          "Return to straight arms under two-second control without dropping your hips."
         ]
       }
     },
@@ -527,7 +527,7 @@
             "triplet": ["shoulder", "hip", "knee"],
             "minValidDeg": 135,
             "maxValidDeg": 185,
-            "faultCue": "Keep ribs tucked and avoid swinging legs as you lower"
+            "faultCue": "Keep your ribs tucked and your legs still as you lower."
           }
         ],
         "minJointConfidence": 0.55
@@ -541,11 +541,11 @@
         "expectedWristAccelBand": "low_cyclic"
       },
       "coaching": {
-        "framingCue": "Angle camera so your doorway pull-up bar, elbows, and torso are visible",
+        "framingCue": "Angle the camera so your doorway pull-up bar, elbows, and torso are in view.",
         "cues": [
-          "Use a sturdy step to start quietly with chin above the bar and shoulders packed down",
-          "Lower yourself smoothly for 3 to 5 full seconds down to a controlled dead hang",
-          "Slide Apple Watch one inch above the wrist bone for cleaner heart-rate tracking"
+          "Use a sturdy step to start quietly, chin above the bar and shoulders packed down.",
+          "Lower yourself smoothly for three to five full seconds into a controlled dead hang.",
+          "Slide your Apple Watch an inch above the wrist bone for cleaner heart-rate tracking."
         ]
       }
     },
@@ -577,7 +577,7 @@
             "triplet": ["shoulder", "hip", "knee"],
             "minValidDeg": 135,
             "maxValidDeg": 185,
-            "faultCue": "Pull smoothly without kipping or swinging your hips"
+            "faultCue": "Pull smoothly without kipping or swinging your hips."
           }
         ],
         "minJointConfidence": 0.55
@@ -591,11 +591,11 @@
         "expectedWristAccelBand": "moderate_cyclic"
       },
       "coaching": {
-        "framingCue": "Frame your pull-up bar and upper body so full hang and top pull are visible",
+        "framingCue": "Frame your pull-up bar and upper body so the full hang and the top of the pull are in view.",
         "cues": [
-          "Initiate every rep by pulling your shoulder blades down before bending your elbows",
-          "Drive elbows toward your pockets until chin clears the bar, then lower with control",
-          "Watch biometrics lead verification if your head rises above the top of the camera frame"
+          "Start every rep by pulling your shoulder blades down before you bend your elbows.",
+          "Drive your elbows toward your pockets until your chin clears the bar, then lower with control.",
+          "If your head rises above the camera frame, your Watch leads verification."
         ]
       }
     },
@@ -627,7 +627,7 @@
             "triplet": ["shoulder", "hip", "knee"],
             "minValidDeg": 60,
             "maxValidDeg": 185,
-            "faultCue": "Keep your chest lifted as you tap the chair"
+            "faultCue": "Keep your chest lifted as you tap the chair."
           }
         ],
         "minJointConfidence": 0.55
@@ -641,11 +641,11 @@
         "expectedWristAccelBand": "low_cyclic"
       },
       "coaching": {
-        "framingCue": "Stand sideways to camera right in front of a stable chair with full legs visible",
+        "framingCue": "Stand side-on to the camera, just in front of a stable chair, with your legs fully in view.",
         "cues": [
-          "Sit hips back gently until you lightly tap the seat without plopping down",
-          "Keep weight balanced across your whole foot and knees tracking over toes",
-          "Stand tall and squeeze glutes softly at the top of each repetition"
+          "Sit hips back gently until you lightly tap the seat.",
+          "Keep your weight across your whole foot, knees tracking over your toes.",
+          "Stand tall and squeeze your glutes softly at the top of each rep."
         ]
       }
     },
@@ -677,7 +677,7 @@
             "triplet": ["shoulder", "hip", "knee"],
             "minValidDeg": 50,
             "maxValidDeg": 185,
-            "faultCue": "Keep your chest proud — avoid collapsing torso forward"
+            "faultCue": "Keep your chest proud. Don’t let your torso fold forward."
           }
         ],
         "minJointConfidence": 0.55
@@ -691,11 +691,11 @@
         "expectedWristAccelBand": "low_cyclic"
       },
       "coaching": {
-        "framingCue": "Stand sideways to camera two steps back so head, hips, knees, and ankles stay in frame",
+        "framingCue": "Stand side-on to the camera, two steps back, so your head, hips, knees, and ankles stay in frame.",
         "cues": [
-          "Set feet shoulder-width apart with toes turned slightly out",
-          "Descend smoothly until thighs reach parallel while keeping heels planted",
-          "Drive through mid-foot to stand completely upright between reps"
+          "Set your feet shoulder-width apart, toes turned slightly out.",
+          "Sit down smoothly until your thighs reach parallel, heels planted.",
+          "Drive through your mid-foot to stand fully upright between reps."
         ]
       }
     },
@@ -727,7 +727,7 @@
             "triplet": ["shoulder", "hip", "knee"],
             "minValidDeg": 70,
             "maxValidDeg": 185,
-            "faultCue": "Stay tall through the torso and drop straight down"
+            "faultCue": "Stay tall through the torso and drop straight down."
           }
         ],
         "minJointConfidence": 0.55
@@ -741,11 +741,11 @@
         "expectedWristAccelBand": "low_cyclic"
       },
       "coaching": {
-        "framingCue": "Take a staggered split stance sideways to the camera with full legs visible",
+        "framingCue": "Take a staggered split stance side-on to the camera, legs fully in view.",
         "cues": [
-          "Lower your back knee straight toward the floor without slamming it down",
-          "Keep most of your weight driving through your front heel and mid-foot",
-          "Switch lead legs halfway through the work interval for balanced volume"
+          "Lower your back knee straight toward the floor without slamming it down.",
+          "Keep most of your weight driving through your front heel and mid-foot.",
+          "Switch lead legs halfway through the work interval for balanced volume."
         ]
       }
     },
@@ -777,7 +777,7 @@
             "triplet": ["shoulder", "hip", "knee"],
             "minValidDeg": 70,
             "maxValidDeg": 185,
-            "faultCue": "Keep torso upright as you step back smoothly"
+            "faultCue": "Keep your torso upright as you step back smoothly."
           }
         ],
         "minJointConfidence": 0.55
@@ -791,11 +791,11 @@
         "expectedWristAccelBand": "moderate_cyclic"
       },
       "coaching": {
-        "framingCue": "Stand sideways to camera with space behind you to step back silently",
+        "framingCue": "Stand side-on to the camera with space behind you to step back silently.",
         "cues": [
-          "Step one foot softly backward and lower until both knees bend near 90 degrees",
-          "Push powerfully through the front leg to return to standing",
-          "Alternate legs smoothly with quiet, controlled foot placement"
+          "Step one foot softly back and lower until both knees bend to about 90 degrees.",
+          "Push powerfully through the front leg to return to standing.",
+          "Alternate legs smoothly with quiet, controlled foot placement."
         ]
       }
     },
@@ -827,7 +827,7 @@
             "triplet": ["shoulder", "hip", "knee"],
             "minValidDeg": 70,
             "maxValidDeg": 185,
-            "faultCue": "Control the descent with a slight forward torso hinge — do not collapse"
+            "faultCue": "Control the descent with a slight forward hinge. Don’t collapse."
           }
         ],
         "minJointConfidence": 0.55
@@ -841,11 +841,11 @@
         "expectedWristAccelBand": "low_cyclic"
       },
       "coaching": {
-        "framingCue": "Stand sideways to camera with your rear laces resting on a sturdy chair or couch behind you",
+        "framingCue": "Stand side-on to the camera, your rear laces resting on a sturdy chair or couch behind you.",
         "cues": [
-          "Keep front foot planted firmly and lower hips straight down under control",
-          "Stop just shy of the floor so tension stays in the front quad and glute",
-          "Drive through the front foot to stand tall; split time evenly between both legs"
+          "Keep your front foot planted and lower your hips straight down under control.",
+          "Stop just shy of the floor so tension stays in the front quad and glute.",
+          "Drive through the front foot to stand tall. Split the time evenly between legs."
         ]
       }
     },
@@ -877,7 +877,7 @@
             "triplet": ["hip", "knee", "ankle"],
             "minValidDeg": 145,
             "maxValidDeg": 185,
-            "faultCue": "Keep a slight soft bend in your knees rather than squatting down"
+            "faultCue": "Keep a slight, soft bend in your knees rather than squatting down."
           }
         ],
         "minJointConfidence": 0.55
@@ -891,11 +891,11 @@
         "expectedWristAccelBand": "minimal"
       },
       "coaching": {
-        "framingCue": "Stand sideways to camera with hands resting on your hip creases",
+        "framingCue": "Stand side-on to the camera with your hands resting on your hip creases.",
         "cues": [
-          "Unlock your knees slightly and push your hips straight back toward the wall behind you",
-          "Keep a long, neutral spine until you feel a gentle hamstring stretch",
-          "Drive hips forward to stand upright and squeeze glutes gently at the top"
+          "Unlock your knees slightly and push your hips straight back toward the wall behind you.",
+          "Keep a long, neutral spine until you feel a gentle hamstring stretch.",
+          "Drive your hips forward to stand upright, and squeeze your glutes gently at the top."
         ]
       }
     },
@@ -927,7 +927,7 @@
             "triplet": ["hip", "knee", "ankle"],
             "minValidDeg": 60,
             "maxValidDeg": 125,
-            "faultCue": "Keep heels close enough that shins stay roughly vertical at the top"
+            "faultCue": "Keep your heels close enough that your shins stay roughly vertical at the top."
           }
         ],
         "minJointConfidence": 0.55
@@ -941,11 +941,11 @@
         "expectedWristAccelBand": "minimal"
       },
       "coaching": {
-        "framingCue": "Lie on your back sideways to camera with knees bent and feet flat on a mat",
+        "framingCue": "Lie on your back, side-on to the camera, knees bent and feet flat on a mat.",
         "cues": [
-          "Exhale and drive through your heels to lift hips into a straight line with shoulders and knees",
-          "Pause for 1 second at the top squeezing glutes without overarching your ribs",
-          "Lower hips slowly back to the mat under full control"
+          "Exhale and drive through your heels to lift your hips into a straight line with your shoulders and knees.",
+          "Pause for one second at the top and squeeze your glutes without overarching.",
+          "Lower your hips slowly back to the mat under full control."
         ]
       }
     },
@@ -977,7 +977,7 @@
             "triplet": ["hip", "knee", "ankle"],
             "minValidDeg": 55,
             "maxValidDeg": 130,
-            "faultCue": "Keep your marching knee bent near 90 degrees and avoid letting hips drop"
+            "faultCue": "Keep your marching knee bent near 90 degrees. Don’t let your hips drop."
           }
         ],
         "minJointConfidence": 0.55
@@ -991,11 +991,11 @@
         "expectedWristAccelBand": "minimal"
       },
       "coaching": {
-        "framingCue": "Lie on your back sideways to camera on a mat with hips raised into a bridge",
+        "framingCue": "Lie on your back on a mat, side-on to the camera, hips raised into a bridge.",
         "cues": [
-          "Lock hips high in a bridge position before lifting one foot off the floor",
-          "Draw one knee slowly toward hip level, set it back down silently, and alternate",
-          "Keep your pelvis level without twisting or letting your hips sink"
+          "Lock your hips high in a bridge before lifting one foot off the floor.",
+          "Draw one knee slowly toward hip level, set it back down silently, and alternate.",
+          "Keep your pelvis level without twisting or letting your hips sink."
         ]
       }
     },
@@ -1027,7 +1027,7 @@
             "triplet": ["hip", "knee", "ankle"],
             "minValidDeg": 60,
             "maxValidDeg": 125,
-            "faultCue": "Drive through your planted heel and squeeze glutes at lockout"
+            "faultCue": "Drive through your planted heel and squeeze your glutes at lockout."
           }
         ],
         "minJointConfidence": 0.55
@@ -1041,11 +1041,11 @@
         "expectedWristAccelBand": "minimal"
       },
       "coaching": {
-        "framingCue": "Lie sideways to camera on a mat with one foot planted and the opposite leg lifted",
+        "framingCue": "Lie side-on to the camera on a mat, one foot planted and the other leg lifted.",
         "cues": [
-          "Drive through the planted heel to lift hips into full single-leg extension",
-          "Keep both hip bones level rather than letting the unweighted side drop",
-          "Lower smoothly and switch legs halfway through the interval"
+          "Drive through the planted heel to lift your hips into full single-leg extension.",
+          "Keep both hip bones level rather than letting the unweighted side drop.",
+          "Lower smoothly and switch legs halfway through the interval."
         ]
       }
     },
@@ -1077,7 +1077,7 @@
             "triplet": ["hip", "shoulder", "wrist"],
             "minValidDeg": 65,
             "maxValidDeg": 185,
-            "faultCue": "Press your lower back gently into the floor as opposite arm and leg extend"
+            "faultCue": "Press your lower back gently into the floor as the opposite arm and leg extend."
           }
         ],
         "minJointConfidence": 0.55
@@ -1091,11 +1091,11 @@
         "expectedWristAccelBand": "low_cyclic"
       },
       "coaching": {
-        "framingCue": "Lie on your back sideways to camera with arms reaching straight up and knees bent at 90 degrees",
+        "framingCue": "Lie on your back, side-on to the camera, arms reaching straight up and knees bent at 90 degrees.",
         "cues": [
-          "Flatten your lower back gently into the mat before moving a limb",
-          "Exhale slowly while extending opposite arm overhead and heel toward the floor",
-          "Draw smoothly back to tabletop without letting your ribs flare"
+          "Flatten your lower back gently into the mat before moving a limb.",
+          "Exhale slowly as you extend one arm overhead and the opposite heel toward the floor.",
+          "Return smoothly to tabletop without letting your ribs flare."
         ]
       }
     },
@@ -1124,7 +1124,7 @@
             "triplet": ["hip", "knee", "ankle"],
             "minValidDeg": 155,
             "maxValidDeg": 185,
-            "faultCue": "Reach your back heel straight behind you without overarching your lower back"
+            "faultCue": "Reach your back heel straight behind you without overarching your lower back."
           }
         ],
         "minJointConfidence": 0.55
@@ -1138,11 +1138,11 @@
         "expectedWristAccelBand": "minimal"
       },
       "coaching": {
-        "framingCue": "Position yourself on hands and knees sideways to camera on a mat",
+        "framingCue": "Get on your hands and knees on a mat, side-on to the camera.",
         "cues": [
-          "Extend one arm straight ahead and the opposite leg straight back into one level line",
-          "Brace your abdomen as if balancing a glass of water on your lower back",
-          "Hold steady with slow nasal breathing and switch sides halfway through"
+          "Extend one arm straight ahead and the opposite leg straight back into one level line.",
+          "Brace your abdomen as if balancing a glass of water on your lower back.",
+          "Hold steady with slow nasal breathing and switch sides halfway through."
         ]
       }
     },
@@ -1171,7 +1171,7 @@
             "triplet": ["shoulder", "elbow", "wrist"],
             "minValidDeg": 70,
             "maxValidDeg": 115,
-            "faultCue": "Stack shoulders directly over elbows and brace glutes"
+            "faultCue": "Stack your shoulders directly over your elbows and brace your glutes."
           }
         ],
         "minJointConfidence": 0.55
@@ -1185,11 +1185,11 @@
         "expectedWristAccelBand": "minimal"
       },
       "coaching": {
-        "framingCue": "Set up sideways to camera on your forearms with shoulders, hips, and ankles fully visible",
+        "framingCue": "Set up side-on to the camera on your forearms, with shoulders, hips, and ankles fully in view.",
         "cues": [
-          "Tuck your tailbone slightly and squeeze glutes to hold a crisp straight line",
-          "Push forearms firmly into the mat so your upper back stays broad and active",
-          "Breathe steadily — valid hold time pauses if hips sag or pike out of alignment"
+          "Tuck your tailbone slightly and squeeze your glutes to hold a crisp, straight line.",
+          "Push your forearms firmly into the mat so your upper back stays broad and active.",
+          "Breathe steadily. The hold timer pauses if your hips sag or pike."
         ]
       }
     },
@@ -1218,7 +1218,7 @@
             "triplet": ["hip", "knee", "ankle"],
             "minValidDeg": 155,
             "maxValidDeg": 185,
-            "faultCue": "Keep legs straight and glue your lower back firmly to the mat"
+            "faultCue": "Keep your legs straight and your lower back glued to the mat."
           }
         ],
         "minJointConfidence": 0.55
@@ -1232,11 +1232,11 @@
         "expectedWristAccelBand": "minimal"
       },
       "coaching": {
-        "framingCue": "Lie on your back sideways to camera on a mat with full body length visible",
+        "framingCue": "Lie on your back on a mat, side-on to the camera, with your whole body in view.",
         "cues": [
-          "Press your lower back completely flat into the mat with zero daylight underneath",
-          "Lift shoulder blades and straight legs a few inches off the floor into a shallow curve",
-          "Raise legs slightly higher if your lower back begins to arch"
+          "Press your lower back flat into the mat, with no daylight underneath.",
+          "Lift your shoulder blades and straight legs a few inches off the floor into a shallow curve.",
+          "Raise your legs slightly higher if your lower back starts to arch."
         ]
       }
     },
@@ -1265,7 +1265,7 @@
             "triplet": ["hip", "knee", "ankle"],
             "minValidDeg": 155,
             "maxValidDeg": 185,
-            "faultCue": "Lift your bottom hip high and keep your legs straight"
+            "faultCue": "Lift your bottom hip high and keep your legs straight."
           }
         ],
         "minJointConfidence": 0.55
@@ -1279,11 +1279,11 @@
         "expectedWristAccelBand": "minimal"
       },
       "coaching": {
-        "framingCue": "Face the camera on one forearm with ankles stacked and full side body visible",
+        "framingCue": "Face the camera on one forearm, ankles stacked, with your whole side in view.",
         "cues": [
-          "Stack your supporting elbow directly beneath your shoulder and lift hips into a crisp line",
-          "Keep top shoulder and hip stacked vertically without rolling forward",
-          "Hold steady and switch sides at the halfway cue"
+          "Stack your supporting elbow directly beneath your shoulder and lift your hips into a crisp line.",
+          "Keep your top shoulder and hip stacked without rolling forward.",
+          "Hold steady and switch sides at the halfway cue."
         ]
       }
     },
@@ -1312,7 +1312,7 @@
             "triplet": ["shoulder", "elbow", "wrist"],
             "minValidDeg": 160,
             "maxValidDeg": 185,
-            "faultCue": "Push shoulders down and keep elbows locked straight on the parallettes"
+            "faultCue": "Push your shoulders down and keep your elbows locked straight on the parallettes."
           }
         ],
         "minJointConfidence": 0.55
@@ -1326,11 +1326,11 @@
         "expectedWristAccelBand": "minimal"
       },
       "coaching": {
-        "framingCue": "Set parallettes sideways to camera so arms, suspended hips, and extended legs are visible",
+        "framingCue": "Set the parallettes side-on to the camera so your arms, hips, and extended legs are in view.",
         "cues": [
-          "Press tall through straight arms, actively driving shoulders down away from your ears",
-          "Lift hips clear of the floor and extend legs forward into a clean 90-degree L-shape",
-          "Point toes and breathe in short, braced cycles while maintaining lockout"
+          "Press tall through straight arms, driving your shoulders down away from your ears.",
+          "Lift your hips clear of the floor and extend your legs forward into a clean 90-degree L.",
+          "Point your toes and breathe in short, braced cycles while holding lockout."
         ]
       }
     },
@@ -1359,7 +1359,7 @@
             "triplet": ["shoulder", "hip", "ankle"],
             "minValidDeg": 105,
             "maxValidDeg": 185,
-            "faultCue": "Keep your posture tall and roll shoulders smoothly back"
+            "faultCue": "Keep your posture tall and roll your shoulders smoothly back."
           }
         ],
         "minJointConfidence": 0.55
@@ -1373,11 +1373,11 @@
         "expectedWristAccelBand": "low_cyclic"
       },
       "coaching": {
-        "framingCue": "Stand facing or angled to the camera with full torso and legs in view",
+        "framingCue": "Stand facing or angled to the camera, with your torso and legs in view.",
         "cues": [
-          "March softly on the spot, landing quietly on the balls of your feet",
-          "Draw slow, wide backward circles with both shoulders to unwind desk tension",
-          "Keep breathing smooth and rhythmic for the full posture reset"
+          "March softly on the spot, landing quietly on the balls of your feet.",
+          "Draw slow, wide backward circles with both shoulders to unwind desk tension.",
+          "Keep your breathing smooth and rhythmic through the whole reset."
         ]
       }
     },
@@ -1406,7 +1406,7 @@
             "triplet": ["shoulder", "elbow", "wrist"],
             "minValidDeg": 125,
             "maxValidDeg": 185,
-            "faultCue": "Sweep arms smoothly overhead with soft silent foot steps"
+            "faultCue": "Sweep your arms smoothly overhead with soft, silent steps."
           }
         ],
         "minJointConfidence": 0.55
@@ -1420,11 +1420,11 @@
         "expectedWristAccelBand": "moderate_cyclic"
       },
       "coaching": {
-        "framingCue": "Stand facing the camera with room to sweep both arms overhead and step side to side",
+        "framingCue": "Stand facing the camera with room to sweep both arms overhead and step side to side.",
         "cues": [
-          "Step one foot quietly out to the side while raising both arms smoothly overhead",
-          "Bring foot and arms back together cleanly, then alternate to the opposite side",
-          "Keep impact near zero while maintaining a brisk, upbeat rhythm"
+          "Step one foot quietly out to the side while raising both arms smoothly overhead.",
+          "Bring your foot and arms back together cleanly, then switch to the other side.",
+          "Keep the impact near zero while you hold a brisk, upbeat rhythm."
         ]
       }
     },
@@ -1453,7 +1453,7 @@
             "triplet": ["hip", "knee", "ankle"],
             "minValidDeg": 50,
             "maxValidDeg": 185,
-            "faultCue": "Drive knees to hip height and land silently on the midfoot"
+            "faultCue": "Drive your knees to hip height and land silently on your midfoot."
           }
         ],
         "minJointConfidence": 0.55
@@ -1467,11 +1467,11 @@
         "expectedWristAccelBand": "moderate_cyclic"
       },
       "coaching": {
-        "framingCue": "Stand sideways to camera so knee lift height and opposite arm swing are clearly visible",
+        "framingCue": "Stand side-on to the camera so your knee lift and arm swing are clearly in view.",
         "cues": [
-          "Drive alternating knees briskly up to hip level while pumping opposite arms",
-          "Place each foot down softly with zero stomping or floor vibration",
-          "Stay tall through the ribs instead of leaning backward as you lift"
+          "Drive alternating knees briskly up to hip level while pumping the opposite arm.",
+          "Place each foot down softly, with no stomping or floor vibration.",
+          "Stay tall through your ribs instead of leaning back as you lift."
         ]
       }
     },
@@ -1503,7 +1503,7 @@
             "triplet": ["shoulder", "hip", "knee"],
             "minValidDeg": 55,
             "maxValidDeg": 185,
-            "faultCue": "Keep chest tall on the squat and reach fingertips high overhead"
+            "faultCue": "Keep your chest tall in the squat and reach your fingertips high overhead."
           }
         ],
         "minJointConfidence": 0.55
@@ -1517,11 +1517,11 @@
         "expectedWristAccelBand": "moderate_cyclic"
       },
       "coaching": {
-        "framingCue": "Stand sideways to camera with overhead reach and full squat depth inside the frame",
+        "framingCue": "Stand side-on to the camera with your overhead reach and full squat depth inside the frame.",
         "cues": [
-          "Drop smoothly into a controlled bodyweight squat with hands reaching toward the floor",
-          "Stand up cleanly and extend both arms high overhead to open your chest and hips",
-          "Flow from rep to rep at an energizing, apartment-quiet tempo"
+          "Drop smoothly into a controlled squat, hands reaching toward the floor.",
+          "Stand up cleanly and extend both arms high overhead to open your chest and hips.",
+          "Flow from rep to rep at an energizing, apartment-quiet tempo."
         ]
       }
     },
@@ -1550,7 +1550,7 @@
             "triplet": ["shoulder", "elbow", "wrist"],
             "minValidDeg": 150,
             "maxValidDeg": 185,
-            "faultCue": "Stack shoulders over wrists with arms strong and straight"
+            "faultCue": "Stack your shoulders over your wrists, arms strong and straight."
           }
         ],
         "minJointConfidence": 0.55
@@ -1564,11 +1564,11 @@
         "expectedWristAccelBand": "high_cyclic"
       },
       "coaching": {
-        "framingCue": "Set up sideways to camera in a floor high plank with shoulders, hips, and knees in frame",
+        "framingCue": "Set up side-on to the camera in a high plank, with shoulders, hips, and knees in frame.",
         "cues": [
-          "Drive alternating knees silently toward your chest without bouncing your hips",
-          "Touch toes back softly so downstairs neighbors hear nothing",
-          "Keep shoulders stacked over wrists and core braced throughout the cadence"
+          "Drive alternating knees silently toward your chest without bouncing your hips.",
+          "Touch your toes back softly so the neighbors downstairs hear nothing.",
+          "Keep your shoulders over your wrists and your core braced throughout."
         ]
       }
     }

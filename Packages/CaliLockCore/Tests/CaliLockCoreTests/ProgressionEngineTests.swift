@@ -489,6 +489,33 @@ struct ProgressionEngineTests {
 
     // MARK: - 4. Stage 3 → 4 Tendon Prep & Optional Gear Gate
 
+    @Test("A timer-run anchor (no form check) stays out of the Stage 2 form gate; old logs count as measured")
+    func unmeasuredAnchorSkipsFormGate() throws {
+        let calendar = try Self.makeUTCCalendar()
+        let start = try Self.makeDate(2026, 1, 5, hour: 9, minute: 0, calendar: calendar)
+        var history: [SessionLogEntry] = []
+        for day in 0..<10 {
+            let date = try #require(calendar.date(byAdding: .day, value: day, to: start))
+            history.append(SessionLogEntry(
+                date: date, kind: .anchor, stageAtSession: .momentum, exerciseIds: ["pushup_incline_t2"],
+                patternsWorked: [.push], durationSeconds: 600,
+                averageFormScore: day == 9 ? 0 : 0.88, formMeasured: day != 9, averageFusedScore: 0.82
+            ))
+        }
+        let evalDate = try #require(calendar.date(byAdding: .day, value: 10, to: start))
+        let profile = UserProgressionProfile(currentStage: .momentum, startedAt: start, history: history)
+        let readiness = ProgressionEngine().evaluateReadiness(for: profile, asOf: evalDate, calendar: calendar)
+        #expect(abs(readiness.rollingAverageFormScore - 0.88) < 1e-9)
+        #expect(!readiness.unmetCriteria.contains { $0.contains("form score") })
+
+        var json = try #require(String(data: JSONEncoder().encode(history[0]), encoding: .utf8))
+        json = json.replacingOccurrences(of: "\"formMeasured\":true,", with: "")
+            .replacingOccurrences(of: ",\"formMeasured\":true", with: "")
+        #expect(!json.contains("formMeasured"))
+        let decoded = try JSONDecoder().decode(SessionLogEntry.self, from: Data(json.utf8))
+        #expect(decoded.formMeasured == nil)
+    }
+
     @Test("Tendon-prep gate blocks Stage 4 & optional gear until Week 6 (42 days) and honors gear toggles")
     func tendonPrepAndOptionalGearGate() throws {
         let calendar = try Self.makeUTCCalendar()

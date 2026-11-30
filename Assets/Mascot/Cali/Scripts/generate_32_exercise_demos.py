@@ -6,13 +6,18 @@ Loads `Assets/Mascot/Cali/CaliMascot.blend` READ-ONLY (never overwrites it), bui
 matte-charcoal architectural props in-memory (wall push-up monolith, high dip parallettes,
 low L-sit parallettes, doorway pull-up bar frame, dynamic doorway towel strap, Bulgarian box,
 compact exercise mat), animates all 32 CalisthenicsCatalog.json exercises + `victory_celebrate`
-with biomechanically accurate poses matching each exercise's `visionSpec`, renders Cycles CPU +
-OpenImageDenoise + AgX + eye Fog Glow on transparent shadow-catcher composited cleanly onto
-Direction C's exact `#0B0B0A` background, and encodes lean 16 FPS H.264 looping MP4s + hero PNGs
-into `Apps/CaliLockMac/Resources/Mascot/Demos/`.
+with biomechanically accurate poses matching each exercise's `visionSpec`, and renders Cycles CPU +
+OpenImageDenoise + AgX + eye Fog Glow on a transparent film with a shadow-catcher floor.
+
+Output: raw straight-alpha RGBA frames only, kept (gitignored) in
+`Assets/Mascot/Cali/Renders/frames/raw_rgba_demos/<id>/raw_NN.png`. This script no longer composites onto
+`#0B0B0A` nor encodes anything into `Apps/CaliLockMac/Resources/Mascot/Demos/`: CALI is composited by
+Core Animation on the app's own ground, so the shipped clips are HEVC-with-alpha `.mov` loops + frame-0 alpha
+PNG posters produced from these raw frames by `encode_alpha_demos.swift` (never ffmpeg: its colour tags break
+HEVC-alpha decode or shift colours). Each run prints the exact encode command.
 
 Usage:
-  # 1) Fast hero-stills pass across 2 parallel Blender workers:
+  # 1) Fast hero-stills pass (raw hero frame per exercise, for review) across 2 parallel Blender workers:
   /Applications/Blender.app/Contents/MacOS/Blender --background Assets/Mascot/Cali/CaliMascot.blend \
       --threads 4 --python Assets/Mascot/Cali/Scripts/generate_32_exercise_demos.py -- --mode stills --batch 1/2
   /Applications/Blender.app/Contents/MacOS/Blender --background Assets/Mascot/Cali/CaliMascot.blend \
@@ -21,19 +26,27 @@ Usage:
   # 2) Assemble 33-tile labeled contact sheet (pure Python + PIL, no Blender required):
   python3 Assets/Mascot/Cali/Scripts/generate_32_exercise_demos.py --mode contact_sheet
 
-  # 3) Full 33-exercise looping MP4 render across 2 parallel Blender workers:
+  # 3) Full 33-exercise raw RGBA frame render across 2 parallel Blender workers
+  #    (--reuse-hero skips frames whose raw_NN.png already exists):
   /Applications/Blender.app/Contents/MacOS/Blender --background Assets/Mascot/Cali/CaliMascot.blend \
       --threads 4 --python Assets/Mascot/Cali/Scripts/generate_32_exercise_demos.py -- --mode videos --batch 1/2 --reuse-hero
   /Applications/Blender.app/Contents/MacOS/Blender --background Assets/Mascot/Cali/CaliMascot.blend \
       --threads 4 --python Assets/Mascot/Cali/Scripts/generate_32_exercise_demos.py -- --mode videos --batch 2/2 --reuse-hero
+
+  # 4) Encode the shipped HEVC-with-alpha .mov clips + frame-0 alpha posters (about 10 s, no Blender); the encoder
+  #    then recompresses the posters losslessly with `--mode optimize_posters`:
+  mkdir -p "$TMPDIR/cali_encode" && \
+  swiftc -O -parse-as-library -o "$TMPDIR/cali_encode/encode_alpha_demos" Assets/Mascot/Cali/Scripts/encode_alpha_demos.swift && \
+  "$TMPDIR/cali_encode/encode_alpha_demos" Assets/Mascot/Cali/Renders/frames/raw_rgba_demos \
+      Apps/CaliLockMac/Resources/Mascot/Demos 0.55 0.75
+
+  # 5) Re-measure the stage metadata the app reads (Resources/Mascot/demo_metadata.json): see measure_demo_metadata.swift.
 """
 
 import argparse
 import json
 import math
 import os
-import shutil
-import subprocess
 import sys
 import time
 
@@ -46,10 +59,12 @@ CATALOG_PATH = os.path.join(
 DEMOS_DIR = os.path.join(REPO_ROOT, "Apps", "CaliLockMac", "Resources", "Mascot", "Demos")
 RENDERS_DIR = os.path.join(CALI_ROOT, "Renders")
 CONTACT_SHEET_PATH = os.path.join(RENDERS_DIR, "demos_contact_sheet.png")
-TEMP_ROOT = "/tmp/cali_32_demos"
-FFMPEG_BIN = "/opt/homebrew/bin/ffmpeg"
-
-BG_RGB = (11, 11, 10)  # Exact Direction C #0B0B0A
+# Preserved raw RGBA frames (gitignored): the only input of encode_alpha_demos.swift.
+TEMP_ROOT = os.path.join(RENDERS_DIR, "frames", "raw_rgba_demos")
+ENCODE_ALPHA_SCRIPT = os.path.join(SCRIPT_DIR, "encode_alpha_demos.swift")
+# Clip list and playback loops, shared with encode_alpha_demos.swift and measure_demo_metadata.swift.
+with open(os.path.join(SCRIPT_DIR, "demo_clips.json")) as _f:
+    DEMO_CLIPS = json.load(_f)
 RES_PX = 600
 FPS = 16
 
@@ -59,127 +74,40 @@ os.makedirs(TEMP_ROOT, exist_ok=True)
 
 
 # ---------------------------------------------------------------------------
-# Standalone Helpers (PIL compositing, ffmpeg encoding, Contact Sheet)
+# Standalone Helpers (encode command, poster optimizer, Contact Sheet)
 # ---------------------------------------------------------------------------
-def composite_rgba_to_bg(raw_rgba_path, out_rgb_path, feather_px=30):
-    """
-    Composite a Cycles transparent-film + shadow-catcher RGBA frame cleanly onto exact #0B0B0A
-    with a gentle outer-edge alpha feather so floor shadows vanish before reaching frame borders.
-    Works inside Blender (numpy + bpy.data.images) OR standalone Python (PIL + numpy).
-    """
-    try:
-        from PIL import Image
-        import numpy as np
-
-        im = Image.open(raw_rgba_path).convert("RGBA")
-        arr = np.asarray(im, dtype=np.float32)
-        h, w, _ = arr.shape
-
-        if feather_px > 0:
-            ys = np.arange(h, dtype=np.float32)
-            xs = np.arange(w, dtype=np.float32)
-            fy = np.minimum(np.clip(ys / feather_px, 0.0, 1.0), np.clip((h - 1 - ys) / feather_px, 0.0, 1.0))
-            fx = np.minimum(np.clip(xs / feather_px, 0.0, 1.0), np.clip((w - 1 - xs) / feather_px, 0.0, 1.0))
-            # Smoothstep fade
-            fy = fy * fy * (3.0 - 2.0 * fy)
-            fx = fx * fx * (3.0 - 2.0 * fx)
-            mask = np.outer(fy, fx)
-            arr[:, :, 3] *= mask
-
-        alpha = arr[:, :, 3:4] / 255.0
-        bg = np.array(BG_RGB, dtype=np.float32).reshape(1, 1, 3)
-        comp = arr[:, :, :3] * alpha + bg * (1.0 - alpha)
-        out_u8 = np.clip(np.rint(comp), 0, 255).astype(np.uint8)
-        Image.fromarray(out_u8, mode="RGB").save(out_rgb_path, "PNG", optimize=True)
-        return
-    except ImportError:
-        pass
-
-    # Fallback inside Blender's bundled Python (no PIL, uses bpy.data.images + numpy)
-    import bpy
-    import numpy as np
-
-    img = bpy.data.images.load(raw_rgba_path, check_existing=False)
-    img.colorspace_settings.name = "Non-Color"
-    try:
-        w, h = img.size[0], img.size[1]
-        pix = np.empty(w * h * 4, dtype=np.float32)
-        img.pixels.foreach_get(pix)
-        arr = pix.reshape((h, w, 4))
-
-        if feather_px > 0:
-            ys = np.arange(h, dtype=np.float32)
-            xs = np.arange(w, dtype=np.float32)
-            fy = np.minimum(np.clip(ys / feather_px, 0.0, 1.0), np.clip((h - 1 - ys) / feather_px, 0.0, 1.0))
-            fx = np.minimum(np.clip(xs / feather_px, 0.0, 1.0), np.clip((w - 1 - xs) / feather_px, 0.0, 1.0))
-            fy = fy * fy * (3.0 - 2.0 * fy)
-            fx = fx * fx * (3.0 - 2.0 * fx)
-            arr[:, :, 3] *= np.outer(fy, fx)
-
-        alpha = arr[:, :, 3:4]
-        bg = np.array([c / 255.0 for c in BG_RGB], dtype=np.float32).reshape(1, 1, 3)
-        comp = np.clip(arr[:, :, :3] * alpha + bg * (1.0 - alpha), 0.0, 1.0)
-        out_arr = np.ones((h, w, 4), dtype=np.float32)
-        out_arr[:, :, :3] = comp
-
-        out_img = bpy.data.images.new("_tmp_comp", width=w, height=h, alpha=False, float_buffer=False)
-        out_img.colorspace_settings.name = "Non-Color"
-        out_img.pixels.foreach_set(out_arr.ravel())
-        out_img.filepath_raw = out_rgb_path
-        out_img.file_format = "PNG"
-
-        # Save raw Non-Color sRGB bytes without re-applying AgX view transform!
-        scene = bpy.context.scene
-        old_vt = scene.view_settings.view_transform
-        old_look = scene.view_settings.look
-        old_exp = scene.view_settings.exposure
-        old_cm = scene.render.image_settings.color_mode
-        try:
-            scene.view_settings.view_transform = "Standard"
-            scene.view_settings.look = "None"
-            scene.view_settings.exposure = 0.0
-            scene.render.image_settings.color_mode = "RGB"
-            out_img.save_render(out_rgb_path, scene=scene)
-        finally:
-            scene.view_settings.view_transform = old_vt
-            scene.view_settings.look = old_look
-            scene.view_settings.exposure = old_exp
-            scene.render.image_settings.color_mode = old_cm
-            bpy.data.images.remove(out_img)
-    finally:
-        bpy.data.images.remove(img)
+def encode_alpha_demos_command():
+    """Shell command that turns TEMP_ROOT's raw frames into the shipped HEVC-with-alpha .mov + alpha PNG posters."""
+    binary = '"$TMPDIR/cali_encode/encode_alpha_demos"'
+    return (
+        f'mkdir -p "$TMPDIR/cali_encode" && '
+        f'swiftc -O -parse-as-library -o {binary} "{ENCODE_ALPHA_SCRIPT}" && '
+        f'{binary} "{TEMP_ROOT}" "{DEMOS_DIR}" 0.55 0.75'
+    )
 
 
-def encode_mp4_from_sequence(frame_paths, out_mp4_path, fps=FPS, crf=22):
-    """Encode an ordered list of RGB PNG frame paths into a lean, color-accurate H.264 MP4 loop."""
-    seq_dir = os.path.join(os.path.dirname(frame_paths[0]), "_seq")
-    if os.path.exists(seq_dir):
-        shutil.rmtree(seq_dir)
-    os.makedirs(seq_dir, exist_ok=True)
+def optimize_posters(paths):
+    """Losslessly recompresses poster PNGs (ImageIO's deflate is ~25 % larger). Keeps the sRGB chunk, drops the
+    Exif block, and only replaces a file when the re-decoded pixels are byte-identical."""
+    import io
+    from PIL import Image, PngImagePlugin
 
-    for idx, src in enumerate(frame_paths, start=1):
-        dst = os.path.join(seq_dir, f"seq_{idx:03d}.png")
-        os.symlink(os.path.abspath(src), dst)
-
-    cmd = [
-        FFMPEG_BIN, "-y",
-        "-framerate", str(fps),
-        "-i", os.path.join(seq_dir, "seq_%03d.png"),
-        "-vf", "scale=out_color_matrix=bt709:out_range=tv,format=yuv420p",
-        "-c:v", "libx264",
-        "-pix_fmt", "yuv420p",
-        "-profile:v", "high",
-        "-crf", str(crf),
-        "-preset", "slow",
-        "-colorspace", "bt709",
-        "-color_primaries", "bt709",
-        "-color_trc", "iec61966-2-1",
-        "-color_range", "tv",
-        "-movflags", "+faststart",
-        out_mp4_path,
-    ]
-    subprocess.run(cmd, check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-    shutil.rmtree(seq_dir, ignore_errors=True)
+    for path in paths:
+        with Image.open(path) as im:
+            im.load()
+            info = PngImagePlugin.PngInfo()
+            if "srgb" in im.info:
+                info.add(b"sRGB", bytes([im.info["srgb"]]))
+            out = io.BytesIO()
+            im.save(out, "PNG", optimize=True, pnginfo=info)
+            with Image.open(io.BytesIO(out.getvalue())) as check:
+                if check.mode != im.mode or check.tobytes() != im.tobytes():
+                    raise SystemExit(f"{path}: recompressed pixels differ")
+        before = os.path.getsize(path)
+        if len(out.getvalue()) < before:
+            with open(path, "wb") as f:
+                f.write(out.getvalue())
+        print(f"{os.path.basename(path)}: {before // 1024} KB -> {os.path.getsize(path) // 1024} KB")
 
 
 def build_contact_sheet():
@@ -222,11 +150,17 @@ def build_contact_sheet():
     canvas = Image.new("RGB", (W, H), BG)
     draw = ImageDraw.Draw(canvas)
 
+    def poster_on_bg(path, size):
+        """Alpha posters (frame 0, transparent ground) flattened onto the sheet's ground for display."""
+        im = Image.open(path).convert("RGBA")
+        flat = Image.alpha_composite(Image.new("RGBA", im.size, BG + (255,)), im).convert("RGB")
+        return flat.resize((size, size), Image.Resampling.LANCZOS)
+
     # Header
     draw.text((pad + 8, 28), "CALI 3D · ALL 32 CALISTHENICS EXERCISES + VICTORY", font=f_title, fill=BONE)
     draw.text(
         (pad + 8, 84),
-        "BLENDER 5.3 CYCLES + OIDN + AgX  ·  600x600 SEAMLESS #0B0B0A  ·  16 FPS H.264 LOOPS",
+        "BLENDER 5.3 CYCLES + OIDN + AgX  ·  600x600 ALPHA  ·  16 FPS HEVC-WITH-ALPHA LOOPS",
         font=f_sub,
         fill=DIM1,
     )
@@ -237,16 +171,16 @@ def build_contact_sheet():
     vic_x = W - pad - 340
     draw.rounded_rectangle([vic_x, 16, W - pad, 130], radius=6, fill=SURF, outline=LINE, width=1)
     if os.path.exists(vic_png):
-        vim = Image.open(vic_png).convert("RGB").resize((104, 104), Image.Resampling.LANCZOS)
+        vim = poster_on_bg(vic_png, 104)
         canvas.paste(vim, (vic_x + 6, 21))
     draw.text((vic_x + 120, 28), "33", font=f_idx, fill=VOLT)
     draw.text((vic_x + 146, 30), "Victory Celebrate", font=f_name, fill=BONE)
     draw.text((vic_x + 120, 56), "victory_celebrate", font=f_id, fill=DIM1)
     draw.text((vic_x + 120, 76), "FRONT · HAPPY EYES", font=f_meta, fill=VOLT)
-    vic_mp4 = os.path.join(DEMOS_DIR, "victory_celebrate.mp4")
-    if os.path.exists(vic_mp4):
-        kb = os.path.getsize(vic_mp4) / 1024.0
-        draw.text((vic_x + 120, 96), f"MP4 {kb:.0f} KB", font=f_id, fill=DIM2)
+    vic_mov = os.path.join(DEMOS_DIR, "victory_celebrate.mov")
+    if os.path.exists(vic_mov):
+        kb = os.path.getsize(vic_mov) / 1024.0
+        draw.text((vic_x + 120, 96), f"MOV {kb:.0f} KB", font=f_id, fill=DIM2)
 
     pattern_colors = {
         "push": (212, 240, 76),
@@ -268,7 +202,7 @@ def build_contact_sheet():
 
         png_path = os.path.join(DEMOS_DIR, f"{ex['id']}.png")
         if os.path.exists(png_path):
-            im = Image.open(png_path).convert("RGB").resize((img_sz, img_sz), Image.Resampling.LANCZOS)
+            im = poster_on_bg(png_path, img_sz)
             canvas.paste(im, (x0 + 10, y0 + 8))
         else:
             draw.rectangle([x0 + 10, y0 + 8, x0 + 10 + img_sz, y0 + 8 + img_sz], fill=(35, 16, 16))
@@ -291,9 +225,9 @@ def build_contact_sheet():
         meta = f"{pat_lbl} · T{ex['tier']} · {view_lbl}"
         draw.text((x0 + 12, cy + 41), meta, font=f_meta, fill=pcol)
 
-        mp4_path = os.path.join(DEMOS_DIR, f"{ex['id']}.mp4")
-        if os.path.exists(mp4_path):
-            kb = os.path.getsize(mp4_path) / 1024.0
+        mov_path = os.path.join(DEMOS_DIR, f"{ex['id']}.mov")
+        if os.path.exists(mov_path):
+            kb = os.path.getsize(mov_path) / 1024.0
             draw.text((x0 + tile_w - 14, cy + 41), f"{kb:.0f}KB", font=f_id, fill=DIM2, anchor="ra")
 
     canvas.save(CONTACT_SHEET_PATH, "PNG", optimize=True)
@@ -1041,7 +975,7 @@ def run_in_blender(args):
     def pose_pullup_strict(s, blink=0.0):
         pose_pullup_common(s, wide_grip=True, blink=blink)
 
-    # 13. Chair-Assisted Box Squat (exact approved Direction C kinematics!)
+    # 13. Chair-Assisted Box Squat (exact approved kinematics)
     def pose_squat_box(s, blink=0.0):
         reset_pose()
         set_bone_world_delta_translation("pelvis", Vector((0.0, 0.174 * s, -0.164 * s)))
@@ -1717,58 +1651,58 @@ def run_in_blender(args):
     # =========================================================================
     # COMPLETE 33-EXERCISE REGISTRY (Exact catalog order + victory_celebrate)
     # =========================================================================
-    # loop_type:
+    # Each clip's loop type and playback order live in demo_clips.json:
     #   "pingpong" : 10 unique frames (0..9, cosine eased s=0..1), playback 20f @ 16fps (1.25s)
     #   "cycle16"  : 16 unique frames (0..15, periodic u=i/16), playback 20f @ 16fps (1.25s) w/ peak beats
     #   "negative" : 12 unique frames (0..11, slow eccentric + reset), playback 18f @ 16fps (1.125s)
     #   "isometric": 8 unique frames (0..5 breath + 6..7 blink), playback 24f @ 16fps (1.50s)
     EXERCISES = [
         # --- PUSH (6) ---
-        dict(id="pushup_wall_t1",            fn=pose_pushup_wall,            loop="pingpong",  hero=9, props=("Prop_WallPushup",),       cam=(-3.05, -0.82, 0.72), tgt=(0.0, -0.14, 0.60), lens=66.0),
-        dict(id="pushup_incline_t2",         fn=pose_pushup_incline,         loop="pingpong",  hero=9, props=("Prop_DeskEdge",),         cam=(-2.95, -0.86, 0.68), tgt=(0.0, -0.22, 0.46), lens=64.0),
-        dict(id="pushup_standard_t3",        fn=pose_pushup_standard,        loop="pingpong",  hero=9, props=("Prop_DemoMat",),          cam=(-2.85, -0.78, 0.58), tgt=(0.0, 0.03, 0.24),  lens=66.0),
-        dict(id="pushup_diamond_t4",         fn=pose_pushup_diamond,         loop="pingpong",  hero=9, props=("Prop_DemoMat",),          cam=(-2.25, -1.75, 0.72), tgt=(0.0, -0.02, 0.24), lens=66.0),
-        dict(id="pushup_pike_t4",            fn=pose_pushup_pike,            loop="pingpong",  hero=9, props=("Prop_DemoMat",),          cam=(-2.85, -0.74, 0.62), tgt=(0.0, 0.02, 0.34),  lens=66.0),
-        dict(id="dip_parallette_t4",         fn=pose_dip_parallette,         loop="pingpong",  hero=9, props=("Prop_Parallettes_Dip",),  cam=(-2.75, -1.15, 0.78), tgt=(0.0, 0.00, 0.58),  lens=70.0),
+        dict(id="pushup_wall_t1",            fn=pose_pushup_wall,              hero=9, props=("Prop_WallPushup",),       cam=(-3.05, -0.82, 0.72), tgt=(0.0, -0.14, 0.60), lens=66.0),
+        dict(id="pushup_incline_t2",         fn=pose_pushup_incline,           hero=9, props=("Prop_DeskEdge",),         cam=(-2.95, -0.86, 0.68), tgt=(0.0, -0.22, 0.46), lens=64.0),
+        dict(id="pushup_standard_t3",        fn=pose_pushup_standard,          hero=9, props=("Prop_DemoMat",),          cam=(-2.85, -0.78, 0.58), tgt=(0.0, 0.03, 0.24),  lens=66.0),
+        dict(id="pushup_diamond_t4",         fn=pose_pushup_diamond,           hero=9, props=("Prop_DemoMat",),          cam=(-2.25, -1.75, 0.72), tgt=(0.0, -0.02, 0.24), lens=66.0),
+        dict(id="pushup_pike_t4",            fn=pose_pushup_pike,              hero=9, props=("Prop_DemoMat",),          cam=(-2.85, -0.74, 0.62), tgt=(0.0, 0.02, 0.34),  lens=66.0),
+        dict(id="dip_parallette_t4",         fn=pose_dip_parallette,           hero=9, props=("Prop_Parallettes_Dip",),  cam=(-2.75, -1.15, 0.78), tgt=(0.0, 0.00, 0.58),  lens=70.0),
 
         # --- PULL (6) ---
-        dict(id="wall_angels_t1",            fn=pose_wall_angels,            loop="pingpong",  hero=9, props=("Prop_WallPanel",),        cam=(-0.50, -3.95, 0.72), tgt=(0.0, 0.00, 0.60),  lens=68.0),
-        dict(id="scapular_retractions_t2",   fn=pose_scapular_retractions,   loop="pingpong",  hero=9, props=(),                         cam=(-2.78, -0.88, 0.72), tgt=(0.0, -0.02, 0.60), lens=74.0),
-        dict(id="prone_ytw_t3",              fn=pose_prone_ytw,              loop="pingpong",  hero=5, props=("Prop_DemoMat",),          cam=(-0.95, -2.65, 1.38), tgt=(0.0, 0.06, 0.16),  lens=66.0),
-        dict(id="doorway_towel_row_t4",      fn=pose_doorway_towel_row,      loop="pingpong",  hero=9, props=("Prop_DoorwayPost", "Prop_TowelStrap"), cam=(-3.15, -0.88, 0.68), tgt=(0.0, -0.18, 0.58), lens=64.0),
-        dict(id="pullup_negative_t4",        fn=pose_pullup_negative,        loop="negative",  hero=5, props=("Prop_PullUpBar",),        cam=(-1.30, -3.72, 0.92), tgt=(0.0, 0.00, 0.83),  lens=65.0),
-        dict(id="pullup_strict_t4",          fn=pose_pullup_strict,          loop="pingpong",  hero=9, props=("Prop_PullUpBar",),        cam=(-1.30, -3.72, 0.92), tgt=(0.0, 0.00, 0.83),  lens=65.0),
+        dict(id="wall_angels_t1",            fn=pose_wall_angels,              hero=9, props=("Prop_WallPanel",),        cam=(-0.50, -3.95, 0.72), tgt=(0.0, 0.00, 0.60),  lens=68.0),
+        dict(id="scapular_retractions_t2",   fn=pose_scapular_retractions,     hero=9, props=(),                         cam=(-2.78, -0.88, 0.72), tgt=(0.0, -0.02, 0.60), lens=74.0),
+        dict(id="prone_ytw_t3",              fn=pose_prone_ytw,                hero=5, props=("Prop_DemoMat",),          cam=(-0.95, -2.65, 1.38), tgt=(0.0, 0.06, 0.16),  lens=66.0),
+        dict(id="doorway_towel_row_t4",      fn=pose_doorway_towel_row,        hero=9, props=("Prop_DoorwayPost", "Prop_TowelStrap"), cam=(-3.15, -0.88, 0.68), tgt=(0.0, -0.18, 0.58), lens=64.0),
+        dict(id="pullup_negative_t4",        fn=pose_pullup_negative,          hero=5, props=("Prop_PullUpBar",),        cam=(-1.30, -3.72, 0.92), tgt=(0.0, 0.00, 0.83),  lens=65.0),
+        dict(id="pullup_strict_t4",          fn=pose_pullup_strict,            hero=9, props=("Prop_PullUpBar",),        cam=(-1.30, -3.72, 0.92), tgt=(0.0, 0.00, 0.83),  lens=65.0),
 
         # --- SQUAT (5) ---
-        dict(id="squat_box_t1",              fn=pose_squat_box,              loop="pingpong",  hero=9, props=("Prop_BoxSeat",),          cam=(-2.90, -0.58, 0.58), tgt=(0.0, 0.04, 0.50),  lens=78.0),
-        dict(id="squat_bodyweight_t2",       fn=pose_squat_bodyweight,       loop="pingpong",  hero=9, props=(),                         cam=(-2.85, -0.68, 0.58), tgt=(0.0, 0.02, 0.48),  lens=78.0),
-        dict(id="squat_split_t3",            fn=pose_squat_split,            loop="pingpong",  hero=9, props=(),                         cam=(-2.90, -0.72, 0.56), tgt=(0.0, 0.02, 0.48),  lens=74.0),
-        dict(id="lunge_reverse_t4",          fn=pose_lunge_reverse,          loop="cycle16",   hero=4, props=(),                         cam=(-2.95, -0.76, 0.58), tgt=(0.0, 0.04, 0.50),  lens=74.0),
-        dict(id="squat_bulgarian_t4",        fn=pose_squat_bulgarian,        loop="pingpong",  hero=9, props=("Prop_BulgarianBox",),     cam=(-3.05, -0.72, 0.58), tgt=(0.0, 0.06, 0.50),  lens=72.0),
+        dict(id="squat_box_t1",              fn=pose_squat_box,                hero=9, props=("Prop_BoxSeat",),          cam=(-2.90, -0.58, 0.58), tgt=(0.0, 0.04, 0.50),  lens=78.0),
+        dict(id="squat_bodyweight_t2",       fn=pose_squat_bodyweight,         hero=9, props=(),                         cam=(-2.85, -0.68, 0.58), tgt=(0.0, 0.02, 0.48),  lens=78.0),
+        dict(id="squat_split_t3",            fn=pose_squat_split,              hero=9, props=(),                         cam=(-2.90, -0.72, 0.56), tgt=(0.0, 0.02, 0.48),  lens=74.0),
+        dict(id="lunge_reverse_t4",          fn=pose_lunge_reverse,             hero=4, props=(),                         cam=(-2.95, -0.76, 0.58), tgt=(0.0, 0.04, 0.50),  lens=74.0),
+        dict(id="squat_bulgarian_t4",        fn=pose_squat_bulgarian,          hero=9, props=("Prop_BulgarianBox",),     cam=(-3.05, -0.72, 0.58), tgt=(0.0, 0.06, 0.50),  lens=72.0),
 
         # --- HINGE (4) ---
-        dict(id="hinge_standing_t1",         fn=pose_hinge_standing,         loop="pingpong",  hero=9, props=(),                         cam=(-2.85, -0.68, 0.64), tgt=(0.0, 0.02, 0.56),  lens=76.0),
-        dict(id="glute_bridge_t2",           fn=pose_glute_bridge,           loop="pingpong",  hero=9, props=("Prop_DemoMat",),          cam=(-2.85, -0.78, 0.54), tgt=(0.0, 0.03, 0.22),  lens=66.0),
-        dict(id="glute_bridge_march_t3",     fn=pose_glute_bridge_march,     loop="cycle16",   hero=4, props=("Prop_DemoMat",),          cam=(-2.85, -0.84, 0.58), tgt=(0.0, 0.03, 0.26),  lens=66.0),
-        dict(id="glute_bridge_single_leg_t4",fn=pose_glute_bridge_single_leg,loop="pingpong",  hero=9, props=("Prop_DemoMat",),          cam=(-2.90, -0.84, 0.58), tgt=(0.0, -0.02, 0.28), lens=66.0),
+        dict(id="hinge_standing_t1",         fn=pose_hinge_standing,           hero=9, props=(),                         cam=(-2.85, -0.68, 0.64), tgt=(0.0, 0.02, 0.56),  lens=76.0),
+        dict(id="glute_bridge_t2",           fn=pose_glute_bridge,             hero=9, props=("Prop_DemoMat",),          cam=(-2.85, -0.78, 0.54), tgt=(0.0, 0.03, 0.22),  lens=66.0),
+        dict(id="glute_bridge_march_t3",     fn=pose_glute_bridge_march,        hero=4, props=("Prop_DemoMat",),          cam=(-2.85, -0.84, 0.58), tgt=(0.0, 0.03, 0.26),  lens=66.0),
+        dict(id="glute_bridge_single_leg_t4",fn=pose_glute_bridge_single_leg,  hero=9, props=("Prop_DemoMat",),          cam=(-2.90, -0.84, 0.58), tgt=(0.0, -0.02, 0.28), lens=66.0),
 
         # --- CORE (6) ---
-        dict(id="dead_bug_t1",               fn=pose_dead_bug,               loop="cycle16",   hero=4, props=("Prop_DemoMat",),          cam=(-2.75, -1.04, 0.68), tgt=(0.0, 0.02, 0.26),  lens=66.0),
-        dict(id="bird_dog_t2",               fn=pose_bird_dog,               loop="isometric", hero=0, props=("Prop_DemoMat",),          cam=(-2.75, -1.10, 0.64), tgt=(0.0, 0.00, 0.28),  lens=66.0),
-        dict(id="forearm_plank_t3",          fn=pose_forearm_plank,          loop="isometric", hero=0, props=("Prop_DemoMat",),          cam=(-2.85, -0.76, 0.52), tgt=(0.0, 0.02, 0.20),  lens=66.0),
-        dict(id="hollow_body_hold_t4",       fn=pose_hollow_body,            loop="isometric", hero=0, props=("Prop_DemoMat",),          cam=(-2.95, -0.76, 0.54), tgt=(0.0, 0.02, 0.24),  lens=64.0),
-        dict(id="side_plank_t4",             fn=pose_side_plank,             loop="isometric", hero=0, props=("Prop_DemoMat_Wide",),     cam=(0.00, -2.95, 0.52),  tgt=(0.0, 0.00, 0.30),  lens=66.0),
-        dict(id="lsit_parallette_t4",        fn=pose_lsit_parallette,        loop="isometric", hero=0, props=("Prop_Parallettes_LSit",), cam=(-2.65, -0.98, 0.58), tgt=(0.0, -0.06, 0.38), lens=70.0),
+        dict(id="dead_bug_t1",               fn=pose_dead_bug,                  hero=4, props=("Prop_DemoMat",),          cam=(-2.75, -1.04, 0.68), tgt=(0.0, 0.02, 0.26),  lens=66.0),
+        dict(id="bird_dog_t2",               fn=pose_bird_dog,                hero=0, props=("Prop_DemoMat",),          cam=(-2.75, -1.10, 0.64), tgt=(0.0, 0.00, 0.28),  lens=66.0),
+        dict(id="forearm_plank_t3",          fn=pose_forearm_plank,           hero=0, props=("Prop_DemoMat",),          cam=(-2.85, -0.76, 0.52), tgt=(0.0, 0.02, 0.20),  lens=66.0),
+        dict(id="hollow_body_hold_t4",       fn=pose_hollow_body,             hero=0, props=("Prop_DemoMat",),          cam=(-2.95, -0.76, 0.54), tgt=(0.0, 0.02, 0.24),  lens=64.0),
+        dict(id="side_plank_t4",             fn=pose_side_plank,              hero=0, props=("Prop_DemoMat_Wide",),     cam=(0.00, -2.95, 0.52),  tgt=(0.0, 0.00, 0.30),  lens=66.0),
+        dict(id="lsit_parallette_t4",        fn=pose_lsit_parallette,         hero=0, props=("Prop_Parallettes_LSit",), cam=(-2.65, -0.98, 0.58), tgt=(0.0, -0.06, 0.38), lens=70.0),
 
         # --- CARDIO & MOBILITY (5) ---
-        dict(id="march_shoulder_rolls_t1",   fn=pose_march_shoulder_rolls,   loop="cycle16",   hero=4, props=(),                         cam=(-1.35, -3.20, 0.72), tgt=(0.0, 0.00, 0.58),  lens=74.0),
-        dict(id="quiet_step_jacks_t2",       fn=pose_quiet_step_jacks,       loop="cycle16",   hero=4, props=(),                         cam=(-0.25, -3.75, 0.78), tgt=(0.0, 0.00, 0.68),  lens=70.0),
-        dict(id="high_knee_march_t3",        fn=pose_high_knee_march,        loop="cycle16",   hero=4, props=(),                         cam=(-2.90, -0.72, 0.66), tgt=(0.0, 0.00, 0.58),  lens=74.0),
-        dict(id="squat_to_reach_t3",         fn=pose_squat_to_reach,         loop="pingpong",  hero=9, props=(),                         cam=(-2.80, -1.35, 0.78), tgt=(0.0, 0.00, 0.70),  lens=68.0),
-        dict(id="mountain_climbers_quiet_t4",fn=pose_mountain_climbers,      loop="cycle16",   hero=4, props=("Prop_DemoMat",),          cam=(-2.85, -0.78, 0.56), tgt=(0.0, 0.03, 0.24),  lens=66.0),
+        dict(id="march_shoulder_rolls_t1",   fn=pose_march_shoulder_rolls,      hero=4, props=(),                         cam=(-1.35, -3.20, 0.72), tgt=(0.0, 0.00, 0.58),  lens=74.0),
+        dict(id="quiet_step_jacks_t2",       fn=pose_quiet_step_jacks,          hero=4, props=(),                         cam=(-0.25, -3.75, 0.78), tgt=(0.0, 0.00, 0.68),  lens=70.0),
+        dict(id="high_knee_march_t3",        fn=pose_high_knee_march,           hero=4, props=(),                         cam=(-2.90, -0.72, 0.66), tgt=(0.0, 0.00, 0.58),  lens=74.0),
+        dict(id="squat_to_reach_t3",         fn=pose_squat_to_reach,           hero=9, props=(),                         cam=(-2.80, -1.35, 0.78), tgt=(0.0, 0.00, 0.70),  lens=68.0),
+        dict(id="mountain_climbers_quiet_t4",fn=pose_mountain_climbers,         hero=4, props=("Prop_DemoMat",),          cam=(-2.85, -0.78, 0.56), tgt=(0.0, 0.03, 0.24),  lens=66.0),
 
         # --- BONUS CELEBRATION (1) ---
-        dict(id="victory_celebrate",         fn=pose_victory,                loop="pingpong",  hero=9, props=(),                         cam=(-0.55, -3.65, 0.78), tgt=(0.0, 0.00, 0.66),  lens=74.0),
+        dict(id="victory_celebrate",         fn=pose_victory,                  hero=9, props=(),                         cam=(-0.55, -3.65, 0.78), tgt=(0.0, 0.00, 0.66),  lens=74.0),
     ]
 
     # --- Scene, Cycles & Auto-Aligned Museum Lighting Setup ---
@@ -1845,30 +1779,25 @@ def run_in_blender(args):
         bpy.context.view_layer.update()
 
     def build_frame_plan(ex):
-        """Return (unique_params_list, playback_indices) for the exercise's loop type."""
-        lt = ex["loop"]
+        """Return (unique_params_list, playback_indices) for the clip's loop in demo_clips.json."""
+        lt = DEMO_CLIPS["clips"][ex["id"]]["loop"]
         if lt == "pingpong":
-            # 10 unique eased forward keyframes -> 20-frame silky ping-pong @ 16 FPS (1.25s)
             params = [(ease_in_out(i / 9.0), 0.0) for i in range(10)]
-            seq = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 9, 8, 7, 6, 5, 4, 3, 2, 1, 0]
-            return params, seq
         elif lt == "negative":
-            # 12 unique frames: 0..8 slow controlled eccentric lowering + 9..11 smooth reset
+            # 0..8 slow controlled eccentric lowering + 9..11 smooth reset
             params = [(i / 12.0, 0.0) for i in range(12)]
-            seq = [0, 0, 1, 2, 3, 4, 5, 6, 7, 8, 8, 8, 9, 10, 11, 0, 0, 0]  # 18f @ 16fps = 1.125s
-            return params, seq
         elif lt == "isometric":
-            # 8 unique frames: 0..5 calm breath + 6 half-blink + 7 full-blink -> 24f @ 16fps (1.50s)
+            # 0..5 calm breath + 6 half-blink + 7 full-blink
             params = [(ease_in_out(i / 5.0), 0.0) for i in range(6)] + [(0.0, 0.55), (0.0, 1.0)]
-            seq = [0, 1, 2, 3, 4, 5, 5, 4, 3, 2, 1, 0, 6, 7, 6, 0, 1, 2, 3, 4, 5, 4, 3, 2]
-            return params, seq
         elif lt == "cycle16":
-            # 16 unique periodic frames -> 20f @ 16fps (1.25s) with subtle 1-frame beat at each side's peak!
             params = [(i / 16.0, 0.0) for i in range(16)]
-            seq = [0, 1, 2, 3, 4, 4, 5, 6, 7, 8, 9, 10, 11, 12, 12, 13, 14, 15, 0, 0]
-            return params, seq
-        raise ValueError(f"Unknown loop type: {lt}")
+        else:
+            raise ValueError(f"Unknown loop type: {lt}")
+        seq = DEMO_CLIPS["loops"][lt]
+        assert len(params) == max(seq) + 1, f"{lt}: {len(params)} unique frames, playback uses {max(seq) + 1}"
+        return params, seq
 
+    assert {e["id"] for e in EXERCISES} == set(DEMO_CLIPS["clips"]), "EXERCISES and demo_clips.json disagree"
     # Filter selection by --ids and/or --batch
     selected = list(EXERCISES)
     if args.ids:
@@ -1886,54 +1815,50 @@ def run_in_blender(args):
         ex_tmp = os.path.join(TEMP_ROOT, ex_id)
         os.makedirs(ex_tmp, exist_ok=True)
 
+        on_mat = any(p.startswith("Prop_DemoMat") for p in ex["props"])
+        assert DEMO_CLIPS["clips"][ex_id]["mat"] == on_mat, f"{ex_id}: demo_clips.json mat flag disagrees with props"
         set_props(ex["props"])
         set_camera_and_lights(ex["cam"], ex["tgt"], ex["lens"])
         params, playback_seq = build_frame_plan(ex)
         hero_idx = ex["hero"]
 
         if args.mode == "stills":
+            # Review pass only: renders the raw RGBA hero frame. Posters are written by encode_alpha_demos.swift
+            # (playback frame 0), never copied into DEMOS_DIR from here.
             p_val, blink = params[hero_idx]
+            raw_p = os.path.join(ex_tmp, f"raw_{hero_idx:02d}.png")
+            if args.reuse_hero and os.path.exists(raw_p) and os.path.getsize(raw_p) > 2000:
+                print(f"[{ex_i:02d}/{len(selected):02d}] STILL {ex_id} kept existing {raw_p}")
+                continue
             ex["fn"](p_val, blink=blink)
             bpy.context.view_layer.update()
-            raw_p = os.path.join(ex_tmp, f"raw_{hero_idx:02d}.png")
-            comp_p = os.path.join(ex_tmp, f"comp_{hero_idx:02d}.png")
-            hero_out = os.path.join(DEMOS_DIR, f"{ex_id}.png")
             t0 = time.time()
             scene.render.filepath = raw_p
             bpy.ops.render.render(write_still=True)
-            composite_rgba_to_bg(raw_p, comp_p)
-            shutil.copy2(comp_p, hero_out)
-            print(f"[{ex_i:02d}/{len(selected):02d}] STILL {ex_id} -> {hero_out} ({time.time()-t0:.1f}s)")
+            print(f"[{ex_i:02d}/{len(selected):02d}] STILL {ex_id} -> {raw_p} ({time.time()-t0:.1f}s)")
 
         elif args.mode == "videos":
+            # Renders the unique raw RGBA frames only; encode_alpha_demos.swift plays them in the clip's
+            # demo_clips.json loop and writes the .mov + frame-0 poster.
             t_ex = time.time()
-            comp_files = []
+            rendered = 0
             for fi, (p_val, blink) in enumerate(params):
                 raw_p = os.path.join(ex_tmp, f"raw_{fi:02d}.png")
-                comp_p = os.path.join(ex_tmp, f"comp_{fi:02d}.png")
-                if args.reuse_hero and os.path.exists(comp_p) and os.path.getsize(comp_p) > 2000:
-                    comp_files.append(comp_p)
+                if args.reuse_hero and os.path.exists(raw_p) and os.path.getsize(raw_p) > 2000:
                     continue
                 ex["fn"](p_val, blink=blink)
                 bpy.context.view_layer.update()
                 scene.render.filepath = raw_p
                 bpy.ops.render.render(write_still=True)
-                composite_rgba_to_bg(raw_p, comp_p)
-                comp_files.append(comp_p)
-
-            hero_out = os.path.join(DEMOS_DIR, f"{ex_id}.png")
-            shutil.copy2(comp_files[hero_idx], hero_out)
-
-            mp4_out = os.path.join(DEMOS_DIR, f"{ex_id}.mp4")
-            seq_paths = [comp_files[idx] for idx in playback_seq]
-            encode_mp4_from_sequence(seq_paths, mp4_out, fps=FPS, crf=22)
-            kb = os.path.getsize(mp4_out) / 1024.0
+                rendered += 1
             print(
-                f"[{ex_i:02d}/{len(selected):02d}] VIDEO {ex_id} ({len(params)} unique -> {len(playback_seq)}f @ {FPS}fps, "
-                f"{kb:.1f} KB, {time.time()-t_ex:.1f}s)"
+                f"[{ex_i:02d}/{len(selected):02d}] FRAMES {ex_id} ({len(params)} unique raw RGBA, {rendered} rendered, "
+                f"plays as {len(playback_seq)}f @ {FPS}fps) -> {ex_tmp} ({time.time()-t_ex:.1f}s)"
             )
 
     print(f"=== Batch finished in {time.time()-t_start:.1f}s ===")
+    print("Nothing was written to the app's Demos folder. Encode the shipped clips + posters (once all batches finish):")
+    print(f"  {encode_alpha_demos_command()}")
 
 
 def parse_args():
@@ -1943,11 +1868,15 @@ def parse_args():
     else:
         argv = argv[1:]
     parser = argparse.ArgumentParser()
-    parser.add_argument("--mode", choices=["stills", "videos", "contact_sheet"], default="stills")
+    parser.add_argument("--mode", choices=["stills", "videos", "contact_sheet", "optimize_posters"], default="stills")
+    parser.add_argument("paths", nargs="*", help="optimize_posters: the poster PNGs to recompress")
     parser.add_argument("--ids", default="", help="Comma-separated exercise IDs to process")
     parser.add_argument("--batch", default="", help="Split workload e.g. 1/2 or 2/2")
     parser.add_argument("--samples", type=int, default=32, help="Cycles samples per frame")
-    parser.add_argument("--reuse-hero", action="store_true", help="Reuse already-rendered cached frames in /tmp/cali_32_demos")
+    parser.add_argument(
+        "--reuse-hero", action="store_true",
+        help="Skip frames whose raw_NN.png already exists in Renders/frames/raw_rgba_demos/<id>/",
+    )
     return parser.parse_args(argv)
 
 
@@ -1955,6 +1884,8 @@ def main():
     args = parse_args()
     if args.mode == "contact_sheet":
         build_contact_sheet()
+    elif args.mode == "optimize_posters":
+        optimize_posters(args.paths)
     else:
         run_in_blender(args)
 
