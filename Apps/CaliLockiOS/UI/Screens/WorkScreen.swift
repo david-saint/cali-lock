@@ -89,21 +89,26 @@ struct WorkScreen: View {
                     .monospacedDigit()
                     .lineLimit(1)
                     .fixedSize()
-                Text(jointLabel(for: exercise))
-                    .studioLabel(9.5, color: StudioPalette.boneSecondary)
-                    .fixedSize()
+                // Two short lines: one long line ran into CALI's leg at 402 pt.
+                VStack(alignment: .leading, spacing: 3) {
+                    ForEach(jointLabel(for: exercise), id: \.self) { line in
+                        Text(line)
+                            .studioLabel(9.5, color: StudioPalette.boneSecondary)
+                            .fixedSize()
+                    }
+                }
             }
             .frame(width: 150, alignment: .leading)
             .accessibilityElement(children: .combine)
         }
     }
 
-    private func jointLabel(for exercise: ExerciseSpec) -> String {
+    private func jointLabel(for exercise: ExerciseSpec) -> [String] {
         let joint = exercise.visionSpec.primaryTriplet.count == 3 ? exercise.visionSpec.primaryTriplet[1].rawValue.capitalized : "Joint"
         if let down = exercise.visionSpec.downThresholdDeg {
-            return "\(joint) · under \(Int(down))°"
+            return [joint, "Under \(Int(down))°"]
         }
-        return joint
+        return [joint]
     }
 
     private var footer: some View {
