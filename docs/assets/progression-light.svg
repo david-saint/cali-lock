@@ -1,0 +1,54 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 296" width="960" height="296" role="img" aria-label="CaliLock 4-Stage Progressive Intensity Ladder">
+  <rect width="960" height="296" rx="16" fill="#FAF8F3"/>
+  <rect x="0.5" y="0.5" width="959" height="295" rx="15.5" fill="none" stroke="#E4DFD3"/>
+
+  <text x="40" y="40" fill="#6F6A5F" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Display', sans-serif" font-size="11" font-weight="600" letter-spacing="1.6">READINESS-GATED PROGRESSION · NEVER CALENDAR-FORCED</text>
+
+  <!-- Step rail -->
+  <line x1="60" y1="78" x2="900" y2="78" stroke="#E0DACD" stroke-width="2"/>
+  <line x1="60" y1="78" x2="900" y2="78" stroke="#4D6600" stroke-width="2" stroke-dasharray="4 6" stroke-opacity="0.4"/>
+
+  <!-- Stage 1 -->
+  <g transform="translate(40, 68)">
+    <circle cx="20" cy="10" r="7" fill="#4D6600"/>
+    <text x="0" y="42" fill="#6F6A5F" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Text', sans-serif" font-size="10.5" font-weight="600" letter-spacing="1.2">STAGE 01 · WKS 1–2</text>
+    <text x="0" y="68" fill="#141412" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Display', sans-serif" font-size="22" font-weight="700">Ignition</text>
+    <text x="0" y="96" fill="#4D6600" font-family="'SF Mono', ui-monospace, monospace" font-size="12" font-weight="600">5m anchor · 60s / 120m</text>
+    <text x="0" y="122" fill="#4E4A42" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Text', sans-serif" font-size="12">Tier 1 · 30s work / 30s rest</text>
+    <text x="0" y="142" fill="#4E4A42" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Text', sans-serif" font-size="12">2 free snoozes/day · soft lock</text>
+    <text x="0" y="176" fill="#7D786C" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Text', sans-serif" font-size="11">Gate: ≥8/10 days, RPE ≤7</text>
+  </g>
+
+  <!-- Stage 2 -->
+  <g transform="translate(268, 68)">
+    <circle cx="20" cy="10" r="7" fill="#4D6600"/>
+    <text x="0" y="42" fill="#6F6A5F" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Text', sans-serif" font-size="10.5" font-weight="600" letter-spacing="1.2">STAGE 02 · WKS 3–4</text>
+    <text x="0" y="68" fill="#141412" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Display', sans-serif" font-size="22" font-weight="700">Momentum</text>
+    <text x="0" y="96" fill="#4D6600" font-family="'SF Mono', ui-monospace, monospace" font-size="12" font-weight="600">10m anchor · 75s / 90m</text>
+    <text x="0" y="122" fill="#4E4A42" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Text', sans-serif" font-size="12">Tier 1–2 · 35s work / 25s rest</text>
+    <text x="0" y="142" fill="#4E4A42" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Text', sans-serif" font-size="12">1 free snooze · +2m debt valve</text>
+    <text x="0" y="176" fill="#7D786C" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Text', sans-serif" font-size="11">Gate: ≥10 anchors, form ≥80%</text>
+  </g>
+
+  <!-- Stage 3 -->
+  <g transform="translate(496, 68)">
+    <circle cx="20" cy="10" r="7" fill="#C25E0E"/>
+    <text x="0" y="42" fill="#6F6A5F" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Text', sans-serif" font-size="10.5" font-weight="600" letter-spacing="1.2">STAGE 03 · WKS 5–6</text>
+    <text x="0" y="68" fill="#141412" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Display', sans-serif" font-size="22" font-weight="700">Resilience</text>
+    <text x="0" y="96" fill="#C25E0E" font-family="'SF Mono', ui-monospace, monospace" font-size="12" font-weight="600">5m + 15m · 90s / 75m</text>
+    <text x="0" y="122" fill="#4E4A42" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Text', sans-serif" font-size="12">Tier 2–3 · 40s work / 20s rest</text>
+    <text x="0" y="142" fill="#4E4A42" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Text', sans-serif" font-size="12">0 free snoozes · 30s debt hold</text>
+    <text x="0" y="176" fill="#7D786C" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Text', sans-serif" font-size="11">Gate: ≥12 anchors, 6w tendon prep</text>
+  </g>
+
+  <!-- Stage 4 -->
+  <g transform="translate(724, 68)">
+    <circle cx="20" cy="10" r="7" fill="#C83E1D"/>
+    <text x="0" y="42" fill="#6F6A5F" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Text', sans-serif" font-size="10.5" font-weight="600" letter-spacing="1.2">STAGE 04 · WK 7+</text>
+    <text x="0" y="68" fill="#141412" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Display', sans-serif" font-size="22" font-weight="700">Mastery</text>
+    <text x="0" y="96" fill="#C83E1D" font-family="'SF Mono', ui-monospace, monospace" font-size="12" font-weight="600">15m circuit · 60–90m</text>
+    <text x="0" y="122" fill="#4E4A42" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Text', sans-serif" font-size="12">Tier 3–4 · 45s work / 15s rest</text>
+    <text x="0" y="142" fill="#4E4A42" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Text', sans-serif" font-size="12">Strict lock + optional Partner PIN</text>
+    <text x="0" y="176" fill="#7D786C" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Text', sans-serif" font-size="11">Deload week every 5th week (−30%)</text>
+  </g>
+</svg>

@@ -15,6 +15,10 @@ Apps/*/build/
 # Parallel worker git worktrees
 .worktrees/
 
+# Local AI agent tooling state
+.agdesign/
+.claude/
+
 # Blender backups & intermediate renders
 *.blend1
 __pycache__/

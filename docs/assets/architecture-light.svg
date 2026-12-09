@@ -1,0 +1,95 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 410" width="960" height="410" role="img" aria-label="CaliLock cross-device architecture and hybrid sensor fusion diagram">
+  <defs>
+    <marker id="arrow-volt-l" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+      <path d="M 1 1 L 9 5 L 1 9 z" fill="#4D6600"/>
+    </marker>
+    <marker id="arrow-ember-l" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+      <path d="M 1 1 L 9 5 L 1 9 z" fill="#C25E0E"/>
+    </marker>
+  </defs>
+
+  <!-- Canvas -->
+  <rect width="960" height="410" rx="16" fill="#FAF8F3"/>
+  <rect x="0.5" y="0.5" width="959" height="409" rx="15.5" fill="none" stroke="#E4DFD3"/>
+
+  <!-- Eyebrow -->
+  <text x="40" y="42" fill="#6F6A5F" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Display', 'Segoe UI', Helvetica, Arial, sans-serif" font-size="11" font-weight="600" letter-spacing="1.6">SYSTEM ARCHITECTURE · ON-DEVICE FIRST</text>
+
+  <!-- Column 1: Apple Watch -->
+  <g transform="translate(40, 68)">
+    <rect width="236" height="278" rx="12" fill="#FFFFFF" stroke="#E4DFD3"/>
+    <circle cx="24" cy="28" r="4" fill="#C25E0E"/>
+    <text x="36" y="32" fill="#C25E0E" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Text', sans-serif" font-size="11" font-weight="600" letter-spacing="1.2">WATCHOS 11</text>
+    <text x="20" y="60" fill="#141412" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Display', sans-serif" font-size="20" font-weight="700">CaliLockWatch</text>
+    <text x="20" y="82" fill="#5F5B52" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Text', sans-serif" font-size="12.5">Live biometric verification</text>
+
+    <line x1="20" y1="102" x2="216" y2="102" stroke="#ECE8DE"/>
+
+    <text x="20" y="128" fill="#141412" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Text', sans-serif" font-size="13" font-weight="600">HKWorkoutSession</text>
+    <text x="20" y="146" fill="#6F6A5F" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Text', sans-serif" font-size="11.5">1 Hz heart rate + active kcal</text>
+
+    <text x="20" y="180" fill="#141412" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Text', sans-serif" font-size="13" font-weight="600">CMMotionManager</text>
+    <text x="20" y="198" fill="#6F6A5F" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Text', sans-serif" font-size="11.5">Wrist accel RMS + spoof guard</text>
+
+    <text x="20" y="232" fill="#141412" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Text', sans-serif" font-size="13" font-weight="600">Dual Transport</text>
+    <text x="20" y="250" fill="#6F6A5F" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Text', sans-serif" font-size="11.5">Bonjour LAN / HTTP + Mirroring</text>
+  </g>
+
+  <!-- Column 2: Shared Core -->
+  <g transform="translate(338, 68)">
+    <rect width="284" height="278" rx="12" fill="#FFFFFF" stroke="#4D6600" stroke-width="1.5"/>
+    <circle cx="24" cy="28" r="4" fill="#4D6600"/>
+    <text x="36" y="32" fill="#4D6600" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Text', sans-serif" font-size="11" font-weight="600" letter-spacing="1.2">SWIFT 6 CORE ENGINE</text>
+    <text x="20" y="60" fill="#141412" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Display', sans-serif" font-size="20" font-weight="700">CaliLockCore</text>
+    <text x="20" y="82" fill="#5F5B52" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Text', sans-serif" font-size="12.5">Deterministic pose, fusion &amp; policy</text>
+
+    <line x1="20" y1="102" x2="264" y2="102" stroke="#ECE8DE"/>
+
+    <!-- Formula block -->
+    <rect x="16" y="116" width="252" height="44" rx="8" fill="#F2F6E4" stroke="#D7E3B0"/>
+    <text x="142" y="142" text-anchor="middle" fill="#3B4F00" font-family="'SF Mono', ui-monospace, Menlo, monospace" font-size="11" font-weight="600">S = w_pose·P + w_watch·B ≥ 0.72</text>
+
+    <text x="20" y="186" fill="#141412" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Text', sans-serif" font-size="13" font-weight="600">PoseAngleEvaluator</text>
+    <text x="20" y="203" fill="#6F6A5F" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Text', sans-serif" font-size="11.5">15-joint Vision geometry · 12 / 8 FPS</text>
+
+    <text x="20" y="234" fill="#141412" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Text', sans-serif" font-size="13" font-weight="600">Progression &amp; Policy</text>
+    <text x="20" y="251" fill="#6F6A5F" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Text', sans-serif" font-size="11.5">64 exercises · 4 stages · debt &amp; recovery</text>
+  </g>
+
+  <!-- Column 3: Mac & iPhone -->
+  <g transform="translate(684, 68)">
+    <!-- Mac Card -->
+    <rect width="236" height="128" rx="12" fill="#FFFFFF" stroke="#E4DFD3"/>
+    <circle cx="24" cy="26" r="4" fill="#141412"/>
+    <text x="36" y="30" fill="#5F5B52" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Text', sans-serif" font-size="11" font-weight="600" letter-spacing="1.2">MACOS 15</text>
+    <text x="20" y="56" fill="#141412" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Display', sans-serif" font-size="18" font-weight="700">CaliLockMac</text>
+    <text x="20" y="78" fill="#6F6A5F" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Text', sans-serif" font-size="11.5">Multi-display kiosk overlay</text>
+    <text x="20" y="96" fill="#6F6A5F" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Text', sans-serif" font-size="11.5">Vision webcam + call deferral</text>
+    <text x="20" y="114" fill="#6F6A5F" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Text', sans-serif" font-size="11.5">3D CALI loops + voice coach</text>
+
+    <!-- iOS Card -->
+    <rect y="150" width="236" height="128" rx="12" fill="#FFFFFF" stroke="#E4DFD3"/>
+    <circle cx="24" cy="176" r="4" fill="#141412"/>
+    <text x="36" y="180" fill="#5F5B52" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Text', sans-serif" font-size="11" font-weight="600" letter-spacing="1.2">IOS 18</text>
+    <text x="20" y="206" fill="#141412" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Display', sans-serif" font-size="18" font-weight="700">CaliLockiOS</text>
+    <text x="20" y="228" fill="#6F6A5F" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Text', sans-serif" font-size="11.5">FamilyControls &amp; ManagedSettings</text>
+    <text x="20" y="246" fill="#6F6A5F" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Text', sans-serif" font-size="11.5">Front / rear Vision pose mirror</text>
+    <text x="20" y="264" fill="#6F6A5F" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Text', sans-serif" font-size="11.5">Partner PIN + 30s strict override</text>
+  </g>
+
+  <!-- Connecting Arrows -->
+  <line x1="278" y1="207" x2="332" y2="207" stroke="#C25E0E" stroke-width="2" marker-end="url(#arrow-ember-l)"/>
+  <text x="305" y="197" text-anchor="middle" fill="#C25E0E" font-family="'SF Mono', ui-monospace, monospace" font-size="10">1 Hz</text>
+
+  <path d="M 624 174 C 652 174, 652 132, 678 132" fill="none" stroke="#4D6600" stroke-width="2" marker-end="url(#arrow-volt-l)"/>
+  <path d="M 624 240 C 652 240, 652 282, 678 282" fill="none" stroke="#4D6600" stroke-width="2" marker-end="url(#arrow-volt-l)"/>
+
+  <!-- CloudKit Unlock Sync Footer Bar -->
+  <g transform="translate(40, 364)">
+    <line x1="0" y1="0" x2="880" y2="0" stroke="#E4DFD3"/>
+    <circle cx="8" cy="22" r="3.5" fill="#4D6600"/>
+    <text x="20" y="26" fill="#5F5B52" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Text', sans-serif" font-size="12">
+      <tspan fill="#141412" font-weight="600">Private CloudKit Unlock Sync</tspan> — Finish a reset on Mac or iPhone to unlock both devices. Camera frames stay on-device.
+    </text>
+  </g>
+</svg>
