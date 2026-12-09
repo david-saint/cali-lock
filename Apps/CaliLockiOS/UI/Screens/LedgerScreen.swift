@@ -2,9 +2,21 @@ import CaliLockCore
 import CaliLockStudio
 import SwiftUI
 
-/// Exercise debt: what is carried, the week's movement, and the entries behind the number.
+/// Interactive Exercise Debt Ledger: pay down debt directly, tap any day column to inspect sessions, tap entries for details.
 struct LedgerScreen: View {
     let model: LedgerModel
+    let catalog: CalisthenicsCatalog
+    var onPayDownDebt: () -> Void
+    var onLogRPE: (UUID, Int) -> Void
+    var onSelectHaptic: () -> Void
+
+    @State private var selectedDayIndex: Int?
+    @State private var inspectedEntry: (title: String, entry: SessionLogEntry)?
+
+    private var selectedDay: LedgerDay? {
+        guard let idx = selectedDayIndex else { return nil }
+        return model.week.first { $0.index == idx }
+    }
 
     var body: some View {
         ScrollView {
@@ -28,26 +40,123 @@ struct LedgerScreen: View {
                     .fixedSize(horizontal: false, vertical: true)
                     .padding(.top, 10)
 
-                Text("This week · minutes moved").studioLabel(11.5)
-                    .padding(.top, 44)
-                WeekColumns(days: model.week)
-                    .frame(height: 150)
-                    .padding(.top, 16)
+                if model.debtMinutes > 0 {
+                    Button("Pay down +\(model.nextAnchorDebtMinutes) min debt now", action: onPayDownDebt)
+                        .buttonStyle(StudioPrimaryButtonStyle(fill: StudioPalette.ember, height: 50))
+                        .padding(.top, 20)
+                }
+
+                HStack {
+                    Text("This week · tap a day to inspect").studioLabel(11.5)
+                    Spacer()
+                    if let day = selectedDay {
+                        Text(day.date.formatted(.dateTime.weekday(.abbreviated).month(.abbreviated).day()))
+                            .studioLabel(10.5, color: StudioPalette.volt)
+                    }
+                }
+                .padding(.top, 40)
+
+                WeekColumns(
+                    days: model.week,
+                    selectedIndex: $selectedDayIndex,
+                    onSelect: onSelectHaptic
+                )
+                .frame(height: 156)
+                .padding(.top, 14)
+
+                if let day = selectedDay {
+                    dayDetailPanel(day)
+                        .padding(.top, 16)
+                        .transition(.opacity)
+                }
 
                 if !model.entries.isEmpty {
+                    Text("Debt log").studioLabel(11.5)
+                        .padding(.top, 30)
                     VStack(spacing: 0) {
                         ForEach(model.entries) { entry in
-                            LedgerEntryRow(entry: entry)
+                            Button {
+                                onSelectHaptic()
+                                if let log = entry.logEntry {
+                                    inspectedEntry = (entry.title, log)
+                                }
+                            } label: {
+                                LedgerEntryRow(entry: entry)
+                            }
+                            .buttonStyle(.plain)
                             if entry.id != model.entries.last?.id { Hairline() }
                         }
                     }
-                    .padding(.top, 30)
+                    .padding(.top, 8)
                 }
             }
             .padding(.horizontal, PhoneLayout.side)
             .padding(.bottom, PhoneLayout.tabBarClearance)
         }
         .scrollIndicators(.hidden)
+        .sheet(isPresented: Binding(
+            get: { inspectedEntry != nil },
+            set: { if !$0 { inspectedEntry = nil } }
+        )) {
+            if let inspected = inspectedEntry {
+                SessionLogDetailSheet(
+                    title: inspected.title,
+                    entry: inspected.entry,
+                    catalog: catalog,
+                    onLogRPE: { rpe in onLogRPE(inspected.entry.id, rpe) }
+                )
+            }
+        }
+    }
+
+    @ViewBuilder
+    private func dayDetailPanel(_ day: LedgerDay) -> some View {
+        VStack(alignment: .leading, spacing: 0) {
+            Hairline()
+            if day.sessions.isEmpty {
+                Text("No completed sessions logged on \(day.date.formatted(.dateTime.weekday(.wide))).")
+                    .font(StudioType.ui(13.5))
+                    .foregroundStyle(StudioPalette.boneTertiary)
+                    .padding(.vertical, 14)
+            } else {
+                ForEach(day.sessions) { session in
+                    let title = TodayModel.title(for: session.kind, stage: session.stageAtSession)
+                    Button {
+                        onSelectHaptic()
+                        inspectedEntry = (title, session)
+                    } label: {
+                        HStack {
+                            Text(timeString(session.date))
+                                .font(StudioType.ui(13.5, weight: .medium))
+                                .monospacedDigit()
+                                .foregroundStyle(StudioPalette.boneTertiary)
+                                .frame(width: 46, alignment: .leading)
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(title).coachStyle(15.5, weight: .medium)
+                                Text(TodayModel.duration(session.durationSeconds))
+                                    .font(StudioType.ui(12.5))
+                                    .foregroundStyle(StudioPalette.boneTertiary)
+                            }
+                            Spacer()
+                            if session.formMeasured != false {
+                                Text("\(Int((session.averageFormScore * 100).rounded()))%")
+                                    .font(StudioType.ui(14, weight: .semibold))
+                                    .monospacedDigit()
+                                    .foregroundStyle(StudioPalette.volt)
+                            }
+                            Image(systemName: "chevron.right")
+                                .font(.system(size: 11, weight: .semibold))
+                                .foregroundStyle(StudioPalette.boneTertiary)
+                        }
+                        .padding(.vertical, 12)
+                        .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    if session.id != day.sessions.last?.id { Hairline() }
+                }
+            }
+            Hairline()
+        }
     }
 
     private var headline: String {
@@ -61,30 +170,52 @@ struct LedgerScreen: View {
 
 private struct WeekColumns: View {
     let days: [LedgerDay]
+    @Binding var selectedIndex: Int?
+    var onSelect: () -> Void
 
     var body: some View {
         let peak = max(1, days.map(\.minutesMoved).max() ?? 1)
         HStack(alignment: .bottom, spacing: 0) {
             ForEach(days) { day in
-                VStack(spacing: 8) {
-                    Spacer(minLength: 0)
-                    if day.isFuture {
-                        Circle().fill(StudioPalette.bone.opacity(0.16)).frame(width: 6, height: 6)
-                    } else {
-                        Text("\(day.minutesMoved)")
-                            .font(StudioType.ui(12, weight: .semibold))
-                            .monospacedDigit()
-                            .foregroundStyle(day.isToday ? StudioPalette.volt : StudioPalette.boneSecondary)
-                        Capsule()
-                            .fill(day.isToday ? StudioPalette.volt : StudioPalette.bone.opacity(day.minutesMoved == 0 ? 0.16 : 0.85))
-                            .frame(width: 8, height: max(6, 92 * CGFloat(day.minutesMoved) / CGFloat(peak)))
+                let selected = selectedIndex == day.index
+                Button {
+                    guard !day.isFuture else { return }
+                    withAnimation(StudioMotion.base) {
+                        selectedIndex = selected ? nil : day.index
                     }
-                    Text(day.letter)
-                        .studioLabel(10, color: day.isToday ? StudioPalette.volt : StudioPalette.boneTertiary)
+                    onSelect()
+                } label: {
+                    VStack(spacing: 8) {
+                        Spacer(minLength: 0)
+                        if day.isFuture {
+                            Circle().fill(StudioPalette.bone.opacity(0.16)).frame(width: 6, height: 6)
+                        } else {
+                            Text("\(day.minutesMoved)")
+                                .font(StudioType.ui(12, weight: .semibold))
+                                .monospacedDigit()
+                                .foregroundStyle(selected || day.isToday ? StudioPalette.volt : StudioPalette.boneSecondary)
+                            Capsule()
+                                .fill(
+                                    selected || day.isToday
+                                        ? StudioPalette.volt
+                                        : StudioPalette.bone.opacity(day.minutesMoved == 0 ? 0.16 : 0.85)
+                                )
+                                .frame(width: selected ? 12 : 8, height: max(6, 92 * CGFloat(day.minutesMoved) / CGFloat(peak)))
+                        }
+                        Text(day.letter)
+                            .studioLabel(10, color: selected || day.isToday ? StudioPalette.volt : StudioPalette.boneTertiary)
+                    }
+                    .frame(maxWidth: .infinity)
+                    .padding(.vertical, 6)
+                    .background(
+                        selected ? StudioPalette.wristWell.opacity(0.85) : Color.clear,
+                        in: RoundedRectangle(cornerRadius: 12, style: .continuous)
+                    )
+                    .contentShape(Rectangle())
                 }
-                .frame(maxWidth: .infinity)
-                .accessibilityElement(children: .ignore)
-                .accessibilityLabel(Text("\(day.minutesMoved) minutes"))
+                .buttonStyle(.plain)
+                .accessibilityLabel(Text("\(day.date.formatted(.dateTime.weekday(.wide))), \(day.minutesMoved) minutes"))
+                .accessibilityAddTraits(selected ? .isSelected : [])
             }
         }
     }
@@ -106,8 +237,14 @@ private struct LedgerEntryRow: View {
                 .font(StudioType.ui(16, weight: .semibold))
                 .monospacedDigit()
                 .foregroundStyle(entry.minutes > 0 ? StudioPalette.ember : StudioPalette.volt)
+            if entry.logEntry != nil {
+                Image(systemName: "chevron.right")
+                    .font(.system(size: 11, weight: .semibold))
+                    .foregroundStyle(StudioPalette.boneTertiary.opacity(0.7))
+            }
         }
         .padding(.vertical, 15)
+        .contentShape(Rectangle())
         .accessibilityElement(children: .combine)
     }
 }

@@ -274,4 +274,122 @@ struct SessionFlowMachineTests {
     func dayNumber() {
         #expect(machine().dayNumber(at: Fixture.date(hour: 10)) == 9)
     }
+
+    @Test("Pause freezes elapsed time and stops camera; resume shifts phaseStartedAt cleanly")
+    func pauseAndResume() {
+        var m = machine()
+        let start = Fixture.date(hour: 10)
+        _ = m.send(.startNow, now: start)
+        _ = m.send(.begin, now: start)
+
+        let pauseAt = start.addingTimeInterval(10)
+        let pauseEffects = m.send(.togglePause, now: pauseAt)
+        #expect(pauseEffects == [.stopCamera])
+        #expect(m.state.activeSession?.isPaused == true)
+
+        // Ticking 60 seconds while paused must NOT advance or finish the station.
+        let later = pauseAt.addingTimeInterval(60)
+        #expect(m.send(.tick, now: later).isEmpty)
+        #expect(m.state.activeSession?.stationIndex == 0)
+        #expect(m.state.activeSession?.phaseElapsed(at: later) == 10)
+
+        let resumeEffects = m.send(.togglePause, now: later)
+        #expect(resumeEffects.count == 1)
+        #expect(m.state.activeSession?.isPaused == false)
+        #expect(m.state.activeSession?.phaseElapsed(at: later) == 10)
+    }
+
+    @Test("Skip rest jumps straight to next work station; voluntary sessions can skip work and end early")
+    func skipRestAndVoluntaryEnd() {
+        var m = machine()
+        let start = Fixture.date(hour: 10)
+        _ = m.send(.startNow, now: start)
+        _ = m.send(.begin, now: start)
+        guard case let .working(first) = m.state else { Issue.record("expected working"); return }
+
+        // Advance into rest
+        let restStart = start.addingTimeInterval(TimeInterval(first.station.workSeconds))
+        _ = m.send(.tick, now: restStart)
+        guard case .resting = m.state else { Issue.record("expected resting"); return }
+
+        // Skip rest immediately moves to station 1 working
+        let skipEffects = m.send(.skipPhase, now: restStart.addingTimeInterval(2))
+        guard case let .working(second) = m.state else { Issue.record("expected working station 1"); return }
+        #expect(second.stationIndex == 1)
+        #expect(skipEffects == [.startCamera(exerciseId: second.station.exerciseId)])
+
+        // Voluntary session can exit cleanly without penalty
+        let endEffects = m.send(.endVoluntarySession, now: restStart.addingTimeInterval(5))
+        #expect(endEffects == [.stopCamera])
+        #expect(m.state == .today)
+    }
+
+    @Test("Locked session cannot be exited via endVoluntarySession")
+    func lockedSessionCannotEndVoluntarily() {
+        var m = machine()
+        let lockAt = Fixture.date(hour: 11)
+        _ = m.evaluate(now: lockAt)
+        _ = m.send(.startReset, now: lockAt)
+        _ = m.send(.begin, now: lockAt)
+        #expect(m.send(.endVoluntarySession, now: lockAt.addingTimeInterval(5)).isEmpty)
+        #expect(m.state.activeSession != nil)
+    }
+
+    @Test("Manual rep increments count without fabricating camera form score")
+    func manualRepStaysHonest() {
+        var m = machine()
+        let start = Fixture.date(hour: 10)
+        _ = m.send(.startNow, now: start)
+        _ = m.send(.begin, now: start)
+        _ = m.send(.manualRep, now: start.addingTimeInterval(2))
+        _ = m.send(.manualRep, now: start.addingTimeInterval(4))
+        #expect(m.state.activeSession?.currentReps == 2)
+        #expect(m.state.activeSession?.formScores.isEmpty == true)
+    }
+
+    @Test("Logging RPE on Finish updates summary and persisted history entry")
+    func logRPEOnFinish() {
+        var m = machine()
+        let start = Fixture.date(hour: 10)
+        _ = m.send(.startNow, now: start)
+        _ = m.send(.begin, now: start)
+        _ = runToFinish(&m, from: start)
+        guard case let .finished(summary) = m.state else { Issue.record("expected finish"); return }
+        #expect(summary.reportedRPE == nil)
+
+        let effects = m.send(.logRPE(7), now: start.addingTimeInterval(400))
+        #expect(effects == [.persistProfile])
+        guard case let .finished(updated) = m.state else { Issue.record("expected finish"); return }
+        #expect(updated.reportedRPE == 7)
+        #expect(m.profile.history.last?.reportedRPE == 7)
+    }
+
+    @Test("Proactive pause defers locks without spending a snooze and can be resumed early")
+    func proactivePauseAndResume() {
+        var m = machine()
+        let now = Fixture.date(hour: 10)
+        #expect(m.pauseEligibility(at: now).isAvailable)
+        let effects = m.send(.startPause(minutes: 60), now: now)
+        #expect(effects.contains(.reschedule))
+        #expect(m.activePause(at: now.addingTimeInterval(600)) != nil)
+        #expect(m.freeSnoozesRemaining(at: now) == 2)
+
+        let resumeEffects = m.send(.resumePauseEarly, now: now.addingTimeInterval(600))
+        #expect(resumeEffects.contains(.reschedule))
+        #expect(m.activePause(at: now.addingTimeInterval(601)) == nil)
+    }
+
+    @Test("Preview lock opens shield and dismisses cleanly without spending snooze or debt")
+    func previewLockFlow() {
+        var m = machine(debt: 2)
+        let now = Fixture.date(hour: 10)
+        _ = m.send(.previewLock, now: now)
+        #expect(m.isPreviewLock)
+        #expect(!m.isLocked)
+        guard case .shielded = m.state else { Issue.record("expected shielded preview"); return }
+        _ = m.send(.dismissPreviewLock, now: now)
+        #expect(!m.isPreviewLock)
+        #expect(m.state == .today)
+        #expect(m.profile.exerciseDebtMinutes == 2)
+    }
 }

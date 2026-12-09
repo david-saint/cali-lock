@@ -1,15 +1,27 @@
 import CaliLockCore
 import Foundation
 import Observation
+#if os(iOS) && canImport(AVFoundation)
+import AVFoundation
+#endif
 
 /// Where pose frames come from.
 public enum PoseSourceMode: String, Sendable, Equatable {
-    /// The front camera through Vision (device only).
+    /// The camera through Vision (device only).
     case camera
     /// ``DemoPoseSource`` at the governed frame rate (simulator, previews, demo launch).
     case demo
     /// A single still frame (screenshots, previews).
     case still
+}
+
+/// Live camera capture state surfaced to the Work screen.
+public enum CameraStatus: String, Sendable, Equatable {
+    case idle
+    case starting
+    case running
+    case permissionDenied
+    case unavailable
 }
 
 /// Runs `PoseAngleEvaluator` over a stream of frames and publishes the latest overlay for the Work screen.
@@ -24,7 +36,17 @@ public final class PoseSessionDriver {
     public private(set) var mode: PoseSourceMode
     public private(set) var thermalMode: CameraThermalMode
     public private(set) var exerciseId: String?
+    public private(set) var cameraStatus: CameraStatus = .idle
+    public private(set) var isUsingFrontCamera: Bool = true
+    public private(set) var isSwitchingCamera: Bool = false
     public var onRep: (@MainActor (Double) -> Void)?
+    public var onFormFault: (@MainActor (String) -> Void)?
+    public var onPoseFrame: (@MainActor (PoseFrameResult) -> Void)?
+    public var onCameraStatusChange: (@MainActor (CameraStatus) -> Void)?
+
+    #if os(iOS) && canImport(AVFoundation) && canImport(Vision)
+    public var captureSession: AVCaptureSession? { camera?.captureSession }
+    #endif
 
     @ObservationIgnored private var evaluator: PoseAngleEvaluator?
     @ObservationIgnored private var spec: VisionPoseSpec?
@@ -59,8 +81,7 @@ public final class PoseSessionDriver {
         governor.reset()
         overlay = nil
 
-        // The synthetic source only knows a squat; never draw it over a different movement.
-        if mode != .camera && exercise.visionSpec.primaryTriplet != [.hip, .knee, .ankle] {
+        if mode == .still && exercise.visionSpec.primaryTriplet != [.hip, .knee, .ankle] {
             demoTaskBox.cancel()
             return
         }
@@ -69,9 +90,13 @@ public final class PoseSessionDriver {
         case .still:
             ingest(DemoPoseSource.squatFrame(kneeAngleDeg: 92, timestamp: 0))
         case .demo:
-            startDemoLoop()
+            if exercise.visionSpec.primaryTriplet == [.hip, .knee, .ankle] {
+                startDemoLoop()
+            } else {
+                demoTaskBox.cancel()
+            }
         case .camera:
-            startCamera(spec: exercise.visionSpec)
+            startCamera()
         }
     }
 
@@ -80,6 +105,15 @@ public final class PoseSessionDriver {
         #if os(iOS) && canImport(AVFoundation) && canImport(Vision)
         camera?.stop()
         camera = nil
+        #endif
+        isSwitchingCamera = false
+        updateCameraStatus(.idle)
+    }
+
+    public func flipCamera() {
+        #if os(iOS) && canImport(AVFoundation) && canImport(Vision)
+        guard let camera else { return }
+        camera.flipCamera()
         #endif
     }
 
@@ -118,8 +152,12 @@ public final class PoseSessionDriver {
             thermalMode: thermalMode
         )
         self.overlay = overlay
+        onPoseFrame?(result)
         if result.repIncremented {
             onRep?(result.activeFaults.isEmpty ? max(0.6, result.frameQualityScore) : 0.6)
+        }
+        if let firstFault = result.activeFaults.first {
+            onFormFault?(firstFault.faultCue)
         }
         return overlay
     }
@@ -150,18 +188,37 @@ public final class PoseSessionDriver {
         })
     }
 
-    private func startCamera(spec: VisionPoseSpec) {
+    private func startCamera() {
         #if os(iOS) && canImport(AVFoundation) && canImport(Vision)
         if camera == nil {
-            camera = CameraPosePipeline { [weak self] frame, fps, thermalMode in
-                self?.ingestCameraFrame(frame, fps: fps, thermalMode: thermalMode)
-            }
+            camera = CameraPosePipeline(
+                onStatusChange: { [weak self] status in
+                    self?.updateCameraStatus(status)
+                },
+                onPositionChange: { [weak self] isFront in
+                    self?.isUsingFrontCamera = isFront
+                },
+                onSwitchingChange: { [weak self] switching in
+                    self?.isSwitchingCamera = switching
+                },
+                onFrame: { [weak self] frame, fps, thermalMode in
+                    self?.ingestCameraFrame(frame, fps: fps, thermalMode: thermalMode)
+                }
+            )
+            isUsingFrontCamera = camera?.isUsingFrontCamera ?? true
         }
         camera?.start()
         #else
         mode = .demo
+        updateCameraStatus(.unavailable)
         startDemoLoop()
         #endif
+    }
+
+    private func updateCameraStatus(_ status: CameraStatus) {
+        guard cameraStatus != status else { return }
+        cameraStatus = status
+        onCameraStatusChange?(status)
     }
 }
 

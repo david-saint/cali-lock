@@ -24,6 +24,10 @@
 	<true/>
 	<key>NSCameraUsageDescription</key>
 	<string>CaliLock watches your form through the front camera to count reps and check depth. Video never leaves your iPhone.</string>
+	<key>NSHealthShareUsageDescription</key>
+	<string>CaliLock reads your resting heart rate and receives live Apple Watch workout telemetry to verify calisthenics resets when the camera is blocked.</string>
+	<key>NSHealthUpdateUsageDescription</key>
+	<string>CaliLock mirrors active Apple Watch calisthenics workouts during your lock resets.</string>
 	<key>UIApplicationSceneManifest</key>
 	<dict>
 		<key>UIApplicationSupportsMultipleScenes</key>

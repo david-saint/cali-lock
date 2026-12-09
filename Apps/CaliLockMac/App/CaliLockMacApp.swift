@@ -41,9 +41,37 @@ struct CaliLockMacApp: App {
     @State private var coordinator: AppSessionCoordinator
 
     init() {
+        // Before any scheduler starts: two live copies would each fire their own lock session.
+        Self.enforceSingleInstance()
         let sessionCoordinator = AppSessionCoordinator()
         _coordinator = State(initialValue: sessionCoordinator)
         CaliLockAppDelegate.sharedCoordinator = sessionCoordinator
+    }
+
+    private static func enforceSingleInstance() {
+        let ownPID = ProcessInfo.processInfo.processIdentifier
+        let bundleID = Bundle.main.bundleIdentifier ?? "com.saint.calilock"
+        let others = NSRunningApplication.runningApplications(withBundleIdentifier: bundleID)
+            .filter { $0.processIdentifier != ownPID }
+
+        switch SingleInstancePolicy.decide(
+            isLaunchAgentProcess: SingleInstancePolicy.isLaunchAgentProcess(),
+            otherInstancePIDs: others.map(\.processIdentifier)
+        ) {
+        case .exitAsDuplicate:
+            exit(0)
+        case .run(let pids) where !pids.isEmpty:
+            let doomed = others.filter { pids.contains($0.processIdentifier) }
+            doomed.forEach { _ = $0.terminate() }
+            // Wait for a clean quit so the old copy's final state save lands before we load state.
+            let deadline = Date().addingTimeInterval(3)
+            while Date() < deadline, doomed.contains(where: { kill($0.processIdentifier, 0) == 0 }) {
+                usleep(100_000)
+            }
+            doomed.filter { kill($0.processIdentifier, 0) == 0 }.forEach { _ = $0.forceTerminate() }
+        case .run:
+            break
+        }
     }
 
     var body: some Scene {

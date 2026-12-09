@@ -118,4 +118,13 @@ extension View {
     func caliComposite() -> some View {
         blendMode(.lighten)
     }
+
+    @ViewBuilder
+    func inlineNavigationBar() -> some View {
+        #if os(iOS)
+        navigationBarTitleDisplayMode(.inline)
+        #else
+        self
+        #endif
+    }
 }

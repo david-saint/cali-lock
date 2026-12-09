@@ -10,18 +10,18 @@ struct CatalogValidationTests {
         try CalisthenicsCatalog.loadBundled()
     }
 
-    @Test("Catalog version is 1.0.0 with exact 32 exercises (28 zero-equip quiet + 4 optional gear)")
+    @Test("Catalog version is 1.0.0 with exact 64 exercises (60 zero-equip quiet + 4 optional gear)")
     func exactExerciseCountsAndEquipmentSplit() throws {
         let catalog = try loadBundledCatalog()
         #expect(catalog.version == "1.0.0")
-        #expect(catalog.exercises.count == 32)
+        #expect(catalog.exercises.count == 64)
 
         let ids = catalog.exercises.map(\.id)
-        #expect(Set(ids).count == 32, "Every exercise must have a unique ID")
+        #expect(Set(ids).count == catalog.exercises.count, "Every exercise must have a unique ID")
         #expect(ids.allSatisfy { !$0.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty })
 
         let names = catalog.exercises.map(\.name)
-        #expect(Set(names).count == 32, "Every exercise must have a unique display name")
+        #expect(Set(names).count == catalog.exercises.count, "Every exercise must have a unique display name")
         #expect(names.allSatisfy { !$0.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty })
 
         let zeroEquipmentBaseline = catalog.exercises.filter {
@@ -29,7 +29,7 @@ struct CatalogValidationTests {
         }
         let optionalGearUnlocks = catalog.exercises.filter(\.requiresOptionalGear)
 
-        #expect(zeroEquipmentBaseline.count == 28)
+        #expect(zeroEquipmentBaseline.count == 60)
         #expect(optionalGearUnlocks.count == 4)
         #expect(zeroEquipmentBaseline.count + optionalGearUnlocks.count == catalog.exercises.count)
 
@@ -389,7 +389,7 @@ struct CatalogValidationTests {
             equipment: .bodyweightOnly,
             weeksTendonPrep: 6
         )
-        #expect(week6Bodyweight.count == 28)
+        #expect(week6Bodyweight.count == 60)
         #expect(week6Bodyweight.allSatisfy { !$0.requiresOptionalGear })
 
         let week6FullGear = catalog.eligibleExercises(
@@ -398,7 +398,7 @@ struct CatalogValidationTests {
             equipment: fullGear,
             weeksTendonPrep: 6
         )
-        #expect(week6FullGear.count == 32)
+        #expect(week6FullGear.count == catalog.exercises.count)
         #expect(week6FullGear.filter(\.requiresOptionalGear).count == 4)
     }
 
@@ -446,7 +446,7 @@ struct CatalogValidationTests {
         let lines = catalog.exercises.flatMap { exercise in
             [exercise.coaching.framingCue] + exercise.coaching.cues + exercise.visionSpec.formChecks.map(\.faultCue)
         }
-        #expect(lines.count == 159)
+        #expect(lines.count == 320)
         for line in lines {
             #expect(line.last.map { ".!?".contains($0) } == true, "\(line)")
             #expect(!line.contains("—"), "\(line)")

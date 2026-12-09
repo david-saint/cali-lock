@@ -1202,6 +1202,13 @@ public protocol WatchTelemetryReceiving: Sendable {
 
     /// Replaces the TLS-PSK pairing key; a running receiver reconnects with it (or disconnects when `nil`).
     func updatePairingCredential(_ credential: WatchLANPairingCredential?)
+
+    /// Keeps the passive local endpoint open between sessions when paired so the Watch can verify the link
+    /// even when the Mac is unlocked (and macOS Firewall Stealth Mode would otherwise drop SYNs silently).
+    func startStandby(onStateChange: @escaping @Sendable (WatchConnectionState) -> Void)
+
+    /// Closes passive standby listening (called on app termination).
+    func stopStandby()
 }
 
 public extension WatchTelemetryReceiving {
@@ -1209,6 +1216,8 @@ public extension WatchTelemetryReceiving {
     func send(cue: WatchSessionCue) {}
     func setCommandHandler(_ handler: (@Sendable (WatchSessionCommand) -> Void)?) {}
     func updatePairingCredential(_ credential: WatchLANPairingCredential?) {}
+    func startStandby(onStateChange: @escaping @Sendable (WatchConnectionState) -> Void) {}
+    func stopStandby() {}
 }
 
 /// Cloud-first (Gemini 3.8 / OpenRouter) + on-device `AVSpeechSynthesizer` fallback voice coach

@@ -79,7 +79,7 @@ struct PoseAndPlanTests {
 
         let standing = SessionPlanVariants.plan(base, for: .standing, catalog: Fixture.catalog)
         let ids = standing.stations.map(\.exerciseId)
-        #expect(ids == ["march_shoulder_rolls_t1", "hinge_standing_t1", "squat_box_t1"])
+        #expect(ids == ["standing_overhead_knee_raise_t1", "hinge_kickstand_t2", "squat_box_t1"])
         #expect(standing.stations.map(\.workSeconds) == base.stations.map(\.workSeconds))
         #expect(standing.totalDurationSeconds == base.totalDurationSeconds)
         for (old, new) in zip(base.stations, standing.stations) {
@@ -95,7 +95,7 @@ struct PoseAndPlanTests {
         let floor = SessionPlanVariants.plan(standingBase, for: .floor, catalog: Fixture.catalog)
         #expect(floor.stations.map(\.exerciseId) == ["glute_bridge_t2", "march_shoulder_rolls_t1"])
         #expect(SessionPlanVariants.summary(of: base).replacingOccurrences(of: "\u{00A0}", with: " ") == "Dead bug · bridge · box squat")
-        #expect(SessionPlanVariants.summary(of: standing).replacingOccurrences(of: "\u{00A0}", with: " ") == "March · hip hinge · box squat")
+        #expect(SessionPlanVariants.summary(of: standing).replacingOccurrences(of: "\u{00A0}", with: " ") == "Overhead knee raise · kickstand hinge · box squat")
         #expect(SessionPlanVariants.summary(of: base, leadingWith: ["squat_box_t1"]).hasPrefix("Box\u{00A0}squat"))
     }
 
@@ -125,5 +125,20 @@ struct PoseAndPlanTests {
         #expect(ExerciseCopy.shortName(for: "squat_bodyweight_t2", fallback: "x") == "Bodyweight squat")
         #expect(ExerciseCopy.shortName(for: "unknown", fallback: "Dead Bug (Slow)") == "Dead Bug")
         #expect(ExerciseCopy.cue(for: .squat) == "Sit back, chest proud.")
+    }
+
+    @Test("Every catalog exercise and victory celebration has an iOS demo .mov clip (1:1 parity)")
+    func everyCatalogExerciseHasIOSDemoClip() throws {
+        let demosDir = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent() // CaliLockiOSTests
+            .deletingLastPathComponent() // Tests
+            .deletingLastPathComponent() // CaliLockiOS
+            .appendingPathComponent("Resources/Mascot/Demos", isDirectory: true)
+
+        let expectedIDs = Fixture.catalog.exercises.map(\.id) + ["victory_celebrate"]
+        for id in expectedIDs {
+            let movURL = demosDir.appendingPathComponent("\(id).mov")
+            #expect(FileManager.default.fileExists(atPath: movURL.path), "Missing iOS demo clip: \(id).mov")
+        }
     }
 }

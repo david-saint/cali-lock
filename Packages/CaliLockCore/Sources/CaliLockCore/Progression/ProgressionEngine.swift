@@ -417,7 +417,8 @@ public struct ProgressionEngine: ProgressionManaging, Sendable {
                 maxTier: min(2, effectiveMaxTier),
                 weeksTendonPrep: weeksTendonPrep,
                 isDeload: isDeload,
-                isRegression: isRegression
+                isRegression: isRegression,
+                asOf: referenceDate
             )
 
         case .exerciseSnack:
@@ -427,7 +428,8 @@ public struct ProgressionEngine: ProgressionManaging, Sendable {
                 stage: stage,
                 maxTier: effectiveMaxTier,
                 weeksTendonPrep: weeksTendonPrep,
-                isRegression: isRegression
+                isRegression: isRegression,
+                asOf: referenceDate
             )
 
         case .activeRecovery:
@@ -436,7 +438,8 @@ public struct ProgressionEngine: ProgressionManaging, Sendable {
                 catalog: catalog,
                 stage: stage,
                 weeksTendonPrep: weeksTendonPrep,
-                isRegression: isRegression
+                isRegression: isRegression,
+                asOf: referenceDate
             )
         }
     }
@@ -472,6 +475,8 @@ public struct ProgressionEngine: ProgressionManaging, Sendable {
             asOf: referenceDate
         )
 
+        let lastUsedOrder = Self.lastUsedSequenceByExerciseId(from: profile.history, asOf: referenceDate)
+
         var candidatesByPattern: [MovementPattern: [ExerciseSpec]] = [:]
         var activePatterns: [MovementPattern] = []
         for pattern in candidatePatterns {
@@ -482,7 +487,8 @@ public struct ProgressionEngine: ProgressionManaging, Sendable {
                 equipment: profile.equipment,
                 weeksTendonPrep: weeksTendonPrep,
                 catalog: catalog,
-                preferNonActiveRecovery: true
+                preferNonActiveRecovery: true,
+                lastUsedOrder: lastUsedOrder
             )
             if !exercises.isEmpty {
                 candidatesByPattern[pattern] = exercises
@@ -502,7 +508,8 @@ public struct ProgressionEngine: ProgressionManaging, Sendable {
                 equipment: profile.equipment,
                 weeksTendonPrep: weeksTendonPrep,
                 catalog: catalog,
-                preferNonActiveRecovery: true
+                preferNonActiveRecovery: true,
+                lastUsedOrder: lastUsedOrder
             )
             if !cardio.isEmpty {
                 candidatesByPattern[.cardioMobility] = cardio
@@ -528,7 +535,8 @@ public struct ProgressionEngine: ProgressionManaging, Sendable {
                     weeksTendonPrep: weeksTendonPrep,
                     catalog: catalog,
                     preferNonActiveRecovery: false,
-                    preferLowerTier: true
+                    preferLowerTier: true,
+                    lastUsedOrder: lastUsedOrder
                 ).filter(\.isActiveRecovery)
                 guard let move = gentle.first else { continue }
                 candidatesByPattern[pattern] = [move]
@@ -547,7 +555,8 @@ public struct ProgressionEngine: ProgressionManaging, Sendable {
                 equipment: profile.equipment,
                 weeksTendonPrep: weeksTendonPrep,
                 catalog: catalog,
-                preferNonActiveRecovery: false
+                preferNonActiveRecovery: false,
+                lastUsedOrder: lastUsedOrder
             )
             if !fallback.isEmpty {
                 candidatesByPattern[.cardioMobility] = fallback
@@ -612,13 +621,15 @@ public struct ProgressionEngine: ProgressionManaging, Sendable {
         maxTier: Int,
         weeksTendonPrep: Int,
         isDeload: Bool,
-        isRegression: Bool
+        isRegression: Bool,
+        asOf referenceDate: Date
     ) -> WorkoutPlan {
         let baseSeconds = Self.morningWarmupDurationSeconds
         let targetDurationSeconds = isDeload
             ? Int((Double(baseSeconds) * Self.deloadVolumeMultiplier).rounded())
             : baseSeconds
 
+        let lastUsedOrder = Self.lastUsedSequenceByExerciseId(from: profile.history, asOf: referenceDate)
         let warmupOrder: [MovementPattern] = [.cardioMobility, .pull, .hinge, .squat]
         var candidatesByPattern: [MovementPattern: [ExerciseSpec]] = [:]
         var activePatterns: [MovementPattern] = []
@@ -632,7 +643,8 @@ public struct ProgressionEngine: ProgressionManaging, Sendable {
                 weeksTendonPrep: weeksTendonPrep,
                 catalog: catalog,
                 preferNonActiveRecovery: false,
-                preferLowerTier: true
+                preferLowerTier: true,
+                lastUsedOrder: lastUsedOrder
             )
             if !exercises.isEmpty {
                 candidatesByPattern[pattern] = exercises
@@ -682,10 +694,11 @@ public struct ProgressionEngine: ProgressionManaging, Sendable {
         stage: ProgressionStage,
         maxTier: Int,
         weeksTendonPrep: Int,
-        isRegression: Bool
+        isRegression: Bool,
+        asOf referenceDate: Date
     ) -> WorkoutPlan {
         let targetDurationSeconds = stage.snackDurationSeconds
-        let snackOrder: [MovementPattern] = [.cardioMobility, .pull, .squat, .hinge]
+        let snackOrder: [MovementPattern] = [.cardioMobility, .pull, .squat, .hinge, .push, .core]
         var candidatesByPattern: [MovementPattern: [ExerciseSpec]] = [:]
         var activePatterns: [MovementPattern] = []
 
@@ -703,17 +716,23 @@ public struct ProgressionEngine: ProgressionManaging, Sendable {
             if !exercises.isEmpty {
                 candidatesByPattern[pattern] = exercises
                 activePatterns.append(pattern)
-                if pattern == .cardioMobility && exercises.count >= 1 {
-                    // Prefer light cardio/mobility + 1 posture pattern for crisp 60-90s breaks.
-                    continue
-                }
-                if activePatterns.count >= 2 {
-                    break
+            }
+        }
+
+        let maxDepth = activePatterns.map { candidatesByPattern[$0]?.count ?? 0 }.max() ?? 0
+        var pool: [ExerciseSpec] = []
+        var seenIds = Set<String>()
+        for depth in 0..<maxDepth {
+            for pattern in activePatterns {
+                guard let candidates = candidatesByPattern[pattern], depth < candidates.count else { continue }
+                let exercise = candidates[depth]
+                if seenIds.insert(exercise.id).inserted {
+                    pool.append(exercise)
                 }
             }
         }
 
-        guard !activePatterns.isEmpty else {
+        guard !pool.isEmpty else {
             return WorkoutPlan(
                 kind: .exerciseSnack,
                 stage: stage,
@@ -725,10 +744,11 @@ public struct ProgressionEngine: ProgressionManaging, Sendable {
             )
         }
 
+        let ranked = Self.rankSnackPoolByRecency(pool, history: profile.history, asOf: referenceDate)
+
         let stations: [WorkoutStation]
         if targetDurationSeconds <= 60 {
-            let primaryPattern = activePatterns[0]
-            let exercise = candidatesByPattern[primaryPattern]![0]
+            let exercise = ranked[0]
             stations = [
                 WorkoutStation(
                     exerciseId: exercise.id,
@@ -745,12 +765,9 @@ public struct ProgressionEngine: ProgressionManaging, Sendable {
             // session ends with the last work interval, so the last station has no rest.
             let firstTotal = targetDurationSeconds / 2
             let secondTotal = targetDurationSeconds - firstTotal
-            let patternA = activePatterns[0]
-            let patternB = activePatterns.count > 1 ? activePatterns[1] : activePatterns[0]
-            let listA = candidatesByPattern[patternA]!
-            let listB = candidatesByPattern[patternB]!
-            let exA = listA[0]
-            let exB = (patternA == patternB && listB.count > 1) ? listB[1] : listB[0]
+            let exA = ranked[0]
+            let exB = ranked.dropFirst().first { $0.pattern != exA.pattern }
+                ?? (ranked.count > 1 ? ranked[1] : exA)
             let restA = min(10, max(0, firstTotal - 20))
             stations = [
                 WorkoutStation(
@@ -793,37 +810,46 @@ public struct ProgressionEngine: ProgressionManaging, Sendable {
         catalog: CalisthenicsCatalog,
         stage: ProgressionStage,
         weeksTendonPrep: Int,
-        isRegression: Bool
+        isRegression: Bool,
+        asOf referenceDate: Date
     ) -> WorkoutPlan {
-        var recoveryCandidates = catalog.activeRecoveryExercises
-            .filter { $0.isEligible(for: profile.equipment, weeksTendonPrep: weeksTendonPrep) }
-            .sorted { lhs, rhs in
+        let lastUsedOrder = Self.lastUsedSequenceByExerciseId(from: profile.history, asOf: referenceDate)
+        func sortRecoveryCandidates(_ candidates: [ExerciseSpec]) -> [ExerciseSpec] {
+            candidates.sorted { lhs, rhs in
                 if lhs.tier != rhs.tier { return lhs.tier < rhs.tier }
-                return lhs.id < rhs.id
-            }
-
-        if recoveryCandidates.isEmpty {
-            recoveryCandidates = catalog.eligibleExercises(
-                pattern: .cardioMobility,
-                minTier: 1,
-                maxTier: 2,
-                equipment: profile.equipment,
-                weeksTendonPrep: weeksTendonPrep
-            )
-            .sorted { lhs, rhs in
-                if lhs.tier != rhs.tier { return lhs.tier < rhs.tier }
+                let lhsOrder = lastUsedOrder[lhs.id] ?? 0
+                let rhsOrder = lastUsedOrder[rhs.id] ?? 0
+                if lhsOrder != rhsOrder { return lhsOrder < rhsOrder }
                 return lhs.id < rhs.id
             }
         }
 
+        var recoveryCandidates = sortRecoveryCandidates(
+            catalog.activeRecoveryExercises
+                .filter { $0.isEligible(for: profile.equipment, weeksTendonPrep: weeksTendonPrep) }
+        )
+
         if recoveryCandidates.isEmpty {
-            recoveryCandidates = catalog.eligibleExercises(
-                minTier: 1,
-                maxTier: 1,
-                equipment: profile.equipment,
-                weeksTendonPrep: weeksTendonPrep
+            recoveryCandidates = sortRecoveryCandidates(
+                catalog.eligibleExercises(
+                    pattern: .cardioMobility,
+                    minTier: 1,
+                    maxTier: 2,
+                    equipment: profile.equipment,
+                    weeksTendonPrep: weeksTendonPrep
+                )
             )
-            .sorted { $0.id < $1.id }
+        }
+
+        if recoveryCandidates.isEmpty {
+            recoveryCandidates = sortRecoveryCandidates(
+                catalog.eligibleExercises(
+                    minTier: 1,
+                    maxTier: 1,
+                    equipment: profile.equipment,
+                    weeksTendonPrep: weeksTendonPrep
+                )
+            )
         }
 
         guard !recoveryCandidates.isEmpty else {
@@ -981,7 +1007,8 @@ public struct ProgressionEngine: ProgressionManaging, Sendable {
         weeksTendonPrep: Int,
         catalog: CalisthenicsCatalog,
         preferNonActiveRecovery: Bool,
-        preferLowerTier: Bool = false
+        preferLowerTier: Bool = false,
+        lastUsedOrder: [String: Int] = [:]
     ) -> [ExerciseSpec] {
         var matches = catalog.eligibleExercises(
             pattern: pattern,
@@ -1012,6 +1039,11 @@ public struct ProgressionEngine: ProgressionManaging, Sendable {
             }
             if lhs.requiresOptionalGear != rhs.requiresOptionalGear {
                 return lhs.requiresOptionalGear && !rhs.requiresOptionalGear
+            }
+            let lhsOrder = lastUsedOrder[lhs.id] ?? 0
+            let rhsOrder = lastUsedOrder[rhs.id] ?? 0
+            if lhsOrder != rhsOrder {
+                return lhsOrder < rhsOrder
             }
             return lhs.id < rhs.id
         }
@@ -1364,6 +1396,66 @@ public struct ProgressionEngine: ProgressionManaging, Sendable {
             }
         }
         return latest
+    }
+
+    private static func lastUsedSequenceByExerciseId(
+        from history: [SessionLogEntry],
+        kinds: Set<SessionKind>? = nil,
+        asOf referenceDate: Date
+    ) -> [String: Int] {
+        let completedEntries = history
+            .enumerated()
+            .filter { _, entry in
+                if let kinds, !kinds.contains(entry.kind) {
+                    return false
+                }
+                return entry.completed
+                    && !entry.usedEmergencyOverride
+                    && entry.date <= referenceDate
+            }
+            .sorted { lhs, rhs in
+                if lhs.element.date != rhs.element.date {
+                    return lhs.element.date < rhs.element.date
+                }
+                return lhs.offset < rhs.offset
+            }
+
+        var lastUsedSequence: [String: Int] = [:]
+        var sequence = 0
+        for (_, entry) in completedEntries {
+            for exerciseId in entry.exerciseIds {
+                sequence += 1
+                lastUsedSequence[exerciseId] = sequence
+            }
+        }
+        return lastUsedSequence
+    }
+
+    private static func rankSnackPoolByRecency(
+        _ pool: [ExerciseSpec],
+        history: [SessionLogEntry],
+        asOf referenceDate: Date
+    ) -> [ExerciseSpec] {
+        let lastUsedSequenceByExerciseId = lastUsedSequenceByExerciseId(
+            from: history,
+            kinds: [.exerciseSnack],
+            asOf: referenceDate
+        )
+
+        guard !lastUsedSequenceByExerciseId.isEmpty else {
+            return pool
+        }
+
+        return pool.enumerated()
+            .sorted { lhs, rhs in
+                let lhsOrder = lastUsedSequenceByExerciseId[lhs.element.id] ?? 0
+                let rhsOrder = lastUsedSequenceByExerciseId[rhs.element.id] ?? 0
+                if lhsOrder != rhsOrder {
+                    return lhsOrder < rhsOrder
+                }
+                return lhs.offset < rhs.offset
+            }
+            .map(\.element)
     }
 
     private static func orderedUniquePatterns(from stations: [WorkoutStation]) -> [MovementPattern] {

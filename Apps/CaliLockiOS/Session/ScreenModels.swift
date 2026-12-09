@@ -23,6 +23,15 @@ public struct TimelineMark: Equatable, Sendable, Identifiable {
     public let style: Style
     /// Position across the active window, `0...1`.
     public let position: Double
+    public let label: String
+
+    public init(id: String, date: Date, style: Style, position: Double, label: String = "") {
+        self.id = id
+        self.date = date
+        self.style = style
+        self.position = position
+        self.label = label
+    }
 }
 
 /// A row under the Today timeline.
@@ -38,6 +47,27 @@ public struct TimelineRow: Equatable, Sendable, Identifiable {
     public let title: String
     public let detail: String
     public let status: Status
+    /// The backing log entry for completed/snoozed rows, or `nil` for the upcoming `next` slot.
+    public let entry: SessionLogEntry?
+    public let kind: SessionKind
+
+    public init(
+        id: String,
+        date: Date,
+        title: String,
+        detail: String,
+        status: Status,
+        entry: SessionLogEntry? = nil,
+        kind: SessionKind = .anchor
+    ) {
+        self.id = id
+        self.date = date
+        self.title = title
+        self.detail = detail
+        self.status = status
+        self.entry = entry
+        self.kind = kind
+    }
 }
 
 /// Everything the Today screen shows, derived from the profile and the policy engine.
@@ -53,6 +83,8 @@ public struct TodayModel: Equatable, Sendable {
     public let nowPosition: Double?
     public let marks: [TimelineMark]
     public let rows: [TimelineRow]
+    public let activePause: PauseLogEntry?
+    public let pauseEligibility: PauseEligibility?
 
     public init(
         profile: UserProgressionProfile,
@@ -60,11 +92,15 @@ public struct TodayModel: Equatable, Sendable {
         dayNumber: Int,
         catalog: CalisthenicsCatalog,
         now: Date,
-        calendar: Calendar
+        calendar: Calendar,
+        activePause: PauseLogEntry? = nil,
+        pauseEligibility: PauseEligibility? = nil
     ) {
         self.dayNumber = dayNumber
         self.stage = profile.currentStage
         self.nextKind = decision.sessionKind
+        self.activePause = activePause
+        self.pauseEligibility = pauseEligibility
 
         let (windowStart, windowEnd) = profile.activeHours.wallClockWindow(onDayOf: now, calendar: calendar)
         self.windowStart = windowStart
@@ -93,43 +129,76 @@ public struct TodayModel: Equatable, Sendable {
         for entry in today {
             if entry.completed && !entry.usedEmergencyOverride {
                 let isAnchor = entry.kind == .anchor || entry.kind == .activeRecovery || entry.kind == .morningWarmup
-                marks.append(TimelineMark(id: entry.id.uuidString, date: entry.date, style: isAnchor ? .anchorDone : .snackDone, position: position(entry.date)))
+                let title = Self.title(for: entry.kind, stage: entry.stageAtSession)
+                marks.append(TimelineMark(
+                    id: entry.id.uuidString,
+                    date: entry.date,
+                    style: isAnchor ? .anchorDone : .snackDone,
+                    position: position(entry.date),
+                    label: title
+                ))
                 // Snacks stay on the timeline only; the rows keep anchors, snoozes and what is next.
                 guard isAnchor else { continue }
                 rows.append(TimelineRow(
                     id: entry.id.uuidString,
                     date: entry.date,
-                    title: Self.title(for: entry.kind, stage: entry.stageAtSession),
+                    title: title,
                     detail: "\(Self.duration(entry.durationSeconds)) · \(Self.surface(of: entry, catalog: catalog))",
-                    status: .done(formPercent: entry.formMeasured == false ? nil : Int((entry.averageFormScore * 100).rounded()))
+                    status: .done(formPercent: entry.formMeasured == false ? nil : Int((entry.averageFormScore * 100).rounded())),
+                    entry: entry,
+                    kind: entry.kind
                 ))
             } else if let reason = entry.overrideReason, !entry.usedEmergencyOverride {
-                marks.append(TimelineMark(id: entry.id.uuidString, date: entry.date, style: .snoozed, position: position(entry.date)))
                 let tag = reason.hasPrefix("snooze:") ? reason.split(separator: ":").dropFirst(2).joined(separator: ":") : reason
+                let detail = "\(Self.duration(profile.currentStage.snackDurationSeconds)) · \(tag.isEmpty ? "snoozed" : Self.reasonPhrase(tag))"
+                marks.append(TimelineMark(
+                    id: entry.id.uuidString,
+                    date: entry.date,
+                    style: .snoozed,
+                    position: position(entry.date),
+                    label: "Snoozed (\(tag.isEmpty ? "15 min" : Self.reasonPhrase(tag)))"
+                ))
                 rows.append(TimelineRow(
                     id: entry.id.uuidString,
                     date: entry.date,
                     title: Self.title(for: .exerciseSnack, stage: entry.stageAtSession),
-                    detail: "\(Self.duration(profile.currentStage.snackDurationSeconds)) · \(tag.isEmpty ? "snoozed" : Self.reasonPhrase(tag))",
-                    status: .snoozed
+                    detail: detail,
+                    status: .snoozed,
+                    entry: entry,
+                    kind: .exerciseSnack
                 ))
             }
         }
         if let next, (windowStart...windowEnd).contains(next) {
             let kind = decision.sessionKind ?? .exerciseSnack
-            marks.append(TimelineMark(id: "next", date: next, style: .next, position: position(next)))
+            let nextTitle = Self.title(for: kind, stage: profile.currentStage)
+            marks.append(TimelineMark(
+                id: "next",
+                date: next,
+                style: .next,
+                position: position(next),
+                label: "Next · \(nextTitle)"
+            ))
             let seconds = kind == .anchor ? profile.currentStage.anchorDurationSeconds : TimeInterval(profile.currentStage.snackDurationSeconds)
             rows.append(TimelineRow(
                 id: "next",
                 date: next,
-                title: Self.title(for: kind, stage: profile.currentStage),
+                title: nextTitle,
                 detail: "\(Self.duration(Int(seconds))) · standing",
-                status: .next
+                status: .next,
+                entry: nil,
+                kind: kind
             ))
             var cursor = next.addingTimeInterval(interval)
             var index = 0
             while interval > 0, cursor < windowEnd, index < 12 {
-                marks.append(TimelineMark(id: "future-\(index)", date: cursor, style: .future, position: position(cursor)))
+                marks.append(TimelineMark(
+                    id: "future-\(index)",
+                    date: cursor,
+                    style: .future,
+                    position: position(cursor),
+                    label: "Scheduled snack"
+                ))
                 cursor = cursor.addingTimeInterval(interval)
                 index += 1
             }
@@ -175,15 +244,44 @@ public struct LedgerEntry: Equatable, Sendable, Identifiable {
     public let title: String
     /// Positive when borrowed, negative when paid back.
     public let minutes: Int
+    public let logEntry: SessionLogEntry?
+
+    public init(id: String, date: Date, title: String, minutes: Int, logEntry: SessionLogEntry? = nil) {
+        self.id = id
+        self.date = date
+        self.title = title
+        self.minutes = minutes
+        self.logEntry = logEntry
+    }
 }
 
 public struct LedgerDay: Equatable, Sendable, Identifiable {
     public var id: Int { index }
     public let index: Int
+    public let date: Date
     public let letter: String
     public let minutesMoved: Int
     public let isToday: Bool
     public let isFuture: Bool
+    public let sessions: [SessionLogEntry]
+
+    public init(
+        index: Int,
+        date: Date = Date(),
+        letter: String,
+        minutesMoved: Int,
+        isToday: Bool,
+        isFuture: Bool,
+        sessions: [SessionLogEntry] = []
+    ) {
+        self.index = index
+        self.date = date
+        self.letter = letter
+        self.minutesMoved = minutesMoved
+        self.isToday = isToday
+        self.isFuture = isFuture
+        self.sessions = sessions
+    }
 }
 
 /// The Ledger screen: what you owe, the week, and the entries behind it.
@@ -207,15 +305,18 @@ public struct LedgerModel: Equatable, Sendable {
         let letters = ["S", "M", "T", "W", "T", "F", "S"]
         week = (0..<7).map { index in
             let day = calendar.date(byAdding: .day, value: index, to: weekStart) ?? weekStart
-            let seconds = profile.history
+            let daySessions = profile.history
                 .filter { $0.completed && calendar.isDate($0.date, inSameDayAs: day) }
-                .reduce(0) { $0 + $1.durationSeconds }
+                .sorted { $0.date < $1.date }
+            let seconds = daySessions.reduce(0) { $0 + $1.durationSeconds }
             return LedgerDay(
                 index: index,
+                date: day,
                 letter: letters[(calendar.component(.weekday, from: day) - 1) % 7],
                 minutesMoved: Int((Double(seconds) / 60).rounded()),
                 isToday: calendar.isDate(day, inSameDayAs: now),
-                isFuture: calendar.startOfDay(for: day) > today
+                isFuture: calendar.startOfDay(for: day) > today,
+                sessions: daySessions
             )
         }
 
@@ -226,13 +327,25 @@ public struct LedgerModel: Equatable, Sendable {
                     let tag = reason.hasPrefix("snooze:debt")
                         ? reason.split(separator: ":").dropFirst(2).joined(separator: ":")
                         : reason
-                    entries.append(LedgerEntry(id: entry.id.uuidString, date: entry.date, title: Self.borrowTitle(tag), minutes: perAnchor))
+                    entries.append(LedgerEntry(
+                        id: entry.id.uuidString,
+                        date: entry.date,
+                        title: Self.borrowTitle(tag),
+                        minutes: perAnchor,
+                        logEntry: entry
+                    ))
                 }
             } else if entry.completed, entry.kind == .anchor, !entry.usedEmergencyOverride {
                 let base = entry.stageAtSession.anchorDurationMinutes * 60
                 let extra = (entry.durationSeconds - base) / 60
                 if extra >= 1 {
-                    entries.append(LedgerEntry(id: entry.id.uuidString, date: entry.date, title: "Paid back on an anchor", minutes: -extra))
+                    entries.append(LedgerEntry(
+                        id: entry.id.uuidString,
+                        date: entry.date,
+                        title: "Paid back on an anchor",
+                        minutes: -extra,
+                        logEntry: entry
+                    ))
                 }
             }
         }
@@ -265,10 +378,14 @@ public struct LadderModel: Equatable, Sendable {
     public let stage: ProgressionStage
     public let nextStage: ProgressionStage?
     public let gates: [LadderGate]
+    public let daysElapsed: Int
+    public let tier4Unlocked: Bool
 
     public init(evaluation: ReadinessEvaluation, profile: UserProgressionProfile, now: Date, calendar: Calendar) {
         stage = profile.currentStage
         nextStage = profile.currentStage.nextStage
+        daysElapsed = max(0, calendar.dateComponents([.day], from: profile.startedAt, to: now).day ?? 0)
+        tier4Unlocked = evaluation.tier4Unlocked
         let completedDays = Int((evaluation.rollingCompletionRate * 10).rounded())
         let snooze = Int((evaluation.rollingSnoozeRate * 100).rounded())
         let rpe = evaluation.rollingAverageRPE
@@ -300,7 +417,6 @@ public struct LadderModel: Equatable, Sendable {
                 $0.date <= now && $0.completed && !$0.usedEmergencyOverride && $0.kind == .anchor && $0.durationSeconds >= 15 * 60
             }.count
             let target = ProgressionEngine.stage3MinCompletedAnchors
-            let daysElapsed = max(0, calendar.dateComponents([.day], from: profile.startedAt, to: now).day ?? 0)
             let tendonTarget = ProgressionEngine.minTendonPrepDaysForTier4
             gates = [
                 LadderGate(title: "15-min anchors", value: "\(anchors) of \(target)", isMet: anchors >= target,

@@ -29,8 +29,10 @@ let package = Package(
             path: ".",
             exclude: [
                 "App",
+                "Branding",
                 "Tests",
                 "Scripts",
+                "build",
                 "Info.plist",
                 "CaliLockMac.entitlements",
                 "CaliLockMac-CloudKit.entitlements"

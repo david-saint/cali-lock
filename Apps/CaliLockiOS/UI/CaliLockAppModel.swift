@@ -12,31 +12,43 @@ public enum AppTab: String, CaseIterable, Sendable {
     public var title: String { rawValue.capitalized }
 }
 
-/// The app's single source of truth: owns the session machine, the clock and every adapter, and performs the
-/// machine's effects.
+/// The app's single source of truth: owns the session machine, clock, preferences, audio/haptics and adapters.
 @MainActor
 @Observable
 public final class CaliLockAppModel {
     public private(set) var machine: SessionFlowMachine
     public private(set) var now: Date
     public var tab: AppTab = .today
-    /// A short line from the policy engine (snooze granted, debt cap reached…).
+    /// A short line from the policy engine (snooze granted, pause active, debt cap reached…).
     public private(set) var banner: String?
+    public private(set) var preferences: IOSUserPreferences
+    public private(set) var isMutedForSession = false
+    public private(set) var isSyncingNow = false
+    public private(set) var isWatchMirroringConnected = false
     public let demo: DemoConfiguration
     public let pose: PoseSessionDriver
+    public let watchMirroring: any WatchMirroringReceiving
+    public let partnerPIN: PartnerPINManager
     public let screenTime: any ScreenTimeControlling
+    public let audio: IOSAudioCoach
+    public let haptics: IOSHaptics
 
     @ObservationIgnored private let calendar: Calendar
     @ObservationIgnored private let store: SharedLockStore
     @ObservationIgnored private var sync: UnlockSyncController?
+    @ObservationIgnored private var profileSync: (any ProfileSyncing)?
+    @ObservationIgnored private var lastLocalProfileEditAt: Date = .distantPast
     #if canImport(CloudKit)
     @ObservationIgnored private var cloud: CloudKitUnlockSync?
+    @ObservationIgnored private var profileCloud: CloudKitProfileSync?
     #endif
     @ObservationIgnored private var clockOffset: TimeInterval = 0
     @ObservationIgnored private var clockFrozen = false
     @ObservationIgnored private let timerBox = ModelTaskBox()
     @ObservationIgnored private var lastScheduleCheck = Date.distantPast
     @ObservationIgnored private let bannerTaskBox = ModelTaskBox()
+    @ObservationIgnored private var lastFaultHapticAt = Date.distantPast
+    @ObservationIgnored private var lastCountdownHaptic: Int?
 
     public init(demo: DemoConfiguration = .current, calendar: Calendar = .current, deviceName: String = "iPhone") {
         self.demo = demo
@@ -44,7 +56,15 @@ public final class CaliLockAppModel {
         let catalog = (try? CalisthenicsCatalog.loadBundled()) ?? CalisthenicsCatalog(version: "0", exercises: [])
         let realNow = Date()
 
+        let resolvedStore: SharedLockStore
+        let loadedPrefs: IOSUserPreferences
+        var needsInitialSharedWrite = false
+
         if demo.isEnabled {
+            resolvedStore = SharedLockStore(defaults: UserDefaults(suiteName: "calilock.demo") ?? .standard)
+            loadedPrefs = resolvedStore.loadPreferencesData()
+                .flatMap { try? JSONDecoder().decode(IOSUserPreferences.self, from: $0) }
+                ?? .default
             let sessionScreens: Set<DemoScreen> = [.shield, .choose, .work, .rest, .finish]
             let isSessionDemo = demo.screen.map(sessionScreens.contains) ?? false
             let pinned = isSessionDemo
@@ -52,46 +72,103 @@ public final class CaliLockAppModel {
                 : DemoConfiguration.pinnedNow(calendar: calendar, reference: realNow)
             let seed = DemoConfiguration.seededProfile(now: pinned, calendar: calendar, includeToday: !isSessionDemo)
             self.machine = SessionFlowMachine(
-                profile: seed.profile, catalog: catalog, deviceName: deviceName, calendar: calendar,
-                lastSessionEndedAt: seed.lastSessionEndedAt
+                profile: seed.profile,
+                catalog: catalog,
+                deviceName: deviceName,
+                calendar: calendar,
+                lastSessionEndedAt: seed.lastSessionEndedAt,
+                defaultSurface: loadedPrefs.preferStandingByDefault ? .standing : .floor
             )
             self.now = pinned
             self.clockOffset = pinned.timeIntervalSince(realNow)
             self.clockFrozen = demo.screen != nil
-            self.store = SharedLockStore(defaults: UserDefaults(suiteName: "calilock.demo") ?? .standard)
+            self.store = resolvedStore
             self.pose = PoseSessionDriver(mode: demo.screen == nil ? .demo : .still, catalog: catalog)
+            self.watchMirroring = NoOpWatchMirroringReceiver()
+            self.partnerPIN = PartnerPINManager(store: InMemoryPartnerPINStore())
             self.screenTime = DemoScreenTime()
         } else {
-            let store = SharedLockStore()
-            self.store = store
-            let loadedProfile = store.loadProfile()
+            resolvedStore = SharedLockStore()
+            self.store = resolvedStore
+            loadedPrefs = resolvedStore.loadPreferencesData()
+                .flatMap { try? JSONDecoder().decode(IOSUserPreferences.self, from: $0) }
+                ?? .default
+            let loadedProfile = resolvedStore.loadProfile()
             let initialProfile = loadedProfile ?? UserProgressionProfile(startedAt: realNow)
-            let shared = store.loadState()
+            let shared = resolvedStore.loadState()
+            let pauseLog = resolvedStore.loadPauseLog()
             self.machine = SessionFlowMachine(
                 profile: initialProfile,
                 catalog: catalog,
                 deviceName: deviceName,
                 calendar: calendar,
                 snoozedUntil: shared?.snoozedUntil,
-                remoteClearedUntil: shared?.clearedUntil
+                remoteClearedUntil: shared?.clearedUntil,
+                pauseLog: pauseLog,
+                defaultSurface: loadedPrefs.preferStandingByDefault ? .standing : .floor
             )
             self.now = realNow
             self.pose = PoseSessionDriver(mode: .camera, catalog: catalog)
+            #if os(iOS) && canImport(HealthKit)
+            self.watchMirroring = HealthKitWatchMirroringReceiver()
+            #else
+            self.watchMirroring = NoOpWatchMirroringReceiver()
+            #endif
+            #if canImport(Security)
+            self.partnerPIN = PartnerPINManager(store: KeychainPartnerPINStore())
+            #else
+            self.partnerPIN = PartnerPINManager(store: InMemoryPartnerPINStore())
+            #endif
             #if os(iOS) && canImport(FamilyControls) && canImport(DeviceActivity) && canImport(ManagedSettings)
             self.screenTime = ScreenTimeManager(calendar: calendar)
             #else
             self.screenTime = DemoScreenTime()
             #endif
-            // Seed the App Group store on a fresh install so ShieldAction always finds a profile and state.
             if loadedProfile == nil {
-                store.saveProfile(initialProfile)
+                resolvedStore.saveProfile(initialProfile)
             }
             if shared == nil {
-                writeSharedState()
+                needsInitialSharedWrite = true
             }
         }
 
-        pose.onRep = { [weak self] score in self?.send(.repCounted(formScore: score)) }
+        self.preferences = loadedPrefs
+        self.audio = IOSAudioCoach(preferences: loadedPrefs)
+        self.haptics = IOSHaptics(isEnabled: loadedPrefs.hapticsEnabled)
+
+        if needsInitialSharedWrite {
+            writeSharedState()
+        }
+
+        pose.onRep = { [weak self] score in
+            self?.send(.repCounted(formScore: score))
+        }
+        pose.onPoseFrame = { [weak self] result in
+            self?.send(.poseFrame(result))
+        }
+        pose.onCameraStatusChange = { [weak self] status in
+            let unavailable = (status == .permissionDenied || status == .unavailable)
+            self?.send(.cameraAvailabilityChanged(available: !unavailable))
+        }
+        pose.onFormFault = { [weak self] cue in
+            guard let self else { return }
+            self.audio.announceFormFault(cue, now: self.now)
+            if self.now.timeIntervalSince(self.lastFaultHapticAt) >= 4.0 {
+                self.lastFaultHapticAt = self.now
+                self.haptics.formFault()
+            }
+        }
+        watchMirroring.onTelemetrySample = { [weak self] sample in
+            Task { @MainActor [weak self] in
+                self?.send(.watchSample(sample))
+            }
+        }
+        watchMirroring.onMirroringStateChange = { [weak self] connected in
+            Task { @MainActor [weak self] in
+                self?.isWatchMirroringConnected = connected
+            }
+        }
+
         configureSync()
         if let screen = demo.screen { prepareDemo(screen) }
     }
@@ -108,6 +185,15 @@ public final class CaliLockAppModel {
         if !demo.isEnabled {
             adoptSharedState()
             requestNotificationAuthorizationIfNeeded()
+            watchMirroring.start()
+            Task { [weak self] in
+                guard let self else { return }
+                await self.syncProfileFromCloud()
+                if let rhr = await self.watchMirroring.fetchRestingHeartRateBPM(),
+                   abs(rhr - self.machine.profile.restingHeartRateBPM) >= 2 {
+                    self.updateRestingHeartRate(rhr)
+                }
+            }
         }
         sync?.start()
         guard !timerBox.hasTask, !clockFrozen else { return }
@@ -122,35 +208,167 @@ public final class CaliLockAppModel {
 
     public func stop() {
         timerBox.cancel()
+        audio.stop()
+        watchMirroring.stop()
     }
 
     /// Back in the foreground: pick up a lock the monitor raised, or a "Start reset" tapped on the shield.
     public func didBecomeActive() {
         guard !demo.isEnabled else { return }
         adoptSharedState()
-        Task { await sync?.catchUp(now: Date()) }
+        Task {
+            await sync?.catchUp(now: Date())
+            await syncProfileFromCloud()
+        }
     }
 
-    /// Forwarded from the app delegate's silent push (a token record changed in iCloud).
+    /// Forwarded from the app delegate's silent push (a token or profile record changed in iCloud).
     public func handleRemoteNotification() async {
         if !demo.isEnabled { adoptSharedState() }
         #if canImport(CloudKit)
         await cloud?.ingestRemoteNotification()
         #endif
         await sync?.catchUp(now: Date())
+        await syncProfileFromCloud()
     }
 
     // MARK: Intents
 
     public func send(_ event: SessionEvent) {
+        let previousState = machine.state
         let effects = machine.send(event, now: now)
         perform(effects)
+        if !clockFrozen {
+            handleSensoryFeedback(event: event, from: previousState, to: machine.state)
+        }
+    }
+
+    public func toggleSessionMute() {
+        isMutedForSession.toggle()
+        audio.isMutedForSession = isMutedForSession
+        if isMutedForSession {
+            audio.stop()
+        }
+        haptics.selection()
     }
 
     public func requestScreenTimeAccess() async {
         await screenTime.requestAuthorization()
         requestNotificationAuthorizationIfNeeded()
         reschedule()
+    }
+
+    public func syncNow() async {
+        guard !isSyncingNow else { return }
+        isSyncingNow = true
+        haptics.selection()
+        defer { isSyncingNow = false }
+        if !demo.isEnabled {
+            adoptSharedState()
+            await sync?.catchUp(now: Date())
+            await syncProfileFromCloud()
+            showBanner(isCloudKitSyncActive ? "iCloud sync checked." : "Local state refreshed.")
+        } else {
+            showBanner("Demo mode — local state only.")
+        }
+    }
+
+    // MARK: Settings & Profile Editing
+
+    public func updateActiveHours(_ schedule: ActiveHoursSchedule) {
+        guard machine.updateActiveHours(schedule) else { return }
+        persistAndPublishProfile(rescheduleNeeded: true)
+        haptics.selection()
+    }
+
+    public func updateEquipment(_ mutate: (inout UserEquipmentConfig) -> Void) {
+        guard machine.updateEquipment(mutate) else { return }
+        persistAndPublishProfile(rescheduleNeeded: false)
+        haptics.selection()
+    }
+
+    public func updateRestingHeartRate(_ bpm: Double) {
+        guard machine.updateRestingHeartRate(bpm) else { return }
+        persistAndPublishProfile(rescheduleNeeded: false)
+        haptics.selection()
+    }
+
+    public func updateCustomSnackInterval(_ minutes: Int?) {
+        guard machine.updateCustomSnackInterval(minutes) else { return }
+        persistAndPublishProfile(rescheduleNeeded: true)
+        haptics.selection()
+    }
+
+    // MARK: Stage 4 Mastery Partner PIN
+
+    /// `true` when Stage 4 Mastery Partner PIN protection is enabled and configured in Keychain.
+    public var isPartnerPINRequired: Bool {
+        machine.profile.currentStage == .mastery
+            && machine.profile.partnerPINEnabled
+            && partnerPIN.isConfigured
+    }
+
+    public func configurePartnerPIN(_ pin: String) -> Result<Void, PartnerPINError> {
+        do {
+            try partnerPIN.setPIN(pin, now: now)
+            _ = machine.setPartnerPINEnabled(true)
+            persistAndPublishProfile(rescheduleNeeded: false)
+            haptics.phaseChange()
+            showBanner("Partner PIN active for Mastery rules.")
+            return .success(())
+        } catch let error as PartnerPINError {
+            return .failure(error)
+        } catch {
+            return .failure(.storageFailure(-1))
+        }
+    }
+
+    public func verifyPartnerPIN(_ candidate: String) -> Bool {
+        partnerPIN.verifyPIN(candidate)
+    }
+
+    @discardableResult
+    public func disablePartnerPIN(verifying candidate: String) -> Bool {
+        do {
+            guard try partnerPIN.clearPIN(verifying: candidate) else { return false }
+            _ = machine.setPartnerPINEnabled(false)
+            persistAndPublishProfile(rescheduleNeeded: false)
+            haptics.selection()
+            showBanner("Partner PIN removed.")
+            return true
+        } catch {
+            return false
+        }
+    }
+
+    public func updatePreferences(_ mutate: (inout IOSUserPreferences) -> Void) {
+        var updated = preferences
+        mutate(&updated)
+        guard updated != preferences else { return }
+        preferences = updated
+        audio.preferences = updated
+        haptics.isEnabled = updated.hapticsEnabled
+        machine.defaultSurface = updated.preferStandingByDefault ? .standing : .floor
+        if let data = try? JSONEncoder().encode(updated) {
+            store.savePreferencesData(data)
+        }
+        haptics.selection()
+    }
+
+    public func logRPE(for entryId: UUID, rpe: Int) {
+        guard machine.logRPE(for: entryId, rpe: rpe, now: now) else { return }
+        persistAndPublishProfile(rescheduleNeeded: false)
+        haptics.selection()
+    }
+
+    public func testVoiceAndHaptics() {
+        haptics.phaseChange()
+        audio.testCue()
+        showBanner("Playing voice cue & haptic pulse.")
+    }
+
+    public func upcomingPlanPreview(kind: SessionKind? = nil) -> WorkoutPlan {
+        machine.previewPlan(kind: kind, at: now)
     }
 
     private func requestNotificationAuthorizationIfNeeded() {
@@ -173,7 +391,9 @@ public final class CaliLockAppModel {
             dayNumber: machine.dayNumber(at: now),
             catalog: machine.catalog,
             now: now,
-            calendar: calendar
+            calendar: calendar,
+            activePause: machine.activePause(at: now),
+            pauseEligibility: machine.pauseEligibility(at: now)
         )
     }
 
@@ -214,6 +434,95 @@ public final class CaliLockAppModel {
         }
     }
 
+    // MARK: Audio & Haptic Coaching
+
+    private func handleSensoryFeedback(event: SessionEvent, from oldState: SessionFlowState, to newState: SessionFlowState) {
+        switch event {
+        case .select, .logRPE:
+            haptics.selection()
+        case .repCounted, .manualRep:
+            if case let .working(session) = newState {
+                haptics.repCounted()
+                audio.announceRep(session.currentReps)
+            }
+        case .togglePause:
+            haptics.selection()
+            if let session = newState.activeSession {
+                if session.isPaused {
+                    audio.announcePaused()
+                } else {
+                    audio.announceResumed()
+                }
+            }
+        case .endVoluntarySession:
+            audio.stop()
+            haptics.selection()
+        default:
+            break
+        }
+
+        // Phase / station transition cues.
+        switch (oldState, newState) {
+        case (_, let .working(session)):
+            let enteredNewWork: Bool
+            switch oldState {
+            case let .working(prev): enteredNewWork = prev.stationIndex != session.stationIndex || prev.path != session.path
+            default: enteredNewWork = true
+            }
+            if enteredNewWork {
+                lastCountdownHaptic = nil
+                if oldState.activeSession == nil {
+                    audio.resetSession()
+                    haptics.prepareForSession()
+                }
+                haptics.phaseChange()
+                let name = ExerciseCopy.shortName(for: session.station.exerciseId, fallback: session.station.exerciseName)
+                audio.announceWorkStart(
+                    exerciseName: name,
+                    seconds: session.station.workSeconds,
+                    cue: ExerciseCopy.cue(for: session.station.pattern)
+                )
+            } else if !session.isPaused, event == .tick {
+                let remaining = session.workRemainingSeconds(at: now)
+                triggerCountdownFeedback(remaining: remaining)
+            }
+
+        case (_, let .resting(session)):
+            let enteredRest: Bool
+            if case .resting = oldState { enteredRest = false } else { enteredRest = true }
+            if enteredRest {
+                lastCountdownHaptic = nil
+                haptics.phaseChange()
+                let nextName = session.nextStation.map { ExerciseCopy.shortName(for: $0.exerciseId, fallback: $0.exerciseName) }
+                audio.announceRestStart(seconds: session.station.restSeconds, nextExerciseName: nextName)
+            } else if !session.isPaused, event == .tick {
+                let remaining = max(0, session.station.restSeconds - Int(session.phaseElapsed(at: now)))
+                triggerCountdownFeedback(remaining: remaining)
+            }
+
+        case (_, .finished):
+            if case .finished = oldState { break }
+            lastCountdownHaptic = nil
+            haptics.victory()
+            audio.playVictory()
+
+        default:
+            break
+        }
+    }
+
+    private func triggerCountdownFeedback(remaining: Int) {
+        guard (1...3).contains(remaining) else {
+            if remaining > 3 { lastCountdownHaptic = nil }
+            return
+        }
+        if lastCountdownHaptic != remaining {
+            lastCountdownHaptic = remaining
+            haptics.countdownTick()
+            audio.announceCountdown(remainingSeconds: remaining)
+        }
+    }
+
     // MARK: Effects
 
     private func perform(_ effects: [SessionEffect]) {
@@ -227,7 +536,10 @@ public final class CaliLockAppModel {
                 Task { await sync?.publish(token) }
             case .persistProfile:
                 store.saveProfile(machine.profile)
+                lastLocalProfileEditAt = now
+                publishProfileSnapshot()
             case .reschedule:
+                store.savePauseLog(machine.pauseLog)
                 reschedule()
             case let .startCamera(exerciseId):
                 pose.start(exerciseId: exerciseId)
@@ -247,7 +559,7 @@ public final class CaliLockAppModel {
             now: now,
             lastSessionEndedAt: machine.lastSessionEndedAt,
             snoozedUntil: machine.snoozedUntil,
-            notBefore: machine.remoteClearedUntil
+            notBefore: machine.effectiveNotBefore(at: now)
         )
         var all = slots
         if let snoozedUntil = machine.snoozedUntil, !slots.contains(where: { $0.start == snoozedUntil }) {
@@ -260,7 +572,7 @@ public final class CaliLockAppModel {
         let decision = machine.decision(at: now, isInCall: false)
         let profile = machine.profile
         let kind = decision.sessionKind ?? .anchor
-        let cleared = machine.remoteClearedUntil
+        let cleared = machine.effectiveNotBefore(at: now)
         store.updateState(now: now) {
             $0.stage = profile.currentStage
             $0.dayNumber = machine.dayNumber(at: now)
@@ -297,18 +609,57 @@ public final class CaliLockAppModel {
         #if canImport(CloudKit)
         if demo.isEnabled || !CloudKitUnlockSync.hasCloudKitEntitlement() {
             syncing = InMemoryUnlockTokenSync()
+            profileSync = nil
         } else {
             let cloud = CloudKitUnlockSync()
             self.cloud = cloud
             syncing = cloud
-            Task { try? await cloud.ensureSubscription() }
+            let profileCloud = CloudKitProfileSync()
+            self.profileCloud = profileCloud
+            self.profileSync = profileCloud
+            Task {
+                try? await cloud.ensureSubscription()
+                try? await profileCloud.ensureSubscription()
+            }
         }
         #else
         syncing = InMemoryUnlockTokenSync()
+        profileSync = nil
         #endif
         sync = UnlockSyncController(sync: syncing, store: store) { [weak self] until in
             self?.send(.remoteUnlock(until: until))
         }
+    }
+
+    private func persistAndPublishProfile(rescheduleNeeded: Bool) {
+        store.saveProfile(machine.profile)
+        lastLocalProfileEditAt = now
+        if rescheduleNeeded {
+            reschedule()
+        }
+        writeSharedState()
+        publishProfileSnapshot()
+    }
+
+    private func publishProfileSnapshot() {
+        guard let profileSync else { return }
+        let snapshot = SyncedProfileSnapshot(
+            from: machine.profile,
+            deviceName: machine.deviceName,
+            updatedAt: now
+        )
+        Task { try? await profileSync.publish(snapshot) }
+    }
+
+    public func syncProfileFromCloud() async {
+        guard let profileSync, let remote = try? await profileSync.fetchLatest() else { return }
+        let merged = machine.mergeRemoteProfile(remote, localUpdatedAt: lastLocalProfileEditAt, now: now)
+        guard merged.changed else { return }
+        store.saveProfile(machine.profile)
+        if merged.adoptedRemoteSchedule {
+            reschedule()
+        }
+        writeSharedState()
     }
 
     private func showBanner(_ text: String) {
@@ -347,13 +698,11 @@ public final class CaliLockAppModel {
             let restIndex = max(0, (stations.firstIndex { $0.pattern == .hinge } ?? 2) - 1)
             switch screen {
             case .work:
-                // The first squat station, 13 s in: 7 reps, 0:17 left, a live heart rate.
                 now = lockAt.addingTimeInterval(stationSeconds * TimeInterval(squatIndex) + 13)
                 perform(machine.send(.tick, now: now))
                 for _ in 0..<7 { perform(machine.send(.repCounted(formScore: 0.92), now: now)) }
                 for bpm in [112.0, 116, 118] { perform(machine.send(.heartRate(bpm), now: now)) }
             case .rest:
-                // Resting before the first hinge, 0:22 to go.
                 now = lockAt.addingTimeInterval(stationSeconds * TimeInterval(restIndex) + TimeInterval(first.station.workSeconds) + 8)
                 perform(machine.send(.tick, now: now))
                 perform(machine.send(.heartRate(121), now: now))

@@ -135,7 +135,10 @@ public final class AppSessionCoordinator {
     private let ttsSecretStore: any TTSSecretStoring
     private let watchPairingStore: any WatchLANPairingProviding
     private let unlockTokenSync: (any UnlockTokenSyncing)?
+    private let profileSync: (any ProfileSyncing)?
     private let unlockClearingPolicy: UnlockClearingPolicy
+    private var lastSyncedProfile: UserProgressionProfile?
+    private var lastLocalProfileEditAt: Date = .distantPast
     private let nowProvider: @Sendable () -> Date
     private let monotonicNowProvider: @Sendable () -> TimeInterval
     private let calendar: Calendar
@@ -244,6 +247,7 @@ public final class AppSessionCoordinator {
         ttsSecretStore: any TTSSecretStoring = KeychainSecretStore(),
         watchPairingStore: any WatchLANPairingProviding = KeychainWatchLANPairingStore(),
         unlockTokenSync: (any UnlockTokenSyncing)? = nil,
+        profileSync: (any ProfileSyncing)? = nil,
         unlockClearingPolicy: UnlockClearingPolicy = UnlockClearingPolicy(),
         nowProvider: @escaping @Sendable () -> Date = Date.init,
         monotonicNowProvider: @escaping @Sendable () -> TimeInterval = { ProcessInfo.processInfo.systemUptime },
@@ -278,6 +282,7 @@ public final class AppSessionCoordinator {
         self.ttsSecretStore = ttsSecretStore
         self.watchPairingStore = watchPairingStore
         self.unlockTokenSync = unlockTokenSync
+        self.profileSync = profileSync
         self.unlockClearingPolicy = unlockClearingPolicy
         self.isWatchPaired = watchPairingStore.loadCredential() != nil
         self.nowProvider = nowProvider
@@ -300,6 +305,7 @@ public final class AppSessionCoordinator {
         self.pausedUntil = PausePolicy.activePause(in: restoredPauseLog, at: initialNow)?.scheduledEnd
 
         self.profile = loadedState.profile
+        self.lastSyncedProfile = loadedState.profile
         self.preferences = loadedState.preferences
         self.lastSessionEndedAt = loadedState.lastSessionEndedAt
         self.snoozedUntil = loadedState.snoozedUntil
@@ -389,16 +395,24 @@ public final class AppSessionCoordinator {
         let initialPrefs = store.loadPreferences()
         let secretStore = KeychainSecretStore()
         let unlockSync: (any UnlockTokenSyncing)?
+        let profileSync: (any ProfileSyncing)?
         #if canImport(CloudKit)
         if CloudKitUnlockSync.hasCloudKitEntitlement() {
             let cloud = CloudKitUnlockSync()
+            let profileCloud = CloudKitProfileSync()
             unlockSync = cloud
-            Task { try? await cloud.ensureSubscription() }
+            profileSync = profileCloud
+            Task {
+                try? await cloud.ensureSubscription()
+                try? await profileCloud.ensureSubscription()
+            }
         } else {
             unlockSync = nil
+            profileSync = nil
         }
         #else
         unlockSync = nil
+        profileSync = nil
         #endif
         self.init(
             catalog: nil,
@@ -409,7 +423,7 @@ public final class AppSessionCoordinator {
             activeCallDetector: ActiveCallDetector(),
             launchAgentInstaller: LaunchAgentInstaller(),
             visionPipeline: VisionPosePipeline(),
-            watchReceiver: WatchLANReceiver(),
+            watchReceiver: WatchHTTPReceiver(),
             audioCoach: AudioCoach(
                 configuration: initialPrefs.audioCoach,
                 httpTransport: URLSessionHTTPTransport(),
@@ -417,9 +431,11 @@ public final class AppSessionCoordinator {
             ),
             ttsSecretStore: secretStore,
             unlockTokenSync: unlockSync,
+            profileSync: profileSync,
             victorySoundPlayer: VictorySoundPlayer(),
             autoStartScheduler: true
         )
+        startWatchLinkStandby()
     }
 
     // MARK: - Computed Properties for Views
@@ -1163,6 +1179,15 @@ public final class AppSessionCoordinator {
         publishWatchCue(at: now)
     }
 
+    private func startWatchLinkStandby() {
+        watchReceiver.startStandby { [weak self] state in
+            Task { @MainActor [weak self] in
+                guard let self, !self.isWatchLinkRunning else { return }
+                self.watchConnectionState = state
+            }
+        }
+    }
+
     private func startWatchLinkIfNeeded() {
         guard !isWatchLinkRunning else { return }
         isWatchLinkRunning = true
@@ -1342,16 +1367,35 @@ public final class AppSessionCoordinator {
         await catchUpUnlockSync()
     }
 
-    /// Fetches tokens completed within the last 6 hours and applies any valid unseen ones.
+    /// Fetches tokens completed within the last 6 hours and applies any valid unseen ones,
+    /// and reconciles the shared schedule/progression profile snapshot when CloudKit profile sync is configured.
     public func catchUpUnlockSync(at date: Date? = nil) async {
-        guard let sync = unlockTokenSync else { return }
         let now = date ?? nowProvider()
-        lastUnlockSyncCatchUpAt = now
-        let since = now.addingTimeInterval(-6 * 3_600)
-        guard let tokens = try? await sync.fetchTokens(completedSince: since) else { return }
-        for token in tokens {
-            applyRemoteUnlockToken(token)
+        if let sync = unlockTokenSync {
+            lastUnlockSyncCatchUpAt = now
+            let since = now.addingTimeInterval(-6 * 3_600)
+            if let tokens = try? await sync.fetchTokens(completedSince: since) {
+                for token in tokens {
+                    applyRemoteUnlockToken(token)
+                }
+            }
         }
+        await catchUpProfileSync(at: now)
+    }
+
+    /// Pulls the latest shared schedule/progression snapshot and merges it without clobbering local history.
+    public func catchUpProfileSync(at date: Date? = nil) async {
+        guard let profileSync, let remote = try? await profileSync.fetchLatest() else { return }
+        let now = date ?? nowProvider()
+        let merged = ProfileSyncMerger.merge(
+            local: profile,
+            localUpdatedAt: lastLocalProfileEditAt,
+            remote: remote
+        )
+        guard merged.changed else { return }
+        profile = progressionEngine.applyProgressionUpdate(to: merged.profile, asOf: now, calendar: calendar)
+        lastSyncedProfile = profile
+        persistState(publishProfile: false)
     }
 
     /// Evaluates an incoming `WorkoutCompletionToken` (typically from iPhone) against `UnlockClearingPolicy`
@@ -1431,6 +1475,7 @@ public final class AppSessionCoordinator {
         celebrationSoundPlayed = false
         victorySoundPlayer?.stop()
         teardownActiveSession(stopSpeech: true, unlockKiosk: true)
+        watchReceiver.stopStandby()
         persistState()
     }
 
@@ -2294,7 +2339,7 @@ public final class AppSessionCoordinator {
         }
     }
 
-    private func persistState() {
+    private func persistState(publishProfile: Bool = true) {
         let state = CaliLockPersistedState(
             profile: profile,
             preferences: preferences,
@@ -2306,6 +2351,13 @@ public final class AppSessionCoordinator {
             appliedUnlockTokenIds: appliedUnlockTokenIds
         )
         try? settingsStore.saveState(state)
+        if publishProfile, let profileSync, lastSyncedProfile != profile {
+            let now = nowProvider()
+            lastSyncedProfile = profile
+            lastLocalProfileEditAt = now
+            let snapshot = SyncedProfileSnapshot(from: profile, deviceName: deviceName, updatedAt: now)
+            Task { try? await profileSync.publish(snapshot) }
+        }
     }
 
     // MARK: - Formatting Helpers

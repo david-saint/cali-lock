@@ -300,11 +300,11 @@ struct StudioBlackSchedulingTests {
     @Test func bundledStage1DayAIsOneRoundOfFiveMoves() throws {
         let catalog = try CalisthenicsCatalog.loadBundled()
         let plan = ProgressionEngine().generateWorkoutPlan(kind: .anchor, for: s1, catalog: catalog, asOf: Self.at(10, 30), calendar: Self.cal)
-        // Push, squat and march are the split; wall angels and the hip hinge are gentle top-ups so nothing repeats.
-        #expect(plan.stations.map(\.exerciseId) == ["pushup_wall_t1", "squat_box_t1", "march_shoulder_rolls_t1", "wall_angels_t1", "hinge_standing_t1"])
+        // Push, squat and cardio/mobility fill all 5 stations purely from Split A with zero repeats.
+        #expect(plan.stations.map(\.exerciseId) == ["pushup_box_t1", "squat_box_t1", "march_shoulder_rolls_t1", "pushup_wall_t1", "squat_hold_t1"])
         #expect(plan.stations.map(\.roundIndex) == [1, 1, 1, 1, 1])
         #expect(plan.moves.map(\.stationIndices) == [[0], [1], [2], [3], [4]])
-        #expect(plan.moves.map(\.pattern) == [.push, .squat, .cardioMobility, .pull, .hinge])
+        #expect(plan.moves.map(\.pattern) == [.push, .squat, .cardioMobility, .push, .squat])
         #expect(plan.moves.map(\.id) == plan.moves.map(\.exerciseId))
         #expect(plan.scheduledPatterns == [.push, .squat, .cardioMobility])
         #expect(plan.roundCount == 1)
@@ -334,7 +334,7 @@ struct StudioBlackSchedulingTests {
         let now = Self.at(10, 30)
         let floorProfile = Self.profile(.ignition, daysIn: 3, floorMat: true, lastSplit: [.push, .squat], now: now)
         let floor = ProgressionEngine().generateWorkoutPlan(kind: .anchor, for: floorProfile, catalog: catalog, asOf: now, calendar: Self.cal)
-        #expect(floor.stations.map(\.exerciseId) == ["wall_angels_t1", "hinge_standing_t1", "dead_bug_t1", "pushup_wall_t1", "squat_box_t1"])
+        #expect(floor.stations.map(\.exerciseId) == ["prone_snow_angels_t1", "glute_bridge_hold_t1", "dead_bug_t1", "standing_wy_reach_t1", "good_morning_t1"])
         #expect(floor.stations.map(\.roundIndex) == [1, 1, 1, 1, 1])
         #expect(floor.moves.count == 5)
         #expect(floor.roundCount == 1)
@@ -342,8 +342,9 @@ struct StudioBlackSchedulingTests {
 
         let standingProfile = Self.profile(.ignition, daysIn: 3, floorMat: false, lastSplit: [.push, .squat], now: now)
         let standing = ProgressionEngine().generateWorkoutPlan(kind: .anchor, for: standingProfile, catalog: catalog, asOf: now, calendar: Self.cal)
-        #expect(standing.stations.map(\.exerciseId) == ["wall_angels_t1", "hinge_standing_t1", "march_shoulder_rolls_t1", "pushup_wall_t1", "squat_box_t1"])
+        #expect(standing.stations.map(\.exerciseId) == ["standing_wy_reach_t1", "good_morning_t1", "standing_overhead_knee_raise_t1", "wall_angels_t1", "hinge_standing_t1"])
         #expect(standing.stations.map(\.roundIndex) == [1, 1, 1, 1, 1])
+        #expect(standing.scheduledPatterns == [.pull, .hinge, .core])
         #expect(standing.totalDurationSeconds == 300)
     }
 
@@ -362,9 +363,9 @@ struct StudioBlackSchedulingTests {
                 kind: .anchor, for: Self.profile(.resilience, daysIn: 36, floorMat: floorMat, now: now),
                 catalog: catalog, asOf: now, calendar: Self.cal
             )
-            // 15 stations: 5 moves x 3 rounds, never 7 x 2 plus a lone station.
-            #expect(dayA3.moves.count == 5, "S3 mat \(floorMat)")
-            #expect(Self.roundSizes(dayA3) == [5, 5, 5])
+            // 15 stations with richer T1–T3 pools: 8 distinct moves across 2 even rounds [8, 7].
+            #expect(dayA3.moves.count == 8, "S3 mat \(floorMat)")
+            #expect(Self.roundSizes(dayA3) == [8, 7])
             #expect(dayA3.totalDurationSeconds == 900)
 
             let dayA4 = ProgressionEngine().generateWorkoutPlan(

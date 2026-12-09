@@ -2,10 +2,11 @@ import CaliLockCore
 import CaliLockStudio
 import SwiftUI
 
-/// Ledger by default, Mirror when the lock begins: tabs while unlocked, a full-screen session while locked.
+/// Ledger by default, Mirror when the lock begins: tabs while unlocked, a full-screen interactive session while active.
 public struct CaliLockRootView: View {
     @Bindable var model: CaliLockAppModel
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var pendingOverrideReason: String?
 
     public init(model: CaliLockAppModel) {
         self.model = model
@@ -35,6 +36,28 @@ public struct CaliLockRootView: View {
         .animation(StudioMotion.resolved(StudioMotion.base, reduceMotion: reduceMotion), value: stateKey)
         .animation(StudioMotion.resolved(StudioMotion.base, reduceMotion: reduceMotion), value: model.banner)
         .preferredColorScheme(.dark)
+        .sheet(isPresented: Binding(
+            get: { pendingOverrideReason != nil },
+            set: { if !$0 { pendingOverrideReason = nil } }
+        )) {
+            if let reason = pendingOverrideReason {
+                PartnerPINSheet(
+                    mode: .verify(
+                        title: "Confirm override",
+                        detail: "Enter the Stage 4 Partner PIN to approve this +2 min debt override."
+                    ),
+                    onVerify: { model.verifyPartnerPIN($0) },
+                    onSave: { _ in .success(()) },
+                    onSuccess: {
+                        pendingOverrideReason = nil
+                        model.send(.debtOverride(reasonTag: reason))
+                    },
+                    onCancel: {
+                        pendingOverrideReason = nil
+                    }
+                )
+            }
+        }
         #if os(iOS)
         .statusBarHidden(isSession)
         #endif
@@ -82,20 +105,41 @@ public struct CaliLockRootView: View {
                 onGentle: { model.send(.goGentle) },
                 onCancel: { model.send(.cancelChoose) },
                 onSnooze: { model.send(.snooze) },
-                onDebtOverride: { model.send(.debtOverride(reasonTag: $0)) }
+                onDebtOverride: { handleStrictOverride($0) }
             )
         case let .working(session):
             WorkScreen(
                 session: session,
-                overlay: model.pose.overlay,
+                pose: model.pose,
                 exercise: model.catalog.exercise(withID: session.station.exerciseId),
+                preferences: model.preferences,
+                isMuted: model.isMutedForSession,
                 now: model.now,
-                onSwap: { model.send(.swapToActiveRecovery) }
+                onToggleMute: { model.toggleSessionMute() },
+                onTogglePause: { model.send(.togglePause) },
+                onManualRep: { model.send(.manualRep) },
+                onSkipStation: { model.send(.skipPhase) },
+                onSwap: { model.send(.swapToActiveRecovery) },
+                onEndVoluntary: { model.send(.endVoluntarySession) }
             )
         case let .resting(session):
-            RestScreen(session: session, now: model.now)
+            RestScreen(
+                session: session,
+                nextExercise: session.nextStation.flatMap { model.catalog.exercise(withID: $0.exerciseId) },
+                isMuted: model.isMutedForSession,
+                now: model.now,
+                onToggleMute: { model.toggleSessionMute() },
+                onSkipRest: { model.send(.skipPhase) },
+                onTogglePause: { model.send(.togglePause) },
+                onSwap: { model.send(.swapToActiveRecovery) },
+                onEndVoluntary: { model.send(.endVoluntarySession) }
+            )
         case let .finished(summary):
-            FinishScreen(summary: summary) { model.send(.finishAcknowledged) }
+            FinishScreen(
+                summary: summary,
+                onLogRPE: { model.send(.logRPE($0)) },
+                onDone: { model.send(.finishAcknowledged) }
+            )
         }
     }
 
@@ -108,11 +152,21 @@ public struct CaliLockRootView: View {
             freeSnoozes: model.freeSnoozesRemaining,
             debtMinutes: model.machine.profile.exerciseDebtMinutes,
             maxDebtMinutes: model.machine.profile.maxExerciseDebtMinutes,
+            isPreview: model.machine.isPreviewLock,
             now: model.now,
             onStart: { model.send(.startReset) },
             onSnooze: { model.send(.snooze) },
-            onDebtOverride: { model.send(.debtOverride(reasonTag: $0)) }
+            onDebtOverride: { handleStrictOverride($0) },
+            onDismissPreview: { model.send(.dismissPreviewLock) }
         )
+    }
+
+    private func handleStrictOverride(_ reasonTag: String) {
+        if model.isPartnerPINRequired && !model.machine.isPreviewLock {
+            pendingOverrideReason = reasonTag
+        } else {
+            model.send(.debtOverride(reasonTag: reasonTag))
+        }
     }
 
     private var tabs: some View {
@@ -121,11 +175,31 @@ public struct CaliLockRootView: View {
             Group {
                 switch model.tab {
                 case .today:
-                    TodayScreen(model: model.todayModel, onStart: { model.send(.startNow) }, onGentle: { model.send(.goGentle) })
+                    TodayScreen(
+                        model: model.todayModel,
+                        catalog: model.catalog,
+                        upcomingPlan: { model.upcomingPlanPreview() },
+                        onStart: { model.send(.startNow) },
+                        onGentle: { model.send(.goGentle) },
+                        onPause: { model.send(.startPause(minutes: $0)) },
+                        onResumePause: { model.send(.resumePauseEarly) },
+                        onLogRPE: { id, rpe in model.logRPE(for: id, rpe: rpe) },
+                        onSelectHaptic: { model.haptics.selection() }
+                    )
                 case .ladder:
-                    LadderScreen(model: model.ladderModel)
+                    LadderScreen(
+                        model: model.ladderModel,
+                        catalog: model.catalog,
+                        onSelectHaptic: { model.haptics.selection() }
+                    )
                 case .ledger:
-                    LedgerScreen(model: model.ledgerModel)
+                    LedgerScreen(
+                        model: model.ledgerModel,
+                        catalog: model.catalog,
+                        onPayDownDebt: { model.send(.startDebtPayback) },
+                        onLogRPE: { id, rpe in model.logRPE(for: id, rpe: rpe) },
+                        onSelectHaptic: { model.haptics.selection() }
+                    )
                 case .settings:
                     SettingsScreen(model: model)
                 }
@@ -140,7 +214,7 @@ public struct CaliLockRootView: View {
                 .frame(height: 170)
                 .ignoresSafeArea(edges: .bottom)
                 .allowsHitTesting(false)
-            FloatingTabBar(selection: $model.tab)
+            FloatingTabBar(selection: $model.tab, onSelect: { model.haptics.selection() })
                 .padding(.bottom, 4)
         }
     }

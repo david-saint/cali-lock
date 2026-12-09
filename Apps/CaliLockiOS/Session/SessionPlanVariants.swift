@@ -101,7 +101,7 @@ public enum SessionPlanVariants {
         if let samePattern = best(pool.filter { $0.pattern == exercise.pattern }) {
             return samePattern
         }
-        // Standing core has no quiet bodyweight version in the catalogue: march instead.
+        // Fallback to standing cardio/mobility when no same-pattern standing move exists at this tier.
         return wantsFloor ? nil : best(pool.filter { $0.pattern == .cardioMobility })
     }
 }
@@ -116,32 +116,64 @@ public enum ExerciseCopy {
         "pushup_diamond_t4": "Diamond push-up",
         "pushup_pike_t4": "Pike push-up",
         "dip_parallette_t4": "Parallette dip",
+        "tricep_wall_ext_t1": "Wall triceps press",
+        "pushup_box_t1": "Box push-up",
+        "pushup_knee_t2": "Knee push-up",
+        "dip_bench_t2": "Bench dip",
+        "dip_bench_straight_t3": "Straight bench dip",
         "wall_angels_t1": "Wall angels",
         "scapular_retractions_t2": "Scap squeeze",
         "prone_ytw_t3": "Y-T-W raise",
         "doorway_towel_row_t4": "Towel row",
         "pullup_negative_t4": "Negative pull-up",
         "pullup_strict_t4": "Pull-up",
+        "standing_wy_reach_t1": "Overhead W-Y",
+        "prone_snow_angels_t1": "Floor angels",
+        "hinged_y_raise_t2": "Bent-over Y-raise",
+        "prone_lat_pull_t2": "Floor lat pull",
+        "doorway_row_incline_t3": "Incline door row",
         "squat_box_t1": "Box squat",
         "squat_bodyweight_t2": "Bodyweight squat",
         "squat_split_t3": "Split squat",
         "lunge_reverse_t4": "Reverse lunge",
         "squat_bulgarian_t4": "Bulgarian squat",
+        "squat_sumo_t1": "Sumo squat",
+        "squat_hold_t1": "Half-squat hold",
+        "wall_sit_t2": "Wall sit",
+        "step_up_chair_t3": "Chair step-up",
+        "squat_skater_t4": "Skater squat",
         "hinge_standing_t1": "Hip hinge",
         "glute_bridge_t2": "Bridge",
         "glute_bridge_march_t3": "Bridge march",
         "glute_bridge_single_leg_t4": "One-leg bridge",
+        "glute_bridge_hold_t1": "Bridge hold",
+        "good_morning_t1": "Good morning",
+        "hinge_kickstand_t2": "Kickstand hinge",
+        "quadruped_hip_ext_t2": "Donkey kick",
+        "hinge_single_leg_reach_t3": "Assisted S-L RDL",
+        "rdl_single_leg_t4": "Single-leg RDL",
         "dead_bug_t1": "Dead bug",
         "bird_dog_t2": "Bird dog",
         "forearm_plank_t3": "Plank",
         "hollow_body_hold_t4": "Hollow hold",
         "side_plank_t4": "Side plank",
         "lsit_parallette_t4": "L-sit",
+        "standing_overhead_knee_raise_t1": "Overhead knee raise",
+        "plank_knee_t1": "Knee plank",
+        "plank_incline_t2": "Incline plank",
+        "side_plank_knee_t2": "Knee side plank",
+        "incline_knee_drive_t3": "Desk knee drive",
+        "leg_raise_supine_t3": "Lying leg raise",
         "march_shoulder_rolls_t1": "March",
         "quiet_step_jacks_t2": "Step jacks",
         "high_knee_march_t3": "High-knee march",
         "squat_to_reach_t3": "Squat to reach",
-        "mountain_climbers_quiet_t4": "Mountain climber"
+        "mountain_climbers_quiet_t4": "Mountain climber",
+        "standing_arm_swings_t1": "Arm swings",
+        "standing_heel_kicks_t1": "Hamstring curls",
+        "shadow_boxing_t2": "Shadow boxing",
+        "plank_to_pike_t3": "Plank-to-pike",
+        "squat_to_knee_drive_t4": "Squat to knee"
     ]
 
     private static let cues: [MovementPattern: String] = [

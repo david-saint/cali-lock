@@ -247,68 +247,136 @@ public struct PoseAngleEvaluator: PoseEvaluating, Sendable {
 
         var repIncremented = false
 
-        switch isotonicState {
-        case .neutral:
-            if angleDeg >= upThreshold {
-                hasSeenTopPosition = true
-                // Advance the rep-start anchor while stationary or extending at the top;
-                // freeze it as soon as deliberate downward flexion begins (> 5 deg/sec).
-                if lastAtTopTimestamp == nil || angularVelocityDegPerSec >= -5.0 {
-                    lastAtTopTimestamp = timestamp
-                }
-            } else if hasSeenTopPosition {
+        if spec.startsFlexed {
+            // Bottom-start isotonic exercises (e.g., W-Y reach, donkey kick, chair step-up) begin in the
+            // flexed position (<= downThreshold), extend through >= upThreshold (turnaround `.bottom`),
+            // and complete Rep 1 on returning to <= downThreshold.
+            switch isotonicState {
+            case .neutral:
                 if angleDeg <= downThreshold {
-                    // Sparse frame jumped directly from neutral into bottom.
-                    repStartTimestamp = lastAtTopTimestamp ?? timestamp
+                    hasSeenTopPosition = true
+                    if lastAtTopTimestamp == nil || angularVelocityDegPerSec <= 5.0 {
+                        lastAtTopTimestamp = timestamp
+                    }
+                } else if hasSeenTopPosition {
+                    if angleDeg >= upThreshold {
+                        // Sparse frame jumped directly from start into peak extension.
+                        repStartTimestamp = lastAtTopTimestamp ?? timestamp
+                        isotonicState = .bottom
+                    } else if angleDeg >= ascendTrigger {
+                        repStartTimestamp = lastAtTopTimestamp ?? timestamp
+                        isotonicState = .ascending
+                    } else if angularVelocityDegPerSec <= 5.0 {
+                        // Holding steady in the deadband between downThreshold and ascendTrigger.
+                        lastAtTopTimestamp = timestamp
+                    }
+                }
+
+            case .ascending:
+                if angleDeg >= upThreshold {
                     isotonicState = .bottom
-                } else if angleDeg <= descendTrigger {
-                    repStartTimestamp = lastAtTopTimestamp ?? timestamp
-                    isotonicState = .descending
-                } else if angularVelocityDegPerSec >= -5.0 {
-                    // Standing steady in the deadband between upThreshold and descendTrigger.
+                } else if angleDeg <= downThreshold {
+                    // Returned to start without reaching full peak — shallow half-rep rejected.
+                    isotonicState = .neutral
                     lastAtTopTimestamp = timestamp
+                    repStartTimestamp = nil
+                    consecutiveRejectedAttempts += 1
+                }
+
+            case .bottom:
+                if angleDeg <= downThreshold {
+                    // Sparse frame jumped directly from peak back to flexed start.
+                    repIncremented = finalizeRepAttempt(
+                        at: timestamp,
+                        minDuration: minRepDuration,
+                        maxDuration: maxRepDuration
+                    )
+                    isotonicState = .neutral
+                    lastAtTopTimestamp = timestamp
+                    repStartTimestamp = nil
+                } else if angleDeg <= descendTrigger {
+                    isotonicState = .descending
+                }
+
+            case .descending:
+                if angleDeg <= downThreshold {
+                    repIncremented = finalizeRepAttempt(
+                        at: timestamp,
+                        minDuration: minRepDuration,
+                        maxDuration: maxRepDuration
+                    )
+                    isotonicState = .neutral
+                    lastAtTopTimestamp = timestamp
+                    repStartTimestamp = nil
+                } else if angleDeg >= upThreshold {
+                    // Extended back into peak before finishing the return.
+                    isotonicState = .bottom
                 }
             }
+        } else {
+            switch isotonicState {
+            case .neutral:
+                if angleDeg >= upThreshold {
+                    hasSeenTopPosition = true
+                    // Advance the rep-start anchor while stationary or extending at the top;
+                    // freeze it as soon as deliberate downward flexion begins (> 5 deg/sec).
+                    if lastAtTopTimestamp == nil || angularVelocityDegPerSec >= -5.0 {
+                        lastAtTopTimestamp = timestamp
+                    }
+                } else if hasSeenTopPosition {
+                    if angleDeg <= downThreshold {
+                        // Sparse frame jumped directly from neutral into bottom.
+                        repStartTimestamp = lastAtTopTimestamp ?? timestamp
+                        isotonicState = .bottom
+                    } else if angleDeg <= descendTrigger {
+                        repStartTimestamp = lastAtTopTimestamp ?? timestamp
+                        isotonicState = .descending
+                    } else if angularVelocityDegPerSec >= -5.0 {
+                        // Standing steady in the deadband between upThreshold and descendTrigger.
+                        lastAtTopTimestamp = timestamp
+                    }
+                }
 
-        case .descending:
-            if angleDeg <= downThreshold {
-                isotonicState = .bottom
-            } else if angleDeg >= upThreshold {
-                // Returned to top without reaching bottom depth — shallow half-rep rejected.
-                isotonicState = .neutral
-                lastAtTopTimestamp = timestamp
-                repStartTimestamp = nil
-                consecutiveRejectedAttempts += 1
-            }
+            case .descending:
+                if angleDeg <= downThreshold {
+                    isotonicState = .bottom
+                } else if angleDeg >= upThreshold {
+                    // Returned to top without reaching bottom depth — shallow half-rep rejected.
+                    isotonicState = .neutral
+                    lastAtTopTimestamp = timestamp
+                    repStartTimestamp = nil
+                    consecutiveRejectedAttempts += 1
+                }
 
-        case .bottom:
-            if angleDeg >= upThreshold {
-                // Sparse frame jumped directly from bottom back to lockout.
-                repIncremented = finalizeRepAttempt(
-                    at: timestamp,
-                    minDuration: minRepDuration,
-                    maxDuration: maxRepDuration
-                )
-                isotonicState = .neutral
-                lastAtTopTimestamp = timestamp
-                repStartTimestamp = nil
-            } else if angleDeg >= ascendTrigger {
-                isotonicState = .ascending
-            }
+            case .bottom:
+                if angleDeg >= upThreshold {
+                    // Sparse frame jumped directly from bottom back to lockout.
+                    repIncremented = finalizeRepAttempt(
+                        at: timestamp,
+                        minDuration: minRepDuration,
+                        maxDuration: maxRepDuration
+                    )
+                    isotonicState = .neutral
+                    lastAtTopTimestamp = timestamp
+                    repStartTimestamp = nil
+                } else if angleDeg >= ascendTrigger {
+                    isotonicState = .ascending
+                }
 
-        case .ascending:
-            if angleDeg >= upThreshold {
-                repIncremented = finalizeRepAttempt(
-                    at: timestamp,
-                    minDuration: minRepDuration,
-                    maxDuration: maxRepDuration
-                )
-                isotonicState = .neutral
-                lastAtTopTimestamp = timestamp
-                repStartTimestamp = nil
-            } else if angleDeg <= downThreshold {
-                // Dropped back into the bottom before finishing lockout.
-                isotonicState = .bottom
+            case .ascending:
+                if angleDeg >= upThreshold {
+                    repIncremented = finalizeRepAttempt(
+                        at: timestamp,
+                        minDuration: minRepDuration,
+                        maxDuration: maxRepDuration
+                    )
+                    isotonicState = .neutral
+                    lastAtTopTimestamp = timestamp
+                    repStartTimestamp = nil
+                } else if angleDeg <= downThreshold {
+                    // Dropped back into the bottom before finishing lockout.
+                    isotonicState = .bottom
+                }
             }
         }
 

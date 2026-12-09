@@ -58,6 +58,24 @@ for bundle in "${BIN_DIR}"/*.bundle; do
 done
 shopt -u nullglob
 
+# Compile the Icon Composer app icon (Branding/AppIcon.icon) into Assets.car for macOS 26+ and a masked
+# AppIcon.icns fallback for macOS 15. Info.plist names both via CFBundleIconName / CFBundleIconFile.
+ICON_SOURCE="${APP_PKG_DIR}/Branding/AppIcon.icon"
+if [[ -d "${ICON_SOURCE}" ]]; then
+  ICON_LOG="$(mktemp -t calilock-actool)"
+  if ! xcrun actool "${ICON_SOURCE}" \
+    --compile "${RESOURCES_DIR}" \
+    --platform macosx \
+    --minimum-deployment-target 15.0 \
+    --app-icon AppIcon \
+    --output-partial-info-plist "$(mktemp -t calilock-icon-plist)" \
+    --errors --warnings >"${ICON_LOG}" 2>&1; then
+    cat "${ICON_LOG}" >&2
+    echo "error: actool failed to compile ${ICON_SOURCE}" >&2
+    exit 1
+  fi
+fi
+
 # Sign with Developer ID / Apple Development + CloudKit entitlements when CODESIGN_IDENTITY is provided;
 # otherwise ad-hoc sign locally ($0 Apple Developer requirement) with direct non-sandboxed entitlements.
 if command -v codesign >/dev/null 2>&1; then

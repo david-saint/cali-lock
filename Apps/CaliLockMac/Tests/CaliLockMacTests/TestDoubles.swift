@@ -387,6 +387,7 @@ struct CoordinatorFixture {
 
     static func make(
         profile: UserProgressionProfile? = nil,
+        catalog: CalisthenicsCatalog? = nil,
         preferences: CaliLockAppPreferences = .default,
         now: Date? = nil,
         lastSessionEndedAt: Date? = nil,
@@ -403,6 +404,7 @@ struct CoordinatorFixture {
         // A launch earlier the same day makes this one a relaunch (see the relaunch grace).
         lastLaunchAt: Date? = nil,
         unlockTokenSync: (any UnlockTokenSyncing)? = nil,
+        profileSync: (any ProfileSyncing)? = nil,
         // `false` starts from no saved state (a fresh install); the profile and dates above are then unused.
         savesState: Bool = true
     ) throws -> CoordinatorFixture {
@@ -450,7 +452,7 @@ struct CoordinatorFixture {
         let clock = TestClock(now: resolvedNow, monotonic: 0.0)
 
         let coordinator = AppSessionCoordinator(
-            catalog: try CalisthenicsCatalog.loadBundled(),
+            catalog: try catalog ?? CalisthenicsCatalog.loadBundled(),
             progressionEngine: ProgressionEngine(),
             lockPolicyEngine: LockPolicyEngine(calendar: cal),
             settingsStore: store,
@@ -463,6 +465,7 @@ struct CoordinatorFixture {
             ttsSecretStore: ttsSecretStore,
             watchPairingStore: InMemoryWatchPairingStore(),
             unlockTokenSync: unlockTokenSync,
+            profileSync: profileSync,
             nowProvider: { clock.now },
             monotonicNowProvider: { clock.monotonic },
             calendar: cal,

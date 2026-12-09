@@ -4,12 +4,16 @@ import SwiftUI
 /// The floating tab bar: a 66 pt capsule in the wrist-well tone, the selected tab in Volt on a faint pill.
 struct FloatingTabBar: View {
     @Binding var selection: AppTab
+    var onSelect: () -> Void = {}
 
     var body: some View {
         HStack(spacing: 4) {
             ForEach(AppTab.allCases, id: \.self) { tab in
                 Button {
-                    withAnimation(StudioMotion.base) { selection = tab }
+                    if selection != tab {
+                        onSelect()
+                        withAnimation(StudioMotion.base) { selection = tab }
+                    }
                 } label: {
                     item(tab)
                 }

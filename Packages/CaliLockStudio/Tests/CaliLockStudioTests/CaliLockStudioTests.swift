@@ -1,4 +1,5 @@
 @testable import CaliLockStudio
+import Foundation
 import SwiftUI
 import Testing
 
@@ -55,13 +56,28 @@ struct CaliLockStudioTests {
         #expect(EdgeClock(progress: -1, color: .white, cornerRadius: 40).progress == 0)
     }
 
-    @Test("Every catalogue exercise and the victory pose has a CALI render")
-    func renders() {
+    @Test("Every catalogue exercise and the victory pose has a CALI render (1:1 parity)")
+    func renders() throws {
+        struct CatalogStub: Decodable {
+            struct Entry: Decodable { let id: String }
+            let exercises: [Entry]
+        }
+        let catalogURL = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent() // CaliLockStudioTests
+            .deletingLastPathComponent() // Tests
+            .deletingLastPathComponent() // CaliLockStudio
+            .deletingLastPathComponent() // Packages
+            .appendingPathComponent("CaliLockCore/Sources/CaliLockCore/Resources/CalisthenicsCatalog.json")
+        let catalog = try JSONDecoder().decode(CatalogStub.self, from: Data(contentsOf: catalogURL))
+        let expected = Set(catalog.exercises.map(\.id) + [CaliArt.victory])
+
         let names = Set(CaliArt.availableNames)
-        #expect(names.count == 33)
+        #expect(names == expected, "Missing: \(expected.subtracting(names).sorted()), Extra: \(names.subtracting(expected).sorted())")
         #expect(names.contains(CaliArt.victory))
         #expect(names.contains(CaliArt.waiting))
-        #expect(CaliArt.hasRender(for: "squat_box_t1"))
+        for id in catalog.exercises.map(\.id) {
+            #expect(CaliArt.hasRender(for: id), "Missing CALI render for \(id)")
+        }
         #expect(!CaliArt.hasRender(for: "not_an_exercise"))
     }
 

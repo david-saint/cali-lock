@@ -8,7 +8,8 @@ struct MacContractsSmokeTests {
     @Test("CaliLockCore bundled catalog loads from CaliLockMacTests")
     func bundledCatalogLoadsFromMacTarget() throws {
         let catalog = try CalisthenicsCatalog.loadBundled()
-        #expect(catalog.exercises.count == 32)
+        #expect(catalog.exercises.count == 64)
+        #expect(Set(catalog.exercises.map(\.id)).count == catalog.exercises.count)
     }
 
     @Test("CaliLockSettingsStore round-trips profile and preferences via JSON file URL")

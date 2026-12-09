@@ -346,7 +346,7 @@ private struct LinkedScreen: View {
         case .linked: return "Streaming to your Mac"
         case .searching: return "Waiting for your Mac"
         case .unpaired: return "Pair with your Mac"
-        case .unavailable: return "Can’t reach Wi-Fi"
+        case .unavailable: return "Can’t reach your Mac"
         }
     }
 

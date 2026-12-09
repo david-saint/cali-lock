@@ -29,6 +29,7 @@ targets:
     sources:
       - path: App
       - path: Shared
+      - path: Audio
       - path: Session
       - path: ScreenTime
       - path: Sync

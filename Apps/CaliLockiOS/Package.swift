@@ -45,6 +45,7 @@ let package = Package(
             ],
             sources: [
                 "Shared",
+                "Audio",
                 "Session",
                 "ScreenTime",
                 "Sync",

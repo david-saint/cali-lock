@@ -30,6 +30,7 @@ let package = Package(
                 "App",
                 "Tests",
                 "Scripts",
+                "Resources",
                 "Info.plist",
                 "CaliLockWatch.entitlements",
                 "project.yml",

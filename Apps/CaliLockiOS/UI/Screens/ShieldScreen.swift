@@ -3,7 +3,7 @@ import CaliLockStudio
 import SwiftUI
 
 /// The lock as the app shows it: the same layout as the system shield (icon, title, subtitle, Volt button,
-/// snooze line) so opening CaliLock from the shield feels like the shield came alive. Also the heads-up.
+/// snooze line) so opening CaliLock from the shield feels like the shield came alive. Also the heads-up and test preview.
 struct ShieldScreen: View {
     enum Mode: Equatable {
         case headsUp(lockAt: Date)
@@ -17,10 +17,12 @@ struct ShieldScreen: View {
     let freeSnoozes: Int
     let debtMinutes: Int
     let maxDebtMinutes: Int
+    let isPreview: Bool
     let now: Date
     var onStart: () -> Void
     var onSnooze: () -> Void
     var onDebtOverride: (String) -> Void
+    var onDismissPreview: () -> Void
 
     @State private var showingOverrideReasons = false
 
@@ -36,6 +38,18 @@ struct ShieldScreen: View {
             }
 
             VStack(spacing: 0) {
+                if isPreview {
+                    HStack {
+                        Text("Lock screen preview")
+                            .studioLabel(10.5, color: StudioPalette.ember)
+                        Spacer()
+                        Button("Close", action: onDismissPreview)
+                            .font(StudioType.ui(14, weight: .semibold))
+                            .foregroundStyle(StudioPalette.bone)
+                    }
+                    .padding(.top, 12)
+                }
+
                 Spacer()
                 CaliFaceIcon(size: 92)
                 Text(eyebrow)
@@ -66,7 +80,10 @@ struct ShieldScreen: View {
 
     @ViewBuilder
     private var snoozeControl: some View {
-        if isStrictStage {
+        if isPreview {
+            Button("Exit preview", action: onDismissPreview)
+                .buttonStyle(StudioTextButtonStyle(color: StudioPalette.boneLabel, size: 16))
+        } else if isStrictStage {
             if isAtDebtCap {
                 Text("Debt at \(maxDebtMinutes)-min cap · complete reset to unlock")
                     .font(StudioType.ui(14, weight: .medium))
@@ -74,20 +91,15 @@ struct ShieldScreen: View {
                     .multilineTextAlignment(.center)
                     .frame(minHeight: 44)
             } else if showingOverrideReasons {
-                VStack(spacing: 8) {
-                    Text("Log a reason for +2 min debt override")
-                        .font(StudioType.ui(12, weight: .medium))
-                        .foregroundStyle(StudioPalette.boneSecondary)
-                    HStack(spacing: 8) {
-                        ForEach(["Call", "Meeting", "Deploy"], id: \.self) { tag in
-                            Button(tag) {
-                                showingOverrideReasons = false
-                                onDebtOverride(tag.lowercased())
-                            }
-                            .buttonStyle(StudioSecondaryButtonStyle(outlined: true, height: 36))
-                        }
+                StrictOverrideHoldDrawer(
+                    onComplete: { tag in
+                        showingOverrideReasons = false
+                        onDebtOverride(tag)
+                    },
+                    onCancel: {
+                        showingOverrideReasons = false
                     }
-                }
+                )
             } else {
                 Button("Debt override · +2 min debt") {
                     showingOverrideReasons = true

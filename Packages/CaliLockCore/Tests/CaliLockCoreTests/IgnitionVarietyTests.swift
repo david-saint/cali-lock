@@ -32,14 +32,31 @@ struct IgnitionVarietyTests {
         )
     }
 
-    @Test("Week one Ignition: five different moves, topped up with gentle ones that don't count as trained")
+    @Test("Week one Ignition: five different Split A moves on Day 1, and minimal catalogs top up with gentle moves")
     func dayOneVaries() throws {
         let plan = try anchorPlan()
         let ids = plan.stations.map(\.exerciseId)
-        #expect(ids == ["pushup_wall_t1", "squat_box_t1", "march_shoulder_rolls_t1", "wall_angels_t1", "hinge_standing_t1"])
+        #expect(ids == ["pushup_box_t1", "squat_box_t1", "march_shoulder_rolls_t1", "pushup_wall_t1", "squat_hold_t1"])
+        #expect(Set(ids).count == 5)
         #expect(plan.stations.allSatisfy { $0.roundIndex == 1 })
         #expect(plan.totalDurationSeconds == 300)
         #expect(plan.scheduledPatterns == [.push, .squat, .cardioMobility])
+
+        // With a minimal 1-move-per-pattern catalog, Ignition tops up using gentle cross-split moves
+        // that stay out of `scheduledPatterns`.
+        let full = try CalisthenicsCatalog.loadBundled()
+        let minimalIds: Set<String> = [
+            "pushup_wall_t1", "wall_angels_t1", "squat_box_t1",
+            "hinge_standing_t1", "dead_bug_t1", "march_shoulder_rolls_t1"
+        ]
+        let minimal = CalisthenicsCatalog(version: full.version, exercises: full.exercises.filter { minimalIds.contains($0.id) })
+        let profile = UserProgressionProfile(currentStage: .ignition, startedAt: start)
+        let toppedUp = ProgressionEngine().generateWorkoutPlan(
+            kind: .anchor, for: profile, catalog: minimal,
+            asOf: start.addingTimeInterval(3600), calendar: calendar
+        )
+        #expect(toppedUp.stations.map(\.exerciseId) == ["pushup_wall_t1", "squat_box_t1", "march_shoulder_rolls_t1", "wall_angels_t1", "hinge_standing_t1"])
+        #expect(toppedUp.scheduledPatterns == [.push, .squat, .cardioMobility])
     }
 
     @Test("The next day still alternates to the other split, and varies too")

@@ -44,19 +44,26 @@ Usage:
 """
 
 import argparse
+import importlib
 import json
 import math
 import os
 import sys
 import time
+from types import SimpleNamespace
 
 SCRIPT_DIR = os.path.dirname(os.path.abspath(__file__))
+if SCRIPT_DIR not in sys.path:
+    sys.path.insert(0, SCRIPT_DIR)
 CALI_ROOT = os.path.dirname(SCRIPT_DIR)
 REPO_ROOT = os.path.abspath(os.path.join(CALI_ROOT, "..", "..", ".."))
 CATALOG_PATH = os.path.join(
     REPO_ROOT, "Packages", "CaliLockCore", "Sources", "CaliLockCore", "Resources", "CalisthenicsCatalog.json"
 )
 DEMOS_DIR = os.path.join(REPO_ROOT, "Apps", "CaliLockMac", "Resources", "Mascot", "Demos")
+STUDIO_CALI_DIR = os.path.join(
+    REPO_ROOT, "Packages", "CaliLockStudio", "Sources", "CaliLockStudio", "Resources", "Cali"
+)
 RENDERS_DIR = os.path.join(CALI_ROOT, "Renders")
 CONTACT_SHEET_PATH = os.path.join(RENDERS_DIR, "demos_contact_sheet.png")
 # Preserved raw RGBA frames (gitignored): the only input of encode_alpha_demos.swift.
@@ -67,6 +74,76 @@ with open(os.path.join(SCRIPT_DIR, "demo_clips.json")) as _f:
     DEMO_CLIPS = json.load(_f)
 RES_PX = 600
 FPS = 16
+
+# Exact landmark constants from build_cali_mascot.py (module-level so non-Blender modes & pose modules share them)
+LANDMARKS = {
+    "floor_z": 0.000,
+    "foot_x": 0.104,
+    "ankle_y": 0.014,
+    "ankle_z": 0.112,
+    "toe_y": -0.074,
+    "toe_z": 0.020,
+    "knee_x": 0.104,
+    "knee_y": 0.004,
+    "knee_z": 0.274,
+    "hip_x": 0.090,
+    "hip_y": 0.000,
+    "hip_z": 0.452,
+    "pelvis_z": 0.482,
+    "waist_z": 0.612,
+    "chest_z": 0.700,
+    "neck_z": 0.782,
+    "head_base_z": 0.786,
+    "head_top_z": 1.160,
+    "head_center_z": 0.973,
+    "shoulder_root_x": 0.118,
+    "shoulder_x": 0.174,
+    "shoulder_z": 0.718,
+    "elbow_x": 0.206,
+    "elbow_z": 0.580,
+    "wrist_x": 0.236,
+    "wrist_z": 0.446,
+}
+MAT_Z = 0.016
+
+# Hero frame index for each of the original 33 clips (used by non-Blender studio_stills & contact_sheet modes)
+BASE_HERO_FRAMES = {
+    "pushup_wall_t1": 9,
+    "pushup_incline_t2": 9,
+    "pushup_standard_t3": 9,
+    "pushup_diamond_t4": 9,
+    "pushup_pike_t4": 9,
+    "dip_parallette_t4": 9,
+    "wall_angels_t1": 9,
+    "scapular_retractions_t2": 9,
+    "prone_ytw_t3": 5,
+    "doorway_towel_row_t4": 9,
+    "pullup_negative_t4": 5,
+    "pullup_strict_t4": 9,
+    "squat_box_t1": 9,
+    "squat_bodyweight_t2": 9,
+    "squat_split_t3": 9,
+    "lunge_reverse_t4": 4,
+    "squat_bulgarian_t4": 9,
+    "hinge_standing_t1": 9,
+    "glute_bridge_t2": 9,
+    "glute_bridge_march_t3": 4,
+    "glute_bridge_single_leg_t4": 9,
+    "dead_bug_t1": 4,
+    "bird_dog_t2": 0,
+    "forearm_plank_t3": 0,
+    "hollow_body_hold_t4": 0,
+    "side_plank_t4": 0,
+    "lsit_parallette_t4": 0,
+    "march_shoulder_rolls_t1": 4,
+    "quiet_step_jacks_t2": 4,
+    "high_knee_march_t3": 4,
+    "squat_to_reach_t3": 9,
+    "mountain_climbers_quiet_t4": 4,
+    "victory_celebrate": 9,
+}
+
+EXPANSION_MODULES = ("expansion_poses_a", "expansion_poses_b")
 
 os.makedirs(DEMOS_DIR, exist_ok=True)
 os.makedirs(RENDERS_DIR, exist_ok=True)
@@ -110,15 +187,121 @@ def optimize_posters(paths):
         print(f"{os.path.basename(path)}: {before // 1024} KB -> {os.path.getsize(path) // 1024} KB")
 
 
-def build_contact_sheet():
-    """Assemble clean labeled contact sheet of ALL 32 exercises (8x4) + Victory header badge."""
+class _MetaStub:
+    """No-op stub returned by _MetaNamespace for Blender-only attributes during pure-Python metadata inspection."""
+
+    def __call__(self, *args, **kwargs):
+        return self
+
+    def __getattr__(self, name):
+        return self
+
+    def __getitem__(self, key):
+        return self
+
+    def __iter__(self):
+        return iter(())
+
+
+class _MetaNamespace(SimpleNamespace):
+    def __getattr__(self, name):
+        return _MetaStub()
+
+
+def load_expansion_metadata():
+    """Return (hero_map, extra_clips) covering the base 33 clips plus any installed expansion pose modules."""
+    hero_map = dict(BASE_HERO_FRAMES)
+    extra_clips = {}
+    meta_ns = _MetaNamespace(
+        LANDMARKS=LANDMARKS,
+        MAT_Z=MAT_Z,
+        DEMO_CLIPS=DEMO_CLIPS,
+        RES_PX=RES_PX,
+        FPS=FPS,
+        math=math,
+        os=os,
+    )
+    for mod_name in EXPANSION_MODULES:
+        try:
+            mod = importlib.import_module(mod_name)
+        except ModuleNotFoundError as exc:
+            if exc.name == mod_name:
+                continue
+            raise
+        exercises, clips = mod.build_exercises(meta_ns)
+        for ex in exercises:
+            hero_map[ex["id"]] = ex["hero"]
+        extra_clips.update(clips)
+    return hero_map, extra_clips
+
+
+def export_studio_stills(ids_arg=""):
+    """Composite each selected exercise's raw_<hero>.png onto opaque #000000 600x600 RGB PNG in CaliLockStudio."""
+    from PIL import Image
+
+    hero_map, _ = load_expansion_metadata()
+    if ids_arg:
+        ordered_ids = [s.strip() for s in ids_arg.split(",") if s.strip()]
+        missing = [cid for cid in ordered_ids if cid not in hero_map]
+        if missing:
+            raise SystemExit(f"Unknown --ids for studio_stills: {missing}")
+    else:
+        ordered_ids = list(hero_map.keys())
+
+    os.makedirs(STUDIO_CALI_DIR, exist_ok=True)
+    black_bg = Image.new("RGBA", (RES_PX, RES_PX), (0, 0, 0, 255))
+
+    for idx, ex_id in enumerate(ordered_ids, start=1):
+        hero_idx = hero_map[ex_id]
+        raw_path = os.path.join(TEMP_ROOT, ex_id, f"raw_{hero_idx:02d}.png")
+        if not os.path.exists(raw_path):
+            raise SystemExit(f"Missing hero still for {ex_id}: {raw_path}")
+        with Image.open(raw_path) as raw_im:
+            if raw_im.size != (RES_PX, RES_PX):
+                raise SystemExit(f"{raw_path}: expected {RES_PX}x{RES_PX}, got {raw_im.size}")
+            rgba = raw_im.convert("RGBA")
+            rgb = Image.alpha_composite(black_bg, rgba).convert("RGB")
+        out_path = os.path.join(STUDIO_CALI_DIR, f"{ex_id}.png")
+        rgb.save(out_path, "PNG", optimize=True)
+        kb = os.path.getsize(out_path) / 1024.0
+        print(f"[{idx:02d}/{len(ordered_ids):02d}] STUDIO {ex_id} (raw_{hero_idx:02d}.png) -> {out_path} ({kb:.1f} KB)")
+
+
+def build_contact_sheet(args=None):
+    """Assemble clean labeled contact sheet (dynamic 8-column rows) from shipped posters or raw hero stills."""
     from PIL import Image, ImageDraw, ImageFont
 
     with open(CATALOG_PATH, "r") as f:
-        exercises = json.load(f)["exercises"]
+        catalog_exercises = json.load(f)["exercises"]
+    catalog_by_id = {ex["id"]: ex for ex in catalog_exercises}
+
+    ids_arg = getattr(args, "ids", "") if args is not None else ""
+    source = getattr(args, "source", "demos") if args is not None else "demos"
+    out_path = (getattr(args, "out", "") or CONTACT_SHEET_PATH) if args is not None else CONTACT_SHEET_PATH
+    hero_map, _ = load_expansion_metadata()
+
+    if ids_arg:
+        want_ids = [s.strip() for s in ids_arg.split(",") if s.strip()]
+        items = []
+        for cid in want_ids:
+            if cid in catalog_by_id:
+                items.append(catalog_by_id[cid])
+            else:
+                tier_token = cid.rsplit("_t", 1)[-1] if "_t" in cid else "?"
+                items.append({
+                    "id": cid,
+                    "name": cid.replace("_", " ").title(),
+                    "pattern": "expansion",
+                    "tier": tier_token,
+                    "visionSpec": {"cameraView": "hero"},
+                })
+        show_victory = False
+    else:
+        items = list(catalog_exercises)
+        show_victory = True
 
     cols = 8
-    rows = 4
+    rows = max(1, math.ceil(len(items) / cols))
     tile_w = 340
     tile_h = 396
     img_sz = 320
@@ -151,36 +334,38 @@ def build_contact_sheet():
     draw = ImageDraw.Draw(canvas)
 
     def poster_on_bg(path, size):
-        """Alpha posters (frame 0, transparent ground) flattened onto the sheet's ground for display."""
+        """Alpha PNG flattened onto the sheet's ground for display."""
         im = Image.open(path).convert("RGBA")
         flat = Image.alpha_composite(Image.new("RGBA", im.size, BG + (255,)), im).convert("RGB")
         return flat.resize((size, size), Image.Resampling.LANCZOS)
 
     # Header
-    draw.text((pad + 8, 28), "CALI 3D · ALL 32 CALISTHENICS EXERCISES + VICTORY", font=f_title, fill=BONE)
-    draw.text(
-        (pad + 8, 84),
-        "BLENDER 5.3 CYCLES + OIDN + AgX  ·  600x600 ALPHA  ·  16 FPS HEVC-WITH-ALPHA LOOPS",
-        font=f_sub,
-        fill=DIM1,
+    title_suffix = " + VICTORY" if show_victory else " · HERO STILL QA" if source == "stills" else ""
+    draw.text((pad + 8, 28), f"CALI 3D · {len(items)} CALISTHENICS EXERCISES{title_suffix}", font=f_title, fill=BONE)
+    subtitle = (
+        "BLENDER 5.3 CYCLES + OIDN + AgX  ·  600x600 RAW HERO STILLS"
+        if source == "stills"
+        else "BLENDER 5.3 CYCLES + OIDN + AgX  ·  600x600 ALPHA  ·  16 FPS HEVC-WITH-ALPHA LOOPS"
     )
+    draw.text((pad + 8, 84), subtitle, font=f_sub, fill=DIM1)
     draw.line([(pad, header_h - 10), (W - pad, header_h - 10)], fill=LINE, width=1)
 
-    # Top-right Victory mini hero inset
-    vic_png = os.path.join(DEMOS_DIR, "victory_celebrate.png")
-    vic_x = W - pad - 340
-    draw.rounded_rectangle([vic_x, 16, W - pad, 130], radius=6, fill=SURF, outline=LINE, width=1)
-    if os.path.exists(vic_png):
-        vim = poster_on_bg(vic_png, 104)
-        canvas.paste(vim, (vic_x + 6, 21))
-    draw.text((vic_x + 120, 28), "33", font=f_idx, fill=VOLT)
-    draw.text((vic_x + 146, 30), "Victory Celebrate", font=f_name, fill=BONE)
-    draw.text((vic_x + 120, 56), "victory_celebrate", font=f_id, fill=DIM1)
-    draw.text((vic_x + 120, 76), "FRONT · HAPPY EYES", font=f_meta, fill=VOLT)
-    vic_mov = os.path.join(DEMOS_DIR, "victory_celebrate.mov")
-    if os.path.exists(vic_mov):
-        kb = os.path.getsize(vic_mov) / 1024.0
-        draw.text((vic_x + 120, 96), f"MOV {kb:.0f} KB", font=f_id, fill=DIM2)
+    # Top-right Victory mini hero inset (full catalog sheet only)
+    if show_victory:
+        vic_png = os.path.join(DEMOS_DIR, "victory_celebrate.png")
+        vic_x = W - pad - 340
+        draw.rounded_rectangle([vic_x, 16, W - pad, 130], radius=6, fill=SURF, outline=LINE, width=1)
+        if os.path.exists(vic_png):
+            vim = poster_on_bg(vic_png, 104)
+            canvas.paste(vim, (vic_x + 6, 21))
+        draw.text((vic_x + 120, 28), f"{len(items) + 1:02d}", font=f_idx, fill=VOLT)
+        draw.text((vic_x + 146, 30), "Victory Celebrate", font=f_name, fill=BONE)
+        draw.text((vic_x + 120, 56), "victory_celebrate", font=f_id, fill=DIM1)
+        draw.text((vic_x + 120, 76), "FRONT · HAPPY EYES", font=f_meta, fill=VOLT)
+        vic_mov = os.path.join(DEMOS_DIR, "victory_celebrate.mov")
+        if os.path.exists(vic_mov):
+            kb = os.path.getsize(vic_mov) / 1024.0
+            draw.text((vic_x + 120, 96), f"MOV {kb:.0f} KB", font=f_id, fill=DIM2)
 
     pattern_colors = {
         "push": (212, 240, 76),
@@ -191,7 +376,7 @@ def build_contact_sheet():
         "cardioMobility": (134, 242, 168),
     }
 
-    for i, ex in enumerate(exercises):
+    for i, ex in enumerate(items):
         col = i % cols
         row = i // cols
         x0 = pad + col * tile_w
@@ -200,7 +385,12 @@ def build_contact_sheet():
         # Subtle cell frame
         draw.rectangle([x0 + 4, y0 + 4, x0 + tile_w - 4, y0 + tile_h - 4], fill=BG, outline=LINE, width=1)
 
-        png_path = os.path.join(DEMOS_DIR, f"{ex['id']}.png")
+        if source == "stills":
+            hero_idx = hero_map.get(ex["id"], 0)
+            png_path = os.path.join(TEMP_ROOT, ex["id"], f"raw_{hero_idx:02d}.png")
+        else:
+            png_path = os.path.join(DEMOS_DIR, f"{ex['id']}.png")
+
         if os.path.exists(png_path):
             im = poster_on_bg(png_path, img_sz)
             canvas.paste(im, (x0 + 10, y0 + 8))
@@ -225,13 +415,18 @@ def build_contact_sheet():
         meta = f"{pat_lbl} · T{ex['tier']} · {view_lbl}"
         draw.text((x0 + 12, cy + 41), meta, font=f_meta, fill=pcol)
 
-        mov_path = os.path.join(DEMOS_DIR, f"{ex['id']}.mov")
-        if os.path.exists(mov_path):
-            kb = os.path.getsize(mov_path) / 1024.0
-            draw.text((x0 + tile_w - 14, cy + 41), f"{kb:.0f}KB", font=f_id, fill=DIM2, anchor="ra")
+        if source == "stills":
+            hero_idx = hero_map.get(ex["id"], 0)
+            draw.text((x0 + tile_w - 14, cy + 41), f"f{hero_idx:02d}", font=f_id, fill=DIM2, anchor="ra")
+        else:
+            mov_path = os.path.join(DEMOS_DIR, f"{ex['id']}.mov")
+            if os.path.exists(mov_path):
+                kb = os.path.getsize(mov_path) / 1024.0
+                draw.text((x0 + tile_w - 14, cy + 41), f"{kb:.0f}KB", font=f_id, fill=DIM2, anchor="ra")
 
-    canvas.save(CONTACT_SHEET_PATH, "PNG", optimize=True)
-    print(f"[CONTACT SHEET] Saved {CONTACT_SHEET_PATH} ({W}x{H}, {os.path.getsize(CONTACT_SHEET_PATH)/1024:.1f} KB)")
+    os.makedirs(os.path.dirname(os.path.abspath(out_path)), exist_ok=True)
+    canvas.save(out_path, "PNG", optimize=True)
+    print(f"[CONTACT SHEET] Saved {out_path} ({W}x{H}, {os.path.getsize(out_path)/1024:.1f} KB)")
 
 
 # ---------------------------------------------------------------------------
@@ -1705,6 +1900,30 @@ def run_in_blender(args):
         dict(id="victory_celebrate",         fn=pose_victory,                  hero=9, props=(),                         cam=(-0.55, -3.65, 0.78), tgt=(0.0, 0.00, 0.66),  lens=74.0),
     ]
 
+    # Dynamically load optional expansion pose modules (expansion_poses_a, expansion_poses_b)
+    helper_ns = SimpleNamespace(**{**globals(), **locals()})
+    for mod_name in EXPANSION_MODULES:
+        try:
+            mod = importlib.import_module(mod_name)
+        except ModuleNotFoundError as exc:
+            if exc.name == mod_name:
+                continue
+            raise
+        extra_exercises, extra_clips = mod.build_exercises(helper_ns)
+        existing_ids = {e["id"] for e in EXERCISES}
+        for ex in extra_exercises:
+            if ex["id"] in existing_ids:
+                raise ValueError(f"{mod_name}: duplicate exercise id {ex['id']!r}")
+            existing_ids.add(ex["id"])
+        EXERCISES.extend(extra_exercises)
+        for cid, cmeta in extra_clips.items():
+            if cid not in DEMO_CLIPS["clips"]:
+                DEMO_CLIPS["clips"][cid] = cmeta
+            elif DEMO_CLIPS["clips"][cid] != cmeta:
+                raise ValueError(
+                    f"{mod_name}: clip metadata for {cid!r} ({cmeta}) disagrees with demo_clips.json ({DEMO_CLIPS['clips'][cid]})"
+                )
+
     # --- Scene, Cycles & Auto-Aligned Museum Lighting Setup ---
     scene = bpy.context.scene
     scene.render.engine = "CYCLES"
@@ -1798,16 +2017,19 @@ def run_in_blender(args):
         return params, seq
 
     assert {e["id"] for e in EXERCISES} == set(DEMO_CLIPS["clips"]), "EXERCISES and demo_clips.json disagree"
-    # Filter selection by --ids and/or --batch
+    # Filter selection by --ids and/or --batch (keeps all other renders 100% untouched)
     selected = list(EXERCISES)
     if args.ids:
         want = {s.strip() for s in args.ids.split(",") if s.strip()}
         selected = [e for e in selected if e["id"] in want]
+        missing = want - {e["id"] for e in selected}
+        if missing:
+            raise SystemExit(f"Unknown --ids requested: {sorted(missing)}")
     if args.batch:
         b_idx, b_tot = [int(x) for x in args.batch.split("/")]
         selected = [e for idx, e in enumerate(selected) if (idx % b_tot) == (b_idx - 1)]
 
-    print(f"=== CALI 32-Exercise Demo Generator | mode={args.mode} | count={len(selected)} | samples={args.samples} ===")
+    print(f"=== CALI Demo Generator | mode={args.mode} | count={len(selected)}/{len(EXERCISES)} | samples={args.samples} ===")
     t_start = time.time()
 
     for ex_i, ex in enumerate(selected, start=1):
@@ -1868,11 +2090,22 @@ def parse_args():
     else:
         argv = argv[1:]
     parser = argparse.ArgumentParser()
-    parser.add_argument("--mode", choices=["stills", "videos", "contact_sheet", "optimize_posters"], default="stills")
+    parser.add_argument(
+        "--mode",
+        choices=["stills", "videos", "contact_sheet", "optimize_posters", "studio_stills"],
+        default="stills",
+    )
     parser.add_argument("paths", nargs="*", help="optimize_posters: the poster PNGs to recompress")
     parser.add_argument("--ids", default="", help="Comma-separated exercise IDs to process")
     parser.add_argument("--batch", default="", help="Split workload e.g. 1/2 or 2/2")
     parser.add_argument("--samples", type=int, default=32, help="Cycles samples per frame")
+    parser.add_argument(
+        "--source",
+        choices=["demos", "stills"],
+        default="demos",
+        help="contact_sheet: read shipped Demos posters or raw_rgba_demos hero stills",
+    )
+    parser.add_argument("--out", default="", help="contact_sheet: optional custom output PNG path")
     parser.add_argument(
         "--reuse-hero", action="store_true",
         help="Skip frames whose raw_NN.png already exists in Renders/frames/raw_rgba_demos/<id>/",
@@ -1883,9 +2116,11 @@ def parse_args():
 def main():
     args = parse_args()
     if args.mode == "contact_sheet":
-        build_contact_sheet()
+        build_contact_sheet(args)
     elif args.mode == "optimize_posters":
         optimize_posters(args.paths)
+    elif args.mode == "studio_stills":
+        export_studio_stills(args.ids)
     else:
         run_in_blender(args)
 

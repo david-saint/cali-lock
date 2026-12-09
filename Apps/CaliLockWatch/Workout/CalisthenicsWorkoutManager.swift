@@ -170,7 +170,7 @@ public final class CalisthenicsWorkoutManager: @unchecked Sendable {
         configuration: Configuration = .default,
         workoutBackend: any WorkoutSessionBackend,
         motionSampler: any WristMotionSampling,
-        streamer: any WatchTelemetryStreaming = MacBonjourStreamer(),
+        streamer: any WatchTelemetryStreaming = MacHTTPStreamer(),
         haptics: any WatchHapticsPlaying = NoOpWatchHapticsPlayer(),
         clock: @escaping @Sendable () -> TimeInterval = { Date().timeIntervalSince1970 }
     ) {
@@ -196,7 +196,7 @@ public final class CalisthenicsWorkoutManager: @unchecked Sendable {
             configuration: configuration,
             workoutBackend: HealthKitWorkoutBackend(),
             motionSampler: CoreMotionWristSampler(),
-            streamer: MacBonjourStreamer(),
+            streamer: MacHTTPStreamer(),
             haptics: WatchKitHapticsPlayer()
         )
     }

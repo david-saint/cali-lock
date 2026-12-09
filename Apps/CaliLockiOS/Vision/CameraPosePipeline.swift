@@ -5,25 +5,46 @@ import CoreVideo
 import Foundation
 import Vision
 
-/// Front-camera body-pose capture for the phone propped on a shelf or the floor.
+/// Front/rear camera body-pose capture for the phone propped on a shelf or the floor.
 ///
 /// Ported from the Mac's `VisionPosePipeline`: frames are admitted at 12 FPS (8 FPS when the phone is hot)
 /// *before* Vision runs, so throttling saves the inference, not just the UI. Frames are rotated to portrait and
-/// mirrored on the connection, so Vision sees them upright and the overlay matches what the user sees.
+/// mirrored when using the front camera so Vision sees them upright and the overlay matches the live preview.
 @MainActor
 final class CameraPosePipeline {
-    private let session = AVCaptureSession()
-    private let output = AVCaptureVideoDataOutput()
-    private let videoQueue = DispatchQueue(label: "com.saint.calilock.ios.pose.video", qos: .userInitiated)
+    let captureSession = AVCaptureSession()
+    private let sessionWorker: CaptureSessionWorker
     private let sessionQueue = DispatchQueue(label: "com.saint.calilock.ios.pose.session", qos: .userInitiated)
     private let processor: PoseSampleProcessor
-    private var configured = false
+    private var desiredPosition: AVCaptureDevice.Position = .front
+    private var activePosition: AVCaptureDevice.Position = .front
+    private var hasStarted = false
+    private var isSwitchingCamera = false
     private var startGeneration: UInt64 = 0
     private let startTaskBox = CameraTaskBox()
     private let thermalObserverBox = ObserverTokenBox()
+    private let onStatusChange: @MainActor (CameraStatus) -> Void
+    private let onPositionChange: @MainActor (Bool) -> Void
+    private let onSwitchingChange: @MainActor (Bool) -> Void
 
-    init(onFrame: @escaping @MainActor @Sendable (PoseFrame, Double, CameraThermalMode) -> Void) {
-        processor = PoseSampleProcessor(thermalState: ProcessInfo.processInfo.thermalState, onFrame: onFrame)
+    var isUsingFrontCamera: Bool { activePosition == .front }
+
+    init(
+        onStatusChange: @escaping @MainActor (CameraStatus) -> Void = { _ in },
+        onPositionChange: @escaping @MainActor (Bool) -> Void = { _ in },
+        onSwitchingChange: @escaping @MainActor (Bool) -> Void = { _ in },
+        onFrame: @escaping @MainActor @Sendable (PoseFrame, Double, CameraThermalMode) -> Void
+    ) {
+        self.onStatusChange = onStatusChange
+        self.onPositionChange = onPositionChange
+        self.onSwitchingChange = onSwitchingChange
+        let processor = PoseSampleProcessor(thermalState: ProcessInfo.processInfo.thermalState, onFrame: onFrame)
+        self.processor = processor
+        self.sessionWorker = CaptureSessionWorker(
+            session: captureSession,
+            processor: processor,
+            videoQueue: DispatchQueue(label: "com.saint.calilock.ios.pose.video", qos: .userInitiated)
+        )
     }
 
     deinit {
@@ -34,51 +55,97 @@ final class CameraPosePipeline {
     func start() {
         startGeneration &+= 1
         let generation = startGeneration
+        if !hasStarted {
+            onStatusChange(.starting)
+        }
+        let targetPosition = desiredPosition
+        let worker = sessionWorker
         startTaskBox.replace(with: Task { [weak self] in
-            let authorized = await Self.authorize()
-            guard !Task.isCancelled, let self, self.startGeneration == generation, authorized else { return }
-            if !self.configured { self.configure() }
+            let auth = await Self.authorize()
+            guard !Task.isCancelled, let self, self.startGeneration == generation else { return }
+            guard auth == .authorized else {
+                self.hasStarted = false
+                self.setSwitching(false)
+                self.onStatusChange(auth == .denied ? .permissionDenied : .unavailable)
+                return
+            }
             self.observeThermalState()
-            let session = UncheckedSession(session: self.session)
-            self.sessionQueue.async {
-                if !session.session.isRunning {
-                    session.session.startRunning()
+            self.sessionQueue.async { [weak self] in
+                let result = worker.configureAndStart(position: targetPosition)
+                Task { @MainActor [weak self] in
+                    guard let self, self.startGeneration == generation else { return }
+                    self.setSwitching(false)
+                    guard result.configured else {
+                        self.hasStarted = false
+                        self.onStatusChange(.unavailable)
+                        return
+                    }
+                    self.hasStarted = result.isRunning
+                    self.activePosition = result.position
+                    self.desiredPosition = result.position
+                    self.onPositionChange(result.position == .front)
+                    self.onStatusChange(result.isRunning ? .running : .unavailable)
                 }
             }
         })
     }
 
-    func stop() {
+    func flipCamera() {
+        guard !isSwitchingCamera else { return }
+        let previousPosition = desiredPosition
+        let targetPosition: AVCaptureDevice.Position = (previousPosition == .front) ? .back : .front
+        desiredPosition = targetPosition
+        guard hasStarted else { return }
+
+        setSwitching(true)
         startGeneration &+= 1
-        startTaskBox.cancel()
-        thermalObserverBox.clear()
-        let session = UncheckedSession(session: session)
-        sessionQueue.async {
-            if session.session.isRunning {
-                session.session.stopRunning()
+        let generation = startGeneration
+        let worker = sessionWorker
+
+        // Perform all AVCaptureSession input swaps and commitConfiguration() on sessionQueue
+        // while keeping cameraStatus == .running so SwiftUI does not tear down the preview layer
+        // mid-reconfiguration.
+        sessionQueue.async { [weak self] in
+            let result = worker.configureAndStart(position: targetPosition)
+            Task { @MainActor [weak self] in
+                guard let self, self.startGeneration == generation else { return }
+                self.setSwitching(false)
+                if result.configured {
+                    self.hasStarted = result.isRunning
+                    self.activePosition = result.position
+                    self.desiredPosition = result.position
+                    self.onPositionChange(result.position == .front)
+                    self.onStatusChange(result.isRunning ? .running : .unavailable)
+                } else {
+                    self.desiredPosition = previousPosition
+                    self.activePosition = previousPosition
+                    self.onPositionChange(previousPosition == .front)
+                    if !result.isRunning {
+                        self.hasStarted = false
+                        self.onStatusChange(.unavailable)
+                    }
+                }
             }
         }
     }
 
-    private func configure() {
-        guard let device = AVCaptureDevice.default(.builtInWideAngleCamera, for: .video, position: .front),
-              let input = try? AVCaptureDeviceInput(device: device) else { return }
-        session.beginConfiguration()
-        session.sessionPreset = session.canSetSessionPreset(.hd1280x720) ? .hd1280x720 : .high
-        if session.canAddInput(input) { session.addInput(input) }
-        output.alwaysDiscardsLateVideoFrames = true
-        output.videoSettings = [kCVPixelBufferPixelFormatTypeKey as String: Int(kCVPixelFormatType_420YpCbCr8BiPlanarFullRange)]
-        output.setSampleBufferDelegate(processor, queue: videoQueue)
-        if session.canAddOutput(output) { session.addOutput(output) }
-        if let connection = output.connection(with: .video) {
-            if connection.isVideoRotationAngleSupported(90) { connection.videoRotationAngle = 90 }
-            if connection.isVideoMirroringSupported {
-                connection.automaticallyAdjustsVideoMirroring = false
-                connection.isVideoMirrored = true
-            }
+    func stop() {
+        startGeneration &+= 1
+        hasStarted = false
+        setSwitching(false)
+        startTaskBox.cancel()
+        thermalObserverBox.clear()
+        onStatusChange(.idle)
+        let worker = sessionWorker
+        sessionQueue.async {
+            worker.stop()
         }
-        session.commitConfiguration()
-        configured = true
+    }
+
+    private func setSwitching(_ switching: Bool) {
+        guard isSwitchingCamera != switching else { return }
+        isSwitchingCamera = switching
+        onSwitchingChange(switching)
     }
 
     private func observeThermalState() {
@@ -92,11 +159,18 @@ final class CameraPosePipeline {
         thermalObserverBox.set(observer)
     }
 
-    private static func authorize() async -> Bool {
+    private enum AuthOutcome { case authorized, denied, unavailable }
+
+    private static func authorize() async -> AuthOutcome {
         switch AVCaptureDevice.authorizationStatus(for: .video) {
-        case .authorized: true
-        case .notDetermined: await AVCaptureDevice.requestAccess(for: .video)
-        default: false
+        case .authorized:
+            return .authorized
+        case .notDetermined:
+            return await AVCaptureDevice.requestAccess(for: .video) ? .authorized : .denied
+        case .denied, .restricted:
+            return .denied
+        @unknown default:
+            return .unavailable
         }
     }
 
@@ -126,8 +200,112 @@ final class CameraPosePipeline {
     ]
 }
 
-private struct UncheckedSession: @unchecked Sendable {
-    let session: AVCaptureSession
+/// Serializes all `AVCaptureSession` configuration, input swaps, and start/stop calls off the main thread.
+/// Must only be invoked on `CameraPosePipeline.sessionQueue`.
+private final class CaptureSessionWorker: @unchecked Sendable {
+    struct ConfigureResult: Sendable {
+        let configured: Bool
+        let isRunning: Bool
+        let position: AVCaptureDevice.Position
+    }
+
+    private let session: AVCaptureSession
+    private let output = AVCaptureVideoDataOutput()
+    private let processor: PoseSampleProcessor
+    private let videoQueue: DispatchQueue
+    private var configuredPosition: AVCaptureDevice.Position?
+
+    init(
+        session: AVCaptureSession,
+        processor: PoseSampleProcessor,
+        videoQueue: DispatchQueue
+    ) {
+        self.session = session
+        self.processor = processor
+        self.videoQueue = videoQueue
+    }
+
+    func configureAndStart(position: AVCaptureDevice.Position) -> ConfigureResult {
+        if configuredPosition != position {
+            guard let device = AVCaptureDevice.default(.builtInWideAngleCamera, for: .video, position: position)
+                ?? AVCaptureDevice.default(for: .video),
+                  let input = try? AVCaptureDeviceInput(device: device) else {
+                return ConfigureResult(
+                    configured: false,
+                    isRunning: session.isRunning,
+                    position: configuredPosition ?? position
+                )
+            }
+
+            let actualPosition: AVCaptureDevice.Position = (device.position == .unspecified) ? position : device.position
+
+            session.beginConfiguration()
+            let targetPreset: AVCaptureSession.Preset = session.canSetSessionPreset(.hd1280x720) ? .hd1280x720 : .high
+            if session.sessionPreset != targetPreset {
+                session.sessionPreset = targetPreset
+            }
+
+            let previousInputs = session.inputs
+            for existing in previousInputs {
+                session.removeInput(existing)
+            }
+
+            let addedNewInput: Bool
+            if session.canAddInput(input) {
+                session.addInput(input)
+                addedNewInput = true
+            } else {
+                for existing in previousInputs where session.canAddInput(existing) {
+                    session.addInput(existing)
+                }
+                addedNewInput = false
+            }
+
+            if session.outputs.isEmpty {
+                output.alwaysDiscardsLateVideoFrames = true
+                output.videoSettings = [kCVPixelBufferPixelFormatTypeKey as String: Int(kCVPixelFormatType_420YpCbCr8BiPlanarFullRange)]
+                output.setSampleBufferDelegate(processor, queue: videoQueue)
+                if session.canAddOutput(output) {
+                    session.addOutput(output)
+                }
+            }
+
+            if addedNewInput, let connection = output.connection(with: .video) {
+                if connection.isVideoRotationAngleSupported(90) { connection.videoRotationAngle = 90 }
+                if connection.isVideoMirroringSupported {
+                    connection.automaticallyAdjustsVideoMirroring = false
+                    connection.isVideoMirrored = (actualPosition == .front)
+                }
+            }
+            session.commitConfiguration()
+
+            guard addedNewInput else {
+                return ConfigureResult(
+                    configured: false,
+                    isRunning: session.isRunning,
+                    position: configuredPosition ?? position
+                )
+            }
+
+            processor.resetGovernor()
+            configuredPosition = actualPosition
+        }
+
+        if !session.isRunning {
+            session.startRunning()
+        }
+        return ConfigureResult(
+            configured: true,
+            isRunning: session.isRunning,
+            position: configuredPosition ?? position
+        )
+    }
+
+    func stop() {
+        if session.isRunning {
+            session.stopRunning()
+        }
+    }
 }
 
 private final class CameraTaskBox: @unchecked Sendable {
@@ -200,6 +378,12 @@ private final class PoseSampleProcessor: NSObject, AVCaptureVideoDataOutputSampl
     func updateThermalState(_ state: ProcessInfo.ThermalState) {
         lock.lock()
         governor.updateThermalState(state)
+        lock.unlock()
+    }
+
+    func resetGovernor() {
+        lock.lock()
+        governor.reset()
         lock.unlock()
     }
 

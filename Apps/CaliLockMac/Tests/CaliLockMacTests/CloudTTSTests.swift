@@ -706,6 +706,7 @@ struct CloudTTSTests {
             watchReceiver: MockWatchTelemetryReceiver(),
             audioCoach: coach,
             ttsSecretStore: secretStore,
+            watchPairingStore: InMemoryWatchPairingStore(),
             autoStartScheduler: false
         )
         defer { coordinator.shutdownForTermination() }
@@ -800,6 +801,7 @@ struct CloudTTSTests {
             watchReceiver: MockWatchTelemetryReceiver(),
             audioCoach: coach,
             ttsSecretStore: secretStore,
+            watchPairingStore: InMemoryWatchPairingStore(),
             autoStartScheduler: false
         )
         defer { coordinator.shutdownForTermination() }

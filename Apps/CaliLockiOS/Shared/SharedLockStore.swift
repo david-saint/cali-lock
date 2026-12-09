@@ -121,6 +121,8 @@ public struct SharedLockStore: @unchecked Sendable {
     private let defaults: UserDefaults
     private static let stateKey = "calilock.sharedLockState.v1"
     private static let profileKey = "calilock.profile.v1"
+    private static let pauseLogKey = "calilock.pauseLog.v1"
+    private static let preferencesKey = "calilock.iosPreferences.v1"
     private static let appliedTokensKey = "calilock.appliedTokenIds.v1"
 
     public init(defaults: UserDefaults = CaliLockAppGroup.defaults) {
@@ -151,6 +153,22 @@ public struct SharedLockStore: @unchecked Sendable {
 
     public func saveProfile(_ profile: UserProgressionProfile) {
         encode(profile, key: Self.profileKey)
+    }
+
+    public func loadPauseLog() -> [PauseLogEntry] {
+        decode([PauseLogEntry].self, key: Self.pauseLogKey) ?? []
+    }
+
+    public func savePauseLog(_ log: [PauseLogEntry]) {
+        encode(log, key: Self.pauseLogKey)
+    }
+
+    public func loadPreferencesData() -> Data? {
+        defaults.data(forKey: Self.preferencesKey)
+    }
+
+    public func savePreferencesData(_ data: Data) {
+        defaults.set(data, forKey: Self.preferencesKey)
     }
 
     /// Token IDs already applied (so a token replayed by CloudKit does not clear a later lock).

@@ -7,55 +7,130 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
+		012D358440817D0DCD0F37A9 /* squat_bodyweight_t2.mov in Resources */ = {isa = PBXBuildFile; fileRef = D7181D000F0BA1CAD1297970 /* squat_bodyweight_t2.mov */; };
 		01ED054244D1ECB8B5E6A928 /* CaliLockCore in Frameworks */ = {isa = PBXBuildFile; productRef = 8E74AB343E51AA1D55AFCF78 /* CaliLockCore */; };
+		04B3E7BA9A56E02C1C78A948 /* wall_angels_t1.mov in Resources */ = {isa = PBXBuildFile; fileRef = 42A215F999D6F5FF58FC0DCA /* wall_angels_t1.mov */; };
+		04DC70397677D77F5D167F20 /* ExerciseGuideSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = B1229C0ABA33F2541AF6DEE8 /* ExerciseGuideSheet.swift */; };
 		07AE8A511C44F8F29AE4DABC /* CaliLockCore in Frameworks */ = {isa = PBXBuildFile; productRef = 6D9EBC10ACA1BDD49B0A37C0 /* CaliLockCore */; };
+		0D3119DB8D1BB42BA407BF1E /* hollow_body_hold_t4.mov in Resources */ = {isa = PBXBuildFile; fileRef = 7CB1519AEE0416B7DB6F4FC7 /* hollow_body_hold_t4.mov */; };
 		0D652DDA02A6C2678631D8C1 /* SharedLockStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 19E3213D1176219EDC0082B6 /* SharedLockStore.swift */; };
 		0E935663B1DBE93862025DBC /* ShieldAssets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 3F4CF4F377BDDDE612A7617B /* ShieldAssets.xcassets */; };
+		0FB689409CD5A800AEFE58DD /* CaliMascotVideoView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7BED196C6F0F1DCC33EC9CC6 /* CaliMascotVideoView.swift */; };
+		1330317C7256FFEE7A7B8B1F /* tricep_wall_ext_t1.mov in Resources */ = {isa = PBXBuildFile; fileRef = 0393404E465D4ABD28383B4B /* tricep_wall_ext_t1.mov */; };
+		1678F4017166C04AFC7114A2 /* side_plank_knee_t2.mov in Resources */ = {isa = PBXBuildFile; fileRef = 79C5565C48FB13A2B9A3F02E /* side_plank_knee_t2.mov */; };
+		17C7418B5273A0BA1EA9CCC3 /* standing_overhead_knee_raise_t1.mov in Resources */ = {isa = PBXBuildFile; fileRef = 4E096310B7CF0E4507E8AFDF /* standing_overhead_knee_raise_t1.mov */; };
+		1C174A3D3C567F3E365013BD /* squat_bulgarian_t4.mov in Resources */ = {isa = PBXBuildFile; fileRef = 0162B071C4C3BBC0E3CB70D0 /* squat_bulgarian_t4.mov */; };
 		1E079E3BFB182E01C7370B5D /* CaliLockAppModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = F24E29552AA6D39ECD6C85D4 /* CaliLockAppModel.swift */; };
 		1E4F461CE8D935E512B828EA /* CaliLockRootView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3BBC8492BA035D51BA2CCF4A /* CaliLockRootView.swift */; };
+		1FDD762D6DB3B2864F21F8AD /* plank_to_pike_t3.mov in Resources */ = {isa = PBXBuildFile; fileRef = 308B1DCF8AFBFF92E3DC6DC2 /* plank_to_pike_t3.mov */; };
+		219A04FB8A50365AF5A0DE37 /* pushup_knee_t2.mov in Resources */ = {isa = PBXBuildFile; fileRef = C951634D9676484BE455C203 /* pushup_knee_t2.mov */; };
+		221D04495A18BEBAC55EFF4E /* plank_incline_t2.mov in Resources */ = {isa = PBXBuildFile; fileRef = 586EFF5E2C5C96FD1F306C53 /* plank_incline_t2.mov */; };
 		23E18BB0F28744AB6FFE08CB /* CaliLockCore in Frameworks */ = {isa = PBXBuildFile; productRef = DA6178021ADB55D0ABEF2086 /* CaliLockCore */; };
+		26B410CB4739DC3C2603D1D2 /* step_up_chair_t3.mov in Resources */ = {isa = PBXBuildFile; fileRef = 80289B7871D6D83227D701D3 /* step_up_chair_t3.mov */; };
 		29DE904B36FD249B1A9B7EA8 /* CaliLockShieldConfiguration.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = 2CCFBE6CB0254330B644CFE2 /* CaliLockShieldConfiguration.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
+		2A55EE8BD982AABB850A171F /* plank_knee_t1.mov in Resources */ = {isa = PBXBuildFile; fileRef = 63FA341389AC7AD2E032294B /* plank_knee_t1.mov */; };
+		2AC2784E7F3BB6E81A7BE14F /* side_plank_t4.mov in Resources */ = {isa = PBXBuildFile; fileRef = 6C59B9E56F7EE2DFB3C0C93B /* side_plank_t4.mov */; };
+		2D438FF626083CAE3B9278B4 /* squat_hold_t1.mov in Resources */ = {isa = PBXBuildFile; fileRef = 3BE3AEA296CADBDBF35BBDD7 /* squat_hold_t1.mov */; };
+		2D50A8610CA75151807B1074 /* hinge_kickstand_t2.mov in Resources */ = {isa = PBXBuildFile; fileRef = 328C926537EEE91DC869AD8D /* hinge_kickstand_t2.mov */; };
 		2E94A4765D198A19A27D3442 /* CaliLockShieldAction.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = DE30F692E7C266B140249F68 /* CaliLockShieldAction.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
 		2EAFFB2F9D0FF09EF19E018A /* PoseFrameGovernor.swift in Sources */ = {isa = PBXBuildFile; fileRef = 67478D71513537AC7848B7C9 /* PoseFrameGovernor.swift */; };
 		3452ED301CAE2206813C885E /* CaliLockDeviceActivityMonitor.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = 811A9A0679221BCDFECC51E2 /* CaliLockDeviceActivityMonitor.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
+		36515272F7CB4E6D285A3BED /* hinge_standing_t1.mov in Resources */ = {isa = PBXBuildFile; fileRef = 3FE610BD64347B0BDCA78B95 /* hinge_standing_t1.mov */; };
 		3A05D33FD012D9E6AE849600 /* DemoPoseSource.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9E9F9892CC7E62C4E32C365A /* DemoPoseSource.swift */; };
+		3AD9937663FA385BFDEA84BE /* shadow_boxing_t2.mov in Resources */ = {isa = PBXBuildFile; fileRef = EA44923DD8032E78DFA91AE9 /* shadow_boxing_t2.mov */; };
 		3D4EC61D677303C99D0B65C6 /* ScreenModels.swift in Sources */ = {isa = PBXBuildFile; fileRef = ABFA21CF8EAB8FD3830138DF /* ScreenModels.swift */; };
+		3DACF50197F10865720B0F02 /* lsit_parallette_t4.mov in Resources */ = {isa = PBXBuildFile; fileRef = 88BEC1BC921BA7C57F140216 /* lsit_parallette_t4.mov */; };
+		3EBDD0BA8D4A029373CB457F /* standing_wy_reach_t1.mov in Resources */ = {isa = PBXBuildFile; fileRef = 9C69AD93D0CDBEA3F7B36348 /* standing_wy_reach_t1.mov */; };
+		3F7C6134C7D8CEB3B0C2A660 /* prone_snow_angels_t1.mov in Resources */ = {isa = PBXBuildFile; fileRef = BE30BA3FB3DF4E5EE29F4915 /* prone_snow_angels_t1.mov */; };
 		3FF6C438D8C3781E3595CE5C /* FloatingTabBar.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7323E8A6A3CDF5DCED90B2CB /* FloatingTabBar.swift */; };
+		40B3E5E6376B5F736E28685D /* StrictOverrideHoldDrawer.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1574060C9558EAC6FA02F5C1 /* StrictOverrideHoldDrawer.swift */; };
 		48D095EE7F44B32264E9AA24 /* DeviceActivityScheduleBuilder.swift in Sources */ = {isa = PBXBuildFile; fileRef = 319AB81A5C7081501E6A8C72 /* DeviceActivityScheduleBuilder.swift */; };
+		4A95FC5796ADEAAE8A7C94B6 /* hinge_single_leg_reach_t3.mov in Resources */ = {isa = PBXBuildFile; fileRef = 98EE90D9C092FEABFC0CD0CD /* hinge_single_leg_reach_t3.mov */; };
 		4E1C941B7BFE47C482DA15D5 /* ShieldActionResolver.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2D2B31DE8612772B84A5E667 /* ShieldActionResolver.swift */; };
+		4FB08855723372F34BEA1CAB /* WatchMirroringReceiver.swift in Sources */ = {isa = PBXBuildFile; fileRef = 41F4868D777DF107F5BABFDB /* WatchMirroringReceiver.swift */; };
 		51C0FBEC507FA1C3A2792147 /* CaliLockActivityMonitor.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3FA9E3E0B17027BD1BF5CAC6 /* CaliLockActivityMonitor.swift */; };
+		553B08AD1F428388C870C0F3 /* scapular_retractions_t2.mov in Resources */ = {isa = PBXBuildFile; fileRef = 77E388CBC94862370945B19E /* scapular_retractions_t2.mov */; };
 		589BEB9A20B0E8BA13624AFA /* CaliLockShieldConfiguration.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8CA6F573A1C17F9E61FD81B2 /* CaliLockShieldConfiguration.swift */; };
 		5B32303DE81DD4D857C03E83 /* SharedLockStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 19E3213D1176219EDC0082B6 /* SharedLockStore.swift */; };
+		5BDE2B096F8F1AAA9EBA0DDB /* pushup_box_t1.mov in Resources */ = {isa = PBXBuildFile; fileRef = 63CD7D2E5B8C181BE10CDD1B /* pushup_box_t1.mov */; };
+		5C207E5A8AD271F5AAA7B651 /* forearm_plank_t3.mov in Resources */ = {isa = PBXBuildFile; fileRef = 81DC9A3F731C55BA2553177D /* forearm_plank_t3.mov */; };
 		6188A9B2AC3DDF09BD1C573F /* CameraPosePipeline.swift in Sources */ = {isa = PBXBuildFile; fileRef = 68FA5925BFB3826E92CA2886 /* CameraPosePipeline.swift */; };
 		62F700283BD3D7A252D1179D /* SessionPlanVariants.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1BB9D43FDEB55A464EBE80C6 /* SessionPlanVariants.swift */; };
+		655ACCC0788361FE951027E3 /* wall_sit_t2.mov in Resources */ = {isa = PBXBuildFile; fileRef = 0100C25A4A77DE8EBF867A40 /* wall_sit_t2.mov */; };
+		6739B3F297B5ECDA20AE3304 /* incline_knee_drive_t3.mov in Resources */ = {isa = PBXBuildFile; fileRef = 391FE94F66C9203FFD72FE1E /* incline_knee_drive_t3.mov */; };
+		683F29EC4AF37B2D6DEBB29E /* victory_celebrate.mov in Resources */ = {isa = PBXBuildFile; fileRef = A4618D8EFCDEBB4DEC4EF2B8 /* victory_celebrate.mov */; };
 		6AD3719D26E65ABB04B23406 /* SessionFlowMachine.swift in Sources */ = {isa = PBXBuildFile; fileRef = F24D7027553D9FC9AABDD819 /* SessionFlowMachine.swift */; };
+		7254ED615A3E92C2B4EAC672 /* dip_parallette_t4.mov in Resources */ = {isa = PBXBuildFile; fileRef = F528AFACF7F1EC096BD1D058 /* dip_parallette_t4.mov */; };
 		74AE3CBA5172C11147C1BD4B /* ShieldStoreController.swift in Sources */ = {isa = PBXBuildFile; fileRef = 56238B82349EADEC2E2ABF88 /* ShieldStoreController.swift */; };
+		7B53279D7981861592E52026 /* leg_raise_supine_t3.mov in Resources */ = {isa = PBXBuildFile; fileRef = 3DCD71154871B95291FDFF15 /* leg_raise_supine_t3.mov */; };
 		7E56732D800BD7F5DC7582D7 /* SettingsScreen.swift in Sources */ = {isa = PBXBuildFile; fileRef = 95E75D89D2A1933A29503FF3 /* SettingsScreen.swift */; };
+		83685F0775DDF9A7F2810744 /* quiet_step_jacks_t2.mov in Resources */ = {isa = PBXBuildFile; fileRef = DADB69BD791B23CD8E881F4C /* quiet_step_jacks_t2.mov */; };
+		845DAF9B592388D569AC41AE /* mountain_climbers_quiet_t4.mov in Resources */ = {isa = PBXBuildFile; fileRef = 43170C3B57C3DA5A365BF70B /* mountain_climbers_quiet_t4.mov */; };
+		848C2C6ACE85F6798B22F095 /* prone_lat_pull_t2.mov in Resources */ = {isa = PBXBuildFile; fileRef = 723E8C7F8B65BB82C2DAF1FE /* prone_lat_pull_t2.mov */; };
 		85959DBBCB4CE1CAF26A9876 /* CaliLockShieldAction.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2F35F505B53405928087BA87 /* CaliLockShieldAction.swift */; };
+		86F962621096628AF055800D /* squat_box_t1.mov in Resources */ = {isa = PBXBuildFile; fileRef = 3A0F22887794876A5E4F42BA /* squat_box_t1.mov */; };
+		89F5C886FCEC9A40875F1CB2 /* pushup_incline_t2.mov in Resources */ = {isa = PBXBuildFile; fileRef = B270DEF5B1712CBA51AA11EE /* pushup_incline_t2.mov */; };
+		89FE2F2354F1527F7463EBE0 /* squat_to_knee_drive_t4.mov in Resources */ = {isa = PBXBuildFile; fileRef = E13A85F56C2EF534AAF9C487 /* squat_to_knee_drive_t4.mov */; };
 		8A5B6DA7BC0E4A234A387498 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 0232EA7AB727D85DBBC81D2D /* Assets.xcassets */; };
 		8DCDC38E7EAED81F03A98A89 /* CaliLockStudio in Frameworks */ = {isa = PBXBuildFile; productRef = B2A61A58DD187EFE0D33E526 /* CaliLockStudio */; };
 		8F26F1A2B3EB03FD7078347A /* TodayScreen.swift in Sources */ = {isa = PBXBuildFile; fileRef = 919AD14AA1AB44E6E0E7B159 /* TodayScreen.swift */; };
 		8F332C8A5134E220303B65DA /* ShieldStoreController.swift in Sources */ = {isa = PBXBuildFile; fileRef = 56238B82349EADEC2E2ABF88 /* ShieldStoreController.swift */; };
 		911C45F6F29385084E775625 /* PoseSkeletonView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9DA5E1C26BDF0FAA887A5B71 /* PoseSkeletonView.swift */; };
+		92A8EF4BFB8783B84B784E3C /* rdl_single_leg_t4.mov in Resources */ = {isa = PBXBuildFile; fileRef = 841A0D90AE43A0599FB19DE2 /* rdl_single_leg_t4.mov */; };
 		93A920B0E1A489BC591F8F2A /* ShieldScreen.swift in Sources */ = {isa = PBXBuildFile; fileRef = C450838CFEC950A8F3F1CBDE /* ShieldScreen.swift */; };
 		95766A63D42D7C8D7F5E6944 /* DemoConfiguration.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7A04AFE2BC08B989E7814E13 /* DemoConfiguration.swift */; };
+		9754E2B4688EE36E5A3F356E /* pushup_standard_t3.mov in Resources */ = {isa = PBXBuildFile; fileRef = FA0DDC17F6A885B63E92F3AE /* pushup_standard_t3.mov */; };
+		97D846CF7604FE8948BE96C3 /* pushup_diamond_t4.mov in Resources */ = {isa = PBXBuildFile; fileRef = E12F0611F36002AC94FDAA2F /* pushup_diamond_t4.mov */; };
+		9AC8BDB5DB163EAA2F72E309 /* quadruped_hip_ext_t2.mov in Resources */ = {isa = PBXBuildFile; fileRef = AE5272EB3EA5875888459EB3 /* quadruped_hip_ext_t2.mov */; };
+		9D738563144EFBCC4DD0F15A /* lunge_reverse_t4.mov in Resources */ = {isa = PBXBuildFile; fileRef = 0C9CED8964F7F3856E5F57D7 /* lunge_reverse_t4.mov */; };
 		A4112BC46654AAF8A85F9814 /* ShieldActionResolver.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2D2B31DE8612772B84A5E667 /* ShieldActionResolver.swift */; };
+		A56160FB5F483A67CC67C0F1 /* CameraPreviewView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3F2D315B3E2044E5D2417D5D /* CameraPreviewView.swift */; };
+		A7B4781BF3C2B2B758300E0D /* standing_heel_kicks_t1.mov in Resources */ = {isa = PBXBuildFile; fileRef = DDB2DCE3B48FF9F2473BEB33 /* standing_heel_kicks_t1.mov */; };
+		AA28C453F0C8A7A0E5B3131D /* high_knee_march_t3.mov in Resources */ = {isa = PBXBuildFile; fileRef = 3E90F0BA2664ABE50733FD6E /* high_knee_march_t3.mov */; };
+		AB0431FA660D19712FCCCE98 /* prone_ytw_t3.mov in Resources */ = {isa = PBXBuildFile; fileRef = FB7FD833A3361ACAF717624B /* prone_ytw_t3.mov */; };
 		AC451B376B25738994594600 /* WorkScreen.swift in Sources */ = {isa = PBXBuildFile; fileRef = D4C5BEE3EB3B00B61AAAB2B7 /* WorkScreen.swift */; };
+		ADC4A07EB2DD32A55BFBA939 /* cali_bleeps.m4a in Resources */ = {isa = PBXBuildFile; fileRef = 39EDB752C153576C00D21993 /* cali_bleeps.m4a */; };
+		B4DB0B94E3D3292EFDC99CD2 /* squat_to_reach_t3.mov in Resources */ = {isa = PBXBuildFile; fileRef = 794DF3480527220F21BC5214 /* squat_to_reach_t3.mov */; };
+		B8C111A5372558317252ACB0 /* good_morning_t1.mov in Resources */ = {isa = PBXBuildFile; fileRef = 2C3B70C7A0CBC7FA631862BB /* good_morning_t1.mov */; };
 		B9D099859DA4129569FBA331 /* StudioChrome.swift in Sources */ = {isa = PBXBuildFile; fileRef = C328F11095DB19C9C2B6DD4E /* StudioChrome.swift */; };
 		BB832A1AD0A660085935A224 /* DeviceActivityScheduleBuilder.swift in Sources */ = {isa = PBXBuildFile; fileRef = 319AB81A5C7081501E6A8C72 /* DeviceActivityScheduleBuilder.swift */; };
 		BBF13D11E12BB98716B03F44 /* SharedLockStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 19E3213D1176219EDC0082B6 /* SharedLockStore.swift */; };
+		BC88936D29D1E49E6AB5DC7C /* march_shoulder_rolls_t1.mov in Resources */ = {isa = PBXBuildFile; fileRef = 70F412C78FC95E2783081C85 /* march_shoulder_rolls_t1.mov */; };
 		BF63D8A5DF24FA950A1B9F79 /* RestAndFinishScreens.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA90E94152D5994E3513FC20 /* RestAndFinishScreens.swift */; };
+		C5075FA99C26C69660E3BFAF /* pushup_wall_t1.mov in Resources */ = {isa = PBXBuildFile; fileRef = 9355BD6F2D0E4FE8CABE7D2A /* pushup_wall_t1.mov */; };
+		C544AE0D31B8759A907583FA /* doorway_row_incline_t3.mov in Resources */ = {isa = PBXBuildFile; fileRef = BCE0D680814702F2564A0EB9 /* doorway_row_incline_t3.mov */; };
+		C9034CE43660B30D7A5A8CFC /* glute_bridge_hold_t1.mov in Resources */ = {isa = PBXBuildFile; fileRef = 1DE601DF204CBC571B8D4174 /* glute_bridge_hold_t1.mov */; };
+		C914EAB75090D5B0F266B324 /* IOSPreferences.swift in Sources */ = {isa = PBXBuildFile; fileRef = 96567AA2BADF108A7DCB08E4 /* IOSPreferences.swift */; };
 		CA8BEBA73A1F8D4FFC8FDE2F /* LadderScreen.swift in Sources */ = {isa = PBXBuildFile; fileRef = 375034C5A29077DB3CA4CDBB /* LadderScreen.swift */; };
 		CDA9E718AB181F87F9E42507 /* SharedLockStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 19E3213D1176219EDC0082B6 /* SharedLockStore.swift */; };
+		CF263E16AF8E234292A5FF1E /* squat_sumo_t1.mov in Resources */ = {isa = PBXBuildFile; fileRef = 61F8A66F11F2B9C0BEFBB6FF /* squat_sumo_t1.mov */; };
 		D024FBCE59D05D89A81657F0 /* CaliLockiOSApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 705A4137FB38C7067FF948E8 /* CaliLockiOSApp.swift */; };
 		D3A0602B67ABEA1C3F466284 /* PoseSessionDriver.swift in Sources */ = {isa = PBXBuildFile; fileRef = FFF7866013FC340812008E84 /* PoseSessionDriver.swift */; };
 		D4265A6C9E5A8EF20B6B7166 /* LedgerScreen.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1A6500F5B3D571B1FED9DF44 /* LedgerScreen.swift */; };
+		D43E505EA1A811EB5AA74D82 /* pullup_negative_t4.mov in Resources */ = {isa = PBXBuildFile; fileRef = 5604F873BFE35FA55EAAFF1C /* pullup_negative_t4.mov */; };
+		D71DBDA9E1A6F7FE8ABCC312 /* glute_bridge_t2.mov in Resources */ = {isa = PBXBuildFile; fileRef = CC059FE000E1DA989591EDBD /* glute_bridge_t2.mov */; };
+		D7FFA6A09A66F065EE15E35F /* glute_bridge_single_leg_t4.mov in Resources */ = {isa = PBXBuildFile; fileRef = 5FAEFFC52E445AF152680EB4 /* glute_bridge_single_leg_t4.mov */; };
+		DA25D7CBE2A2D580E4C7C583 /* bird_dog_t2.mov in Resources */ = {isa = PBXBuildFile; fileRef = D4F2A2BB39DB719B552F2967 /* bird_dog_t2.mov */; };
+		DB6AAFB3A2751D7E11E2B632 /* hinged_y_raise_t2.mov in Resources */ = {isa = PBXBuildFile; fileRef = 362D3426782B980F5E0BCB8D /* hinged_y_raise_t2.mov */; };
+		DFA83A71BE86C1F47D6BA22A /* pullup_strict_t4.mov in Resources */ = {isa = PBXBuildFile; fileRef = 62BBCA9A905713D69B0E4C41 /* pullup_strict_t4.mov */; };
+		DFD9A155404380999F64220D /* IOSAudioCoach.swift in Sources */ = {isa = PBXBuildFile; fileRef = 91AF3ED52BAF978E37A8ADF3 /* IOSAudioCoach.swift */; };
 		DFF895FA4C51AA98C6F36BB0 /* ChooseScreen.swift in Sources */ = {isa = PBXBuildFile; fileRef = CFC3C370998B0C41DC101497 /* ChooseScreen.swift */; };
+		E0AA82EDF2D6F8FFEF878EFF /* dead_bug_t1.mov in Resources */ = {isa = PBXBuildFile; fileRef = AC06F2FF8760991F36FC2AFE /* dead_bug_t1.mov */; };
+		E3222EC79AEAEFDD1340D8B9 /* IOSHaptics.swift in Sources */ = {isa = PBXBuildFile; fileRef = 84EC85D37A5DEBB3BE58A325 /* IOSHaptics.swift */; };
+		E41D6580A7804019FDE36A43 /* doorway_towel_row_t4.mov in Resources */ = {isa = PBXBuildFile; fileRef = DCBF4A1D0BA547CAAC76E4E4 /* doorway_towel_row_t4.mov */; };
 		E58ECF6987300D47D0AB5197 /* CloudKitUnlockSync.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8D6C78C9514ADBBB3184D0FA /* CloudKitUnlockSync.swift */; };
+		E83E0D1A7B3B33A610B19CB1 /* PartnerPINSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3DA59A5B7C6D452123FF006F /* PartnerPINSheet.swift */; };
 		E858ABB24486DA074B8B1E8E /* ShieldStoreController.swift in Sources */ = {isa = PBXBuildFile; fileRef = 56238B82349EADEC2E2ABF88 /* ShieldStoreController.swift */; };
 		E9F01646852F69F90903B1B2 /* DeviceActivityScheduleBuilder.swift in Sources */ = {isa = PBXBuildFile; fileRef = 319AB81A5C7081501E6A8C72 /* DeviceActivityScheduleBuilder.swift */; };
+		EA4803F282E8DE5FD5FDF9FF /* squat_skater_t4.mov in Resources */ = {isa = PBXBuildFile; fileRef = FDA2D97672900CE3FB3EE969 /* squat_skater_t4.mov */; };
+		EDBBB9C2AB7E9C38A785E03E /* dip_bench_t2.mov in Resources */ = {isa = PBXBuildFile; fileRef = E530A307D941A8B907E9E166 /* dip_bench_t2.mov */; };
+		F0D30D177E25D9A8CCA0DA73 /* glute_bridge_march_t3.mov in Resources */ = {isa = PBXBuildFile; fileRef = 055FAD7581D14BCEACCA9D0B /* glute_bridge_march_t3.mov */; };
 		F34E397F9A6B1CAC89BCA6D2 /* ScreenTimeManager.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8C52B598FA346A24EA02149F /* ScreenTimeManager.swift */; };
 		F3DF1F95B01668CDD03FA44E /* CaliLockCore in Frameworks */ = {isa = PBXBuildFile; productRef = 1CE88783B836F11D11A00A3C /* CaliLockCore */; };
+		F856F427CC5A5C507F26BF04 /* squat_split_t3.mov in Resources */ = {isa = PBXBuildFile; fileRef = 3C5467D7A6170C01F674E545 /* squat_split_t3.mov */; };
+		F90934A14BECB97EB16F9252 /* dip_bench_straight_t3.mov in Resources */ = {isa = PBXBuildFile; fileRef = BE5F61D7E77A8DF8823C0FE5 /* dip_bench_straight_t3.mov */; };
+		FA020429BCE50869F2E65288 /* pushup_pike_t4.mov in Resources */ = {isa = PBXBuildFile; fileRef = 1659DAD15FC992BF952D6BD4 /* pushup_pike_t4.mov */; };
+		FD2B838C02AD42AD951CDC82 /* standing_arm_swings_t1.mov in Resources */ = {isa = PBXBuildFile; fileRef = B762F494B39DD664317036E8 /* standing_arm_swings_t1.mov */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -99,47 +174,122 @@
 /* End PBXCopyFilesBuildPhase section */
 
 /* Begin PBXFileReference section */
+		0100C25A4A77DE8EBF867A40 /* wall_sit_t2.mov */ = {isa = PBXFileReference; lastKnownFileType = video.quicktime; path = wall_sit_t2.mov; sourceTree = "<group>"; };
+		0162B071C4C3BBC0E3CB70D0 /* squat_bulgarian_t4.mov */ = {isa = PBXFileReference; lastKnownFileType = video.quicktime; path = squat_bulgarian_t4.mov; sourceTree = "<group>"; };
 		0232EA7AB727D85DBBC81D2D /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
+		0393404E465D4ABD28383B4B /* tricep_wall_ext_t1.mov */ = {isa = PBXFileReference; lastKnownFileType = video.quicktime; path = tricep_wall_ext_t1.mov; sourceTree = "<group>"; };
+		055FAD7581D14BCEACCA9D0B /* glute_bridge_march_t3.mov */ = {isa = PBXFileReference; lastKnownFileType = video.quicktime; path = glute_bridge_march_t3.mov; sourceTree = "<group>"; };
+		0C9CED8964F7F3856E5F57D7 /* lunge_reverse_t4.mov */ = {isa = PBXFileReference; lastKnownFileType = video.quicktime; path = lunge_reverse_t4.mov; sourceTree = "<group>"; };
+		1574060C9558EAC6FA02F5C1 /* StrictOverrideHoldDrawer.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StrictOverrideHoldDrawer.swift; sourceTree = "<group>"; };
+		1659DAD15FC992BF952D6BD4 /* pushup_pike_t4.mov */ = {isa = PBXFileReference; lastKnownFileType = video.quicktime; path = pushup_pike_t4.mov; sourceTree = "<group>"; };
 		188AE1488EF9902B6383BC97 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist; path = Info.plist; sourceTree = "<group>"; };
 		19E3213D1176219EDC0082B6 /* SharedLockStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SharedLockStore.swift; sourceTree = "<group>"; };
 		1A6500F5B3D571B1FED9DF44 /* LedgerScreen.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LedgerScreen.swift; sourceTree = "<group>"; };
 		1BB9D43FDEB55A464EBE80C6 /* SessionPlanVariants.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SessionPlanVariants.swift; sourceTree = "<group>"; };
+		1DE601DF204CBC571B8D4174 /* glute_bridge_hold_t1.mov */ = {isa = PBXFileReference; lastKnownFileType = video.quicktime; path = glute_bridge_hold_t1.mov; sourceTree = "<group>"; };
+		2C3B70C7A0CBC7FA631862BB /* good_morning_t1.mov */ = {isa = PBXFileReference; lastKnownFileType = video.quicktime; path = good_morning_t1.mov; sourceTree = "<group>"; };
 		2CCFBE6CB0254330B644CFE2 /* CaliLockShieldConfiguration.appex */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = "wrapper.app-extension"; path = CaliLockShieldConfiguration.appex; sourceTree = BUILT_PRODUCTS_DIR; };
 		2D2B31DE8612772B84A5E667 /* ShieldActionResolver.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ShieldActionResolver.swift; sourceTree = "<group>"; };
 		2F35F505B53405928087BA87 /* CaliLockShieldAction.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CaliLockShieldAction.swift; sourceTree = "<group>"; };
+		308B1DCF8AFBFF92E3DC6DC2 /* plank_to_pike_t3.mov */ = {isa = PBXFileReference; lastKnownFileType = video.quicktime; path = plank_to_pike_t3.mov; sourceTree = "<group>"; };
 		319AB81A5C7081501E6A8C72 /* DeviceActivityScheduleBuilder.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DeviceActivityScheduleBuilder.swift; sourceTree = "<group>"; };
+		328C926537EEE91DC869AD8D /* hinge_kickstand_t2.mov */ = {isa = PBXFileReference; lastKnownFileType = video.quicktime; path = hinge_kickstand_t2.mov; sourceTree = "<group>"; };
+		362D3426782B980F5E0BCB8D /* hinged_y_raise_t2.mov */ = {isa = PBXFileReference; lastKnownFileType = video.quicktime; path = hinged_y_raise_t2.mov; sourceTree = "<group>"; };
 		375034C5A29077DB3CA4CDBB /* LadderScreen.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LadderScreen.swift; sourceTree = "<group>"; };
 		390745E4FA7F2CE8EF51DDFB /* CaliLockCore */ = {isa = PBXFileReference; lastKnownFileType = folder; name = CaliLockCore; path = ../../Packages/CaliLockCore; sourceTree = SOURCE_ROOT; };
+		391FE94F66C9203FFD72FE1E /* incline_knee_drive_t3.mov */ = {isa = PBXFileReference; lastKnownFileType = video.quicktime; path = incline_knee_drive_t3.mov; sourceTree = "<group>"; };
+		39EDB752C153576C00D21993 /* cali_bleeps.m4a */ = {isa = PBXFileReference; path = cali_bleeps.m4a; sourceTree = "<group>"; };
+		3A0F22887794876A5E4F42BA /* squat_box_t1.mov */ = {isa = PBXFileReference; lastKnownFileType = video.quicktime; path = squat_box_t1.mov; sourceTree = "<group>"; };
 		3BBC8492BA035D51BA2CCF4A /* CaliLockRootView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CaliLockRootView.swift; sourceTree = "<group>"; };
+		3BE3AEA296CADBDBF35BBDD7 /* squat_hold_t1.mov */ = {isa = PBXFileReference; lastKnownFileType = video.quicktime; path = squat_hold_t1.mov; sourceTree = "<group>"; };
+		3C5467D7A6170C01F674E545 /* squat_split_t3.mov */ = {isa = PBXFileReference; lastKnownFileType = video.quicktime; path = squat_split_t3.mov; sourceTree = "<group>"; };
+		3DA59A5B7C6D452123FF006F /* PartnerPINSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PartnerPINSheet.swift; sourceTree = "<group>"; };
+		3DCD71154871B95291FDFF15 /* leg_raise_supine_t3.mov */ = {isa = PBXFileReference; lastKnownFileType = video.quicktime; path = leg_raise_supine_t3.mov; sourceTree = "<group>"; };
+		3E90F0BA2664ABE50733FD6E /* high_knee_march_t3.mov */ = {isa = PBXFileReference; lastKnownFileType = video.quicktime; path = high_knee_march_t3.mov; sourceTree = "<group>"; };
+		3F2D315B3E2044E5D2417D5D /* CameraPreviewView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CameraPreviewView.swift; sourceTree = "<group>"; };
 		3F4CF4F377BDDDE612A7617B /* ShieldAssets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = ShieldAssets.xcassets; sourceTree = "<group>"; };
 		3FA9E3E0B17027BD1BF5CAC6 /* CaliLockActivityMonitor.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CaliLockActivityMonitor.swift; sourceTree = "<group>"; };
+		3FE610BD64347B0BDCA78B95 /* hinge_standing_t1.mov */ = {isa = PBXFileReference; lastKnownFileType = video.quicktime; path = hinge_standing_t1.mov; sourceTree = "<group>"; };
+		41F4868D777DF107F5BABFDB /* WatchMirroringReceiver.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WatchMirroringReceiver.swift; sourceTree = "<group>"; };
+		42A215F999D6F5FF58FC0DCA /* wall_angels_t1.mov */ = {isa = PBXFileReference; lastKnownFileType = video.quicktime; path = wall_angels_t1.mov; sourceTree = "<group>"; };
+		43170C3B57C3DA5A365BF70B /* mountain_climbers_quiet_t4.mov */ = {isa = PBXFileReference; lastKnownFileType = video.quicktime; path = mountain_climbers_quiet_t4.mov; sourceTree = "<group>"; };
+		4E096310B7CF0E4507E8AFDF /* standing_overhead_knee_raise_t1.mov */ = {isa = PBXFileReference; lastKnownFileType = video.quicktime; path = standing_overhead_knee_raise_t1.mov; sourceTree = "<group>"; };
 		51410A9C7FE34DE40FE140DA /* CaliLockiOS.app */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.application; path = CaliLockiOS.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		5604F873BFE35FA55EAAFF1C /* pullup_negative_t4.mov */ = {isa = PBXFileReference; lastKnownFileType = video.quicktime; path = pullup_negative_t4.mov; sourceTree = "<group>"; };
 		56238B82349EADEC2E2ABF88 /* ShieldStoreController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ShieldStoreController.swift; sourceTree = "<group>"; };
+		586EFF5E2C5C96FD1F306C53 /* plank_incline_t2.mov */ = {isa = PBXFileReference; lastKnownFileType = video.quicktime; path = plank_incline_t2.mov; sourceTree = "<group>"; };
+		5FAEFFC52E445AF152680EB4 /* glute_bridge_single_leg_t4.mov */ = {isa = PBXFileReference; lastKnownFileType = video.quicktime; path = glute_bridge_single_leg_t4.mov; sourceTree = "<group>"; };
+		61F8A66F11F2B9C0BEFBB6FF /* squat_sumo_t1.mov */ = {isa = PBXFileReference; lastKnownFileType = video.quicktime; path = squat_sumo_t1.mov; sourceTree = "<group>"; };
+		62BBCA9A905713D69B0E4C41 /* pullup_strict_t4.mov */ = {isa = PBXFileReference; lastKnownFileType = video.quicktime; path = pullup_strict_t4.mov; sourceTree = "<group>"; };
+		63CD7D2E5B8C181BE10CDD1B /* pushup_box_t1.mov */ = {isa = PBXFileReference; lastKnownFileType = video.quicktime; path = pushup_box_t1.mov; sourceTree = "<group>"; };
+		63FA341389AC7AD2E032294B /* plank_knee_t1.mov */ = {isa = PBXFileReference; lastKnownFileType = video.quicktime; path = plank_knee_t1.mov; sourceTree = "<group>"; };
 		67478D71513537AC7848B7C9 /* PoseFrameGovernor.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PoseFrameGovernor.swift; sourceTree = "<group>"; };
 		68FA5925BFB3826E92CA2886 /* CameraPosePipeline.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CameraPosePipeline.swift; sourceTree = "<group>"; };
+		6C59B9E56F7EE2DFB3C0C93B /* side_plank_t4.mov */ = {isa = PBXFileReference; lastKnownFileType = video.quicktime; path = side_plank_t4.mov; sourceTree = "<group>"; };
 		705A4137FB38C7067FF948E8 /* CaliLockiOSApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CaliLockiOSApp.swift; sourceTree = "<group>"; };
+		70F412C78FC95E2783081C85 /* march_shoulder_rolls_t1.mov */ = {isa = PBXFileReference; lastKnownFileType = video.quicktime; path = march_shoulder_rolls_t1.mov; sourceTree = "<group>"; };
+		723E8C7F8B65BB82C2DAF1FE /* prone_lat_pull_t2.mov */ = {isa = PBXFileReference; lastKnownFileType = video.quicktime; path = prone_lat_pull_t2.mov; sourceTree = "<group>"; };
 		7323E8A6A3CDF5DCED90B2CB /* FloatingTabBar.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FloatingTabBar.swift; sourceTree = "<group>"; };
+		77E388CBC94862370945B19E /* scapular_retractions_t2.mov */ = {isa = PBXFileReference; lastKnownFileType = video.quicktime; path = scapular_retractions_t2.mov; sourceTree = "<group>"; };
+		794DF3480527220F21BC5214 /* squat_to_reach_t3.mov */ = {isa = PBXFileReference; lastKnownFileType = video.quicktime; path = squat_to_reach_t3.mov; sourceTree = "<group>"; };
+		79C5565C48FB13A2B9A3F02E /* side_plank_knee_t2.mov */ = {isa = PBXFileReference; lastKnownFileType = video.quicktime; path = side_plank_knee_t2.mov; sourceTree = "<group>"; };
 		7A04AFE2BC08B989E7814E13 /* DemoConfiguration.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DemoConfiguration.swift; sourceTree = "<group>"; };
+		7BED196C6F0F1DCC33EC9CC6 /* CaliMascotVideoView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CaliMascotVideoView.swift; sourceTree = "<group>"; };
+		7CB1519AEE0416B7DB6F4FC7 /* hollow_body_hold_t4.mov */ = {isa = PBXFileReference; lastKnownFileType = video.quicktime; path = hollow_body_hold_t4.mov; sourceTree = "<group>"; };
+		80289B7871D6D83227D701D3 /* step_up_chair_t3.mov */ = {isa = PBXFileReference; lastKnownFileType = video.quicktime; path = step_up_chair_t3.mov; sourceTree = "<group>"; };
 		811A9A0679221BCDFECC51E2 /* CaliLockDeviceActivityMonitor.appex */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = "wrapper.app-extension"; path = CaliLockDeviceActivityMonitor.appex; sourceTree = BUILT_PRODUCTS_DIR; };
+		81DC9A3F731C55BA2553177D /* forearm_plank_t3.mov */ = {isa = PBXFileReference; lastKnownFileType = video.quicktime; path = forearm_plank_t3.mov; sourceTree = "<group>"; };
+		841A0D90AE43A0599FB19DE2 /* rdl_single_leg_t4.mov */ = {isa = PBXFileReference; lastKnownFileType = video.quicktime; path = rdl_single_leg_t4.mov; sourceTree = "<group>"; };
+		84EC85D37A5DEBB3BE58A325 /* IOSHaptics.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = IOSHaptics.swift; sourceTree = "<group>"; };
+		88BEC1BC921BA7C57F140216 /* lsit_parallette_t4.mov */ = {isa = PBXFileReference; lastKnownFileType = video.quicktime; path = lsit_parallette_t4.mov; sourceTree = "<group>"; };
 		8C52B598FA346A24EA02149F /* ScreenTimeManager.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ScreenTimeManager.swift; sourceTree = "<group>"; };
 		8CA6F573A1C17F9E61FD81B2 /* CaliLockShieldConfiguration.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CaliLockShieldConfiguration.swift; sourceTree = "<group>"; };
 		8D6C78C9514ADBBB3184D0FA /* CloudKitUnlockSync.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CloudKitUnlockSync.swift; sourceTree = "<group>"; };
 		919AD14AA1AB44E6E0E7B159 /* TodayScreen.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TodayScreen.swift; sourceTree = "<group>"; };
+		91AF3ED52BAF978E37A8ADF3 /* IOSAudioCoach.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = IOSAudioCoach.swift; sourceTree = "<group>"; };
+		9355BD6F2D0E4FE8CABE7D2A /* pushup_wall_t1.mov */ = {isa = PBXFileReference; lastKnownFileType = video.quicktime; path = pushup_wall_t1.mov; sourceTree = "<group>"; };
 		95E75D89D2A1933A29503FF3 /* SettingsScreen.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SettingsScreen.swift; sourceTree = "<group>"; };
+		96567AA2BADF108A7DCB08E4 /* IOSPreferences.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = IOSPreferences.swift; sourceTree = "<group>"; };
+		98EE90D9C092FEABFC0CD0CD /* hinge_single_leg_reach_t3.mov */ = {isa = PBXFileReference; lastKnownFileType = video.quicktime; path = hinge_single_leg_reach_t3.mov; sourceTree = "<group>"; };
+		9C69AD93D0CDBEA3F7B36348 /* standing_wy_reach_t1.mov */ = {isa = PBXFileReference; lastKnownFileType = video.quicktime; path = standing_wy_reach_t1.mov; sourceTree = "<group>"; };
 		9DA5E1C26BDF0FAA887A5B71 /* PoseSkeletonView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PoseSkeletonView.swift; sourceTree = "<group>"; };
 		9E9F9892CC7E62C4E32C365A /* DemoPoseSource.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DemoPoseSource.swift; sourceTree = "<group>"; };
 		A2D1BC271BF5FBD3354D8848 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist; path = Info.plist; sourceTree = "<group>"; };
+		A4618D8EFCDEBB4DEC4EF2B8 /* victory_celebrate.mov */ = {isa = PBXFileReference; lastKnownFileType = video.quicktime; path = victory_celebrate.mov; sourceTree = "<group>"; };
 		AA90E94152D5994E3513FC20 /* RestAndFinishScreens.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RestAndFinishScreens.swift; sourceTree = "<group>"; };
 		ABFA21CF8EAB8FD3830138DF /* ScreenModels.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ScreenModels.swift; sourceTree = "<group>"; };
+		AC06F2FF8760991F36FC2AFE /* dead_bug_t1.mov */ = {isa = PBXFileReference; lastKnownFileType = video.quicktime; path = dead_bug_t1.mov; sourceTree = "<group>"; };
+		AE5272EB3EA5875888459EB3 /* quadruped_hip_ext_t2.mov */ = {isa = PBXFileReference; lastKnownFileType = video.quicktime; path = quadruped_hip_ext_t2.mov; sourceTree = "<group>"; };
+		B1229C0ABA33F2541AF6DEE8 /* ExerciseGuideSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ExerciseGuideSheet.swift; sourceTree = "<group>"; };
+		B270DEF5B1712CBA51AA11EE /* pushup_incline_t2.mov */ = {isa = PBXFileReference; lastKnownFileType = video.quicktime; path = pushup_incline_t2.mov; sourceTree = "<group>"; };
+		B762F494B39DD664317036E8 /* standing_arm_swings_t1.mov */ = {isa = PBXFileReference; lastKnownFileType = video.quicktime; path = standing_arm_swings_t1.mov; sourceTree = "<group>"; };
+		BCE0D680814702F2564A0EB9 /* doorway_row_incline_t3.mov */ = {isa = PBXFileReference; lastKnownFileType = video.quicktime; path = doorway_row_incline_t3.mov; sourceTree = "<group>"; };
+		BE30BA3FB3DF4E5EE29F4915 /* prone_snow_angels_t1.mov */ = {isa = PBXFileReference; lastKnownFileType = video.quicktime; path = prone_snow_angels_t1.mov; sourceTree = "<group>"; };
+		BE5F61D7E77A8DF8823C0FE5 /* dip_bench_straight_t3.mov */ = {isa = PBXFileReference; lastKnownFileType = video.quicktime; path = dip_bench_straight_t3.mov; sourceTree = "<group>"; };
 		C328F11095DB19C9C2B6DD4E /* StudioChrome.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StudioChrome.swift; sourceTree = "<group>"; };
 		C450838CFEC950A8F3F1CBDE /* ShieldScreen.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ShieldScreen.swift; sourceTree = "<group>"; };
+		C951634D9676484BE455C203 /* pushup_knee_t2.mov */ = {isa = PBXFileReference; lastKnownFileType = video.quicktime; path = pushup_knee_t2.mov; sourceTree = "<group>"; };
+		CC059FE000E1DA989591EDBD /* glute_bridge_t2.mov */ = {isa = PBXFileReference; lastKnownFileType = video.quicktime; path = glute_bridge_t2.mov; sourceTree = "<group>"; };
 		CFC3C370998B0C41DC101497 /* ChooseScreen.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ChooseScreen.swift; sourceTree = "<group>"; };
 		D4C5BEE3EB3B00B61AAAB2B7 /* WorkScreen.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WorkScreen.swift; sourceTree = "<group>"; };
+		D4F2A2BB39DB719B552F2967 /* bird_dog_t2.mov */ = {isa = PBXFileReference; lastKnownFileType = video.quicktime; path = bird_dog_t2.mov; sourceTree = "<group>"; };
+		D7181D000F0BA1CAD1297970 /* squat_bodyweight_t2.mov */ = {isa = PBXFileReference; lastKnownFileType = video.quicktime; path = squat_bodyweight_t2.mov; sourceTree = "<group>"; };
+		DADB69BD791B23CD8E881F4C /* quiet_step_jacks_t2.mov */ = {isa = PBXFileReference; lastKnownFileType = video.quicktime; path = quiet_step_jacks_t2.mov; sourceTree = "<group>"; };
+		DCBF4A1D0BA547CAAC76E4E4 /* doorway_towel_row_t4.mov */ = {isa = PBXFileReference; lastKnownFileType = video.quicktime; path = doorway_towel_row_t4.mov; sourceTree = "<group>"; };
+		DDB2DCE3B48FF9F2473BEB33 /* standing_heel_kicks_t1.mov */ = {isa = PBXFileReference; lastKnownFileType = video.quicktime; path = standing_heel_kicks_t1.mov; sourceTree = "<group>"; };
 		DE30F692E7C266B140249F68 /* CaliLockShieldAction.appex */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = "wrapper.app-extension"; path = CaliLockShieldAction.appex; sourceTree = BUILT_PRODUCTS_DIR; };
+		E12F0611F36002AC94FDAA2F /* pushup_diamond_t4.mov */ = {isa = PBXFileReference; lastKnownFileType = video.quicktime; path = pushup_diamond_t4.mov; sourceTree = "<group>"; };
+		E13A85F56C2EF534AAF9C487 /* squat_to_knee_drive_t4.mov */ = {isa = PBXFileReference; lastKnownFileType = video.quicktime; path = squat_to_knee_drive_t4.mov; sourceTree = "<group>"; };
+		E530A307D941A8B907E9E166 /* dip_bench_t2.mov */ = {isa = PBXFileReference; lastKnownFileType = video.quicktime; path = dip_bench_t2.mov; sourceTree = "<group>"; };
+		EA44923DD8032E78DFA91AE9 /* shadow_boxing_t2.mov */ = {isa = PBXFileReference; lastKnownFileType = video.quicktime; path = shadow_boxing_t2.mov; sourceTree = "<group>"; };
 		EAC0659CD6D0E5FD577D865E /* CaliLockStudio */ = {isa = PBXFileReference; lastKnownFileType = folder; name = CaliLockStudio; path = ../../Packages/CaliLockStudio; sourceTree = SOURCE_ROOT; };
 		F24D7027553D9FC9AABDD819 /* SessionFlowMachine.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SessionFlowMachine.swift; sourceTree = "<group>"; };
 		F24E29552AA6D39ECD6C85D4 /* CaliLockAppModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CaliLockAppModel.swift; sourceTree = "<group>"; };
 		F38CC91D27CF9DF4655D8E32 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist; path = Info.plist; sourceTree = "<group>"; };
+		F528AFACF7F1EC096BD1D058 /* dip_parallette_t4.mov */ = {isa = PBXFileReference; lastKnownFileType = video.quicktime; path = dip_parallette_t4.mov; sourceTree = "<group>"; };
+		FA0DDC17F6A885B63E92F3AE /* pushup_standard_t3.mov */ = {isa = PBXFileReference; lastKnownFileType = video.quicktime; path = pushup_standard_t3.mov; sourceTree = "<group>"; };
+		FB7FD833A3361ACAF717624B /* prone_ytw_t3.mov */ = {isa = PBXFileReference; lastKnownFileType = video.quicktime; path = prone_ytw_t3.mov; sourceTree = "<group>"; };
+		FDA2D97672900CE3FB3EE969 /* squat_skater_t4.mov */ = {isa = PBXFileReference; lastKnownFileType = video.quicktime; path = squat_skater_t4.mov; sourceTree = "<group>"; };
 		FFF7866013FC340812008E84 /* PoseSessionDriver.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PoseSessionDriver.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
@@ -228,6 +378,16 @@
 			name = Packages;
 			sourceTree = "<group>";
 		};
+		46DB582A77711ABFA8906879 /* Audio */ = {
+			isa = PBXGroup;
+			children = (
+				91AF3ED52BAF978E37A8ADF3 /* IOSAudioCoach.swift */,
+				84EC85D37A5DEBB3BE58A325 /* IOSHaptics.swift */,
+				96567AA2BADF108A7DCB08E4 /* IOSPreferences.swift */,
+			);
+			path = Audio;
+			sourceTree = "<group>";
+		};
 		5E208187CC41298AE745DB58 /* Vision */ = {
 			isa = PBXGroup;
 			children = (
@@ -235,6 +395,7 @@
 				9E9F9892CC7E62C4E32C365A /* DemoPoseSource.swift */,
 				67478D71513537AC7848B7C9 /* PoseFrameGovernor.swift */,
 				FFF7866013FC340812008E84 /* PoseSessionDriver.swift */,
+				41F4868D777DF107F5BABFDB /* WatchMirroringReceiver.swift */,
 			);
 			path = Vision;
 			sourceTree = "<group>";
@@ -247,6 +408,14 @@
 			path = App;
 			sourceTree = "<group>";
 		};
+		75C78E65571C855919154069 /* Sounds */ = {
+			isa = PBXGroup;
+			children = (
+				39EDB752C153576C00D21993 /* cali_bleeps.m4a */,
+			);
+			path = Sounds;
+			sourceTree = "<group>";
+		};
 		8AEDE4F6B9412B99898704AA /* Sync */ = {
 			isa = PBXGroup;
 			children = (
@@ -255,10 +424,92 @@
 			path = Sync;
 			sourceTree = "<group>";
 		};
+		96382E89BB88958FA5165DEA /* Mascot */ = {
+			isa = PBXGroup;
+			children = (
+				9A7EE140D8BBB96F112B04AA /* Demos */,
+				75C78E65571C855919154069 /* Sounds */,
+			);
+			path = Mascot;
+			sourceTree = "<group>";
+		};
+		9A7EE140D8BBB96F112B04AA /* Demos */ = {
+			isa = PBXGroup;
+			children = (
+				D4F2A2BB39DB719B552F2967 /* bird_dog_t2.mov */,
+				AC06F2FF8760991F36FC2AFE /* dead_bug_t1.mov */,
+				BE5F61D7E77A8DF8823C0FE5 /* dip_bench_straight_t3.mov */,
+				E530A307D941A8B907E9E166 /* dip_bench_t2.mov */,
+				F528AFACF7F1EC096BD1D058 /* dip_parallette_t4.mov */,
+				BCE0D680814702F2564A0EB9 /* doorway_row_incline_t3.mov */,
+				DCBF4A1D0BA547CAAC76E4E4 /* doorway_towel_row_t4.mov */,
+				81DC9A3F731C55BA2553177D /* forearm_plank_t3.mov */,
+				1DE601DF204CBC571B8D4174 /* glute_bridge_hold_t1.mov */,
+				055FAD7581D14BCEACCA9D0B /* glute_bridge_march_t3.mov */,
+				5FAEFFC52E445AF152680EB4 /* glute_bridge_single_leg_t4.mov */,
+				CC059FE000E1DA989591EDBD /* glute_bridge_t2.mov */,
+				2C3B70C7A0CBC7FA631862BB /* good_morning_t1.mov */,
+				3E90F0BA2664ABE50733FD6E /* high_knee_march_t3.mov */,
+				328C926537EEE91DC869AD8D /* hinge_kickstand_t2.mov */,
+				98EE90D9C092FEABFC0CD0CD /* hinge_single_leg_reach_t3.mov */,
+				3FE610BD64347B0BDCA78B95 /* hinge_standing_t1.mov */,
+				362D3426782B980F5E0BCB8D /* hinged_y_raise_t2.mov */,
+				7CB1519AEE0416B7DB6F4FC7 /* hollow_body_hold_t4.mov */,
+				391FE94F66C9203FFD72FE1E /* incline_knee_drive_t3.mov */,
+				3DCD71154871B95291FDFF15 /* leg_raise_supine_t3.mov */,
+				88BEC1BC921BA7C57F140216 /* lsit_parallette_t4.mov */,
+				0C9CED8964F7F3856E5F57D7 /* lunge_reverse_t4.mov */,
+				70F412C78FC95E2783081C85 /* march_shoulder_rolls_t1.mov */,
+				43170C3B57C3DA5A365BF70B /* mountain_climbers_quiet_t4.mov */,
+				586EFF5E2C5C96FD1F306C53 /* plank_incline_t2.mov */,
+				63FA341389AC7AD2E032294B /* plank_knee_t1.mov */,
+				308B1DCF8AFBFF92E3DC6DC2 /* plank_to_pike_t3.mov */,
+				723E8C7F8B65BB82C2DAF1FE /* prone_lat_pull_t2.mov */,
+				BE30BA3FB3DF4E5EE29F4915 /* prone_snow_angels_t1.mov */,
+				FB7FD833A3361ACAF717624B /* prone_ytw_t3.mov */,
+				5604F873BFE35FA55EAAFF1C /* pullup_negative_t4.mov */,
+				62BBCA9A905713D69B0E4C41 /* pullup_strict_t4.mov */,
+				63CD7D2E5B8C181BE10CDD1B /* pushup_box_t1.mov */,
+				E12F0611F36002AC94FDAA2F /* pushup_diamond_t4.mov */,
+				B270DEF5B1712CBA51AA11EE /* pushup_incline_t2.mov */,
+				C951634D9676484BE455C203 /* pushup_knee_t2.mov */,
+				1659DAD15FC992BF952D6BD4 /* pushup_pike_t4.mov */,
+				FA0DDC17F6A885B63E92F3AE /* pushup_standard_t3.mov */,
+				9355BD6F2D0E4FE8CABE7D2A /* pushup_wall_t1.mov */,
+				AE5272EB3EA5875888459EB3 /* quadruped_hip_ext_t2.mov */,
+				DADB69BD791B23CD8E881F4C /* quiet_step_jacks_t2.mov */,
+				841A0D90AE43A0599FB19DE2 /* rdl_single_leg_t4.mov */,
+				77E388CBC94862370945B19E /* scapular_retractions_t2.mov */,
+				EA44923DD8032E78DFA91AE9 /* shadow_boxing_t2.mov */,
+				79C5565C48FB13A2B9A3F02E /* side_plank_knee_t2.mov */,
+				6C59B9E56F7EE2DFB3C0C93B /* side_plank_t4.mov */,
+				D7181D000F0BA1CAD1297970 /* squat_bodyweight_t2.mov */,
+				3A0F22887794876A5E4F42BA /* squat_box_t1.mov */,
+				0162B071C4C3BBC0E3CB70D0 /* squat_bulgarian_t4.mov */,
+				3BE3AEA296CADBDBF35BBDD7 /* squat_hold_t1.mov */,
+				FDA2D97672900CE3FB3EE969 /* squat_skater_t4.mov */,
+				3C5467D7A6170C01F674E545 /* squat_split_t3.mov */,
+				61F8A66F11F2B9C0BEFBB6FF /* squat_sumo_t1.mov */,
+				E13A85F56C2EF534AAF9C487 /* squat_to_knee_drive_t4.mov */,
+				794DF3480527220F21BC5214 /* squat_to_reach_t3.mov */,
+				B762F494B39DD664317036E8 /* standing_arm_swings_t1.mov */,
+				DDB2DCE3B48FF9F2473BEB33 /* standing_heel_kicks_t1.mov */,
+				4E096310B7CF0E4507E8AFDF /* standing_overhead_knee_raise_t1.mov */,
+				9C69AD93D0CDBEA3F7B36348 /* standing_wy_reach_t1.mov */,
+				80289B7871D6D83227D701D3 /* step_up_chair_t3.mov */,
+				0393404E465D4ABD28383B4B /* tricep_wall_ext_t1.mov */,
+				A4618D8EFCDEBB4DEC4EF2B8 /* victory_celebrate.mov */,
+				42A215F999D6F5FF58FC0DCA /* wall_angels_t1.mov */,
+				0100C25A4A77DE8EBF867A40 /* wall_sit_t2.mov */,
+			);
+			path = Demos;
+			sourceTree = "<group>";
+		};
 		A74BF1303437F89567B01AA7 /* Resources */ = {
 			isa = PBXGroup;
 			children = (
 				0232EA7AB727D85DBBC81D2D /* Assets.xcassets */,
+				96382E89BB88958FA5165DEA /* Mascot */,
 			);
 			path = Resources;
 			sourceTree = "<group>";
@@ -266,8 +517,13 @@
 		B1EC5A74486CDF9B439422A4 /* Components */ = {
 			isa = PBXGroup;
 			children = (
+				7BED196C6F0F1DCC33EC9CC6 /* CaliMascotVideoView.swift */,
+				3F2D315B3E2044E5D2417D5D /* CameraPreviewView.swift */,
+				B1229C0ABA33F2541AF6DEE8 /* ExerciseGuideSheet.swift */,
 				7323E8A6A3CDF5DCED90B2CB /* FloatingTabBar.swift */,
+				3DA59A5B7C6D452123FF006F /* PartnerPINSheet.swift */,
 				9DA5E1C26BDF0FAA887A5B71 /* PoseSkeletonView.swift */,
+				1574060C9558EAC6FA02F5C1 /* StrictOverrideHoldDrawer.swift */,
 				C328F11095DB19C9C2B6DD4E /* StudioChrome.swift */,
 			);
 			path = Components;
@@ -343,6 +599,7 @@
 			isa = PBXGroup;
 			children = (
 				60C43C07E6EFF9E7CCE6CA19 /* App */,
+				46DB582A77711ABFA8906879 /* Audio */,
 				BFF9272B1A71F7A98A0C62A6 /* Extensions */,
 				3E3C9139D3069C6F8BF9601B /* Packages */,
 				A74BF1303437F89567B01AA7 /* Resources */,
@@ -493,6 +750,72 @@
 			buildActionMask = 2147483647;
 			files = (
 				8A5B6DA7BC0E4A234A387498 /* Assets.xcassets in Resources */,
+				DA25D7CBE2A2D580E4C7C583 /* bird_dog_t2.mov in Resources */,
+				ADC4A07EB2DD32A55BFBA939 /* cali_bleeps.m4a in Resources */,
+				E0AA82EDF2D6F8FFEF878EFF /* dead_bug_t1.mov in Resources */,
+				F90934A14BECB97EB16F9252 /* dip_bench_straight_t3.mov in Resources */,
+				EDBBB9C2AB7E9C38A785E03E /* dip_bench_t2.mov in Resources */,
+				7254ED615A3E92C2B4EAC672 /* dip_parallette_t4.mov in Resources */,
+				C544AE0D31B8759A907583FA /* doorway_row_incline_t3.mov in Resources */,
+				E41D6580A7804019FDE36A43 /* doorway_towel_row_t4.mov in Resources */,
+				5C207E5A8AD271F5AAA7B651 /* forearm_plank_t3.mov in Resources */,
+				C9034CE43660B30D7A5A8CFC /* glute_bridge_hold_t1.mov in Resources */,
+				F0D30D177E25D9A8CCA0DA73 /* glute_bridge_march_t3.mov in Resources */,
+				D7FFA6A09A66F065EE15E35F /* glute_bridge_single_leg_t4.mov in Resources */,
+				D71DBDA9E1A6F7FE8ABCC312 /* glute_bridge_t2.mov in Resources */,
+				B8C111A5372558317252ACB0 /* good_morning_t1.mov in Resources */,
+				AA28C453F0C8A7A0E5B3131D /* high_knee_march_t3.mov in Resources */,
+				2D50A8610CA75151807B1074 /* hinge_kickstand_t2.mov in Resources */,
+				4A95FC5796ADEAAE8A7C94B6 /* hinge_single_leg_reach_t3.mov in Resources */,
+				36515272F7CB4E6D285A3BED /* hinge_standing_t1.mov in Resources */,
+				DB6AAFB3A2751D7E11E2B632 /* hinged_y_raise_t2.mov in Resources */,
+				0D3119DB8D1BB42BA407BF1E /* hollow_body_hold_t4.mov in Resources */,
+				6739B3F297B5ECDA20AE3304 /* incline_knee_drive_t3.mov in Resources */,
+				7B53279D7981861592E52026 /* leg_raise_supine_t3.mov in Resources */,
+				3DACF50197F10865720B0F02 /* lsit_parallette_t4.mov in Resources */,
+				9D738563144EFBCC4DD0F15A /* lunge_reverse_t4.mov in Resources */,
+				BC88936D29D1E49E6AB5DC7C /* march_shoulder_rolls_t1.mov in Resources */,
+				845DAF9B592388D569AC41AE /* mountain_climbers_quiet_t4.mov in Resources */,
+				221D04495A18BEBAC55EFF4E /* plank_incline_t2.mov in Resources */,
+				2A55EE8BD982AABB850A171F /* plank_knee_t1.mov in Resources */,
+				1FDD762D6DB3B2864F21F8AD /* plank_to_pike_t3.mov in Resources */,
+				848C2C6ACE85F6798B22F095 /* prone_lat_pull_t2.mov in Resources */,
+				3F7C6134C7D8CEB3B0C2A660 /* prone_snow_angels_t1.mov in Resources */,
+				AB0431FA660D19712FCCCE98 /* prone_ytw_t3.mov in Resources */,
+				D43E505EA1A811EB5AA74D82 /* pullup_negative_t4.mov in Resources */,
+				DFA83A71BE86C1F47D6BA22A /* pullup_strict_t4.mov in Resources */,
+				5BDE2B096F8F1AAA9EBA0DDB /* pushup_box_t1.mov in Resources */,
+				97D846CF7604FE8948BE96C3 /* pushup_diamond_t4.mov in Resources */,
+				89F5C886FCEC9A40875F1CB2 /* pushup_incline_t2.mov in Resources */,
+				219A04FB8A50365AF5A0DE37 /* pushup_knee_t2.mov in Resources */,
+				FA020429BCE50869F2E65288 /* pushup_pike_t4.mov in Resources */,
+				9754E2B4688EE36E5A3F356E /* pushup_standard_t3.mov in Resources */,
+				C5075FA99C26C69660E3BFAF /* pushup_wall_t1.mov in Resources */,
+				9AC8BDB5DB163EAA2F72E309 /* quadruped_hip_ext_t2.mov in Resources */,
+				83685F0775DDF9A7F2810744 /* quiet_step_jacks_t2.mov in Resources */,
+				92A8EF4BFB8783B84B784E3C /* rdl_single_leg_t4.mov in Resources */,
+				553B08AD1F428388C870C0F3 /* scapular_retractions_t2.mov in Resources */,
+				3AD9937663FA385BFDEA84BE /* shadow_boxing_t2.mov in Resources */,
+				1678F4017166C04AFC7114A2 /* side_plank_knee_t2.mov in Resources */,
+				2AC2784E7F3BB6E81A7BE14F /* side_plank_t4.mov in Resources */,
+				012D358440817D0DCD0F37A9 /* squat_bodyweight_t2.mov in Resources */,
+				86F962621096628AF055800D /* squat_box_t1.mov in Resources */,
+				1C174A3D3C567F3E365013BD /* squat_bulgarian_t4.mov in Resources */,
+				2D438FF626083CAE3B9278B4 /* squat_hold_t1.mov in Resources */,
+				EA4803F282E8DE5FD5FDF9FF /* squat_skater_t4.mov in Resources */,
+				F856F427CC5A5C507F26BF04 /* squat_split_t3.mov in Resources */,
+				CF263E16AF8E234292A5FF1E /* squat_sumo_t1.mov in Resources */,
+				89FE2F2354F1527F7463EBE0 /* squat_to_knee_drive_t4.mov in Resources */,
+				B4DB0B94E3D3292EFDC99CD2 /* squat_to_reach_t3.mov in Resources */,
+				FD2B838C02AD42AD951CDC82 /* standing_arm_swings_t1.mov in Resources */,
+				A7B4781BF3C2B2B758300E0D /* standing_heel_kicks_t1.mov in Resources */,
+				17C7418B5273A0BA1EA9CCC3 /* standing_overhead_knee_raise_t1.mov in Resources */,
+				3EBDD0BA8D4A029373CB457F /* standing_wy_reach_t1.mov in Resources */,
+				26B410CB4739DC3C2603D1D2 /* step_up_chair_t3.mov in Resources */,
+				1330317C7256FFEE7A7B8B1F /* tricep_wall_ext_t1.mov in Resources */,
+				683F29EC4AF37B2D6DEBB29E /* victory_celebrate.mov in Resources */,
+				04B3E7BA9A56E02C1C78A948 /* wall_angels_t1.mov in Resources */,
+				655ACCC0788361FE951027E3 /* wall_sit_t2.mov in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -506,15 +829,22 @@
 				1E079E3BFB182E01C7370B5D /* CaliLockAppModel.swift in Sources */,
 				1E4F461CE8D935E512B828EA /* CaliLockRootView.swift in Sources */,
 				D024FBCE59D05D89A81657F0 /* CaliLockiOSApp.swift in Sources */,
+				0FB689409CD5A800AEFE58DD /* CaliMascotVideoView.swift in Sources */,
 				6188A9B2AC3DDF09BD1C573F /* CameraPosePipeline.swift in Sources */,
+				A56160FB5F483A67CC67C0F1 /* CameraPreviewView.swift in Sources */,
 				DFF895FA4C51AA98C6F36BB0 /* ChooseScreen.swift in Sources */,
 				E58ECF6987300D47D0AB5197 /* CloudKitUnlockSync.swift in Sources */,
 				95766A63D42D7C8D7F5E6944 /* DemoConfiguration.swift in Sources */,
 				3A05D33FD012D9E6AE849600 /* DemoPoseSource.swift in Sources */,
 				BB832A1AD0A660085935A224 /* DeviceActivityScheduleBuilder.swift in Sources */,
+				04DC70397677D77F5D167F20 /* ExerciseGuideSheet.swift in Sources */,
 				3FF6C438D8C3781E3595CE5C /* FloatingTabBar.swift in Sources */,
+				DFD9A155404380999F64220D /* IOSAudioCoach.swift in Sources */,
+				E3222EC79AEAEFDD1340D8B9 /* IOSHaptics.swift in Sources */,
+				C914EAB75090D5B0F266B324 /* IOSPreferences.swift in Sources */,
 				CA8BEBA73A1F8D4FFC8FDE2F /* LadderScreen.swift in Sources */,
 				D4265A6C9E5A8EF20B6B7166 /* LedgerScreen.swift in Sources */,
+				E83E0D1A7B3B33A610B19CB1 /* PartnerPINSheet.swift in Sources */,
 				2EAFFB2F9D0FF09EF19E018A /* PoseFrameGovernor.swift in Sources */,
 				D3A0602B67ABEA1C3F466284 /* PoseSessionDriver.swift in Sources */,
 				911C45F6F29385084E775625 /* PoseSkeletonView.swift in Sources */,
@@ -528,8 +858,10 @@
 				4E1C941B7BFE47C482DA15D5 /* ShieldActionResolver.swift in Sources */,
 				93A920B0E1A489BC591F8F2A /* ShieldScreen.swift in Sources */,
 				74AE3CBA5172C11147C1BD4B /* ShieldStoreController.swift in Sources */,
+				40B3E5E6376B5F736E28685D /* StrictOverrideHoldDrawer.swift in Sources */,
 				B9D099859DA4129569FBA331 /* StudioChrome.swift in Sources */,
 				8F26F1A2B3EB03FD7078347A /* TodayScreen.swift in Sources */,
+				4FB08855723372F34BEA1CAB /* WatchMirroringReceiver.swift in Sources */,
 				AC451B376B25738994594600 /* WorkScreen.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;

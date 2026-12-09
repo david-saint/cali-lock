@@ -7,7 +7,26 @@ import Testing
 @MainActor
 struct IgnitionLoggingTests {
     @Test func gentleTopUpMovesDontStartRecovery() async throws {
-        let f = try CoordinatorFixture.make(profile: SchedulingPauseCelebrationTests.stageProfile(.ignition))
+        // Use a minimal 1-move-per-pattern Tier 1 catalog so Ignition's 5-station round
+        // must top up with gentle cross-split moves, exercising the logging invariant.
+        let fullCatalog = try CalisthenicsCatalog.loadBundled()
+        let minimalIds: Set<String> = [
+            "pushup_wall_t1",
+            "wall_angels_t1",
+            "squat_box_t1",
+            "hinge_standing_t1",
+            "dead_bug_t1",
+            "march_shoulder_rolls_t1"
+        ]
+        let minimalCatalog = CalisthenicsCatalog(
+            version: fullCatalog.version,
+            exercises: fullCatalog.exercises.filter { minimalIds.contains($0.id) }
+        )
+
+        let f = try CoordinatorFixture.make(
+            profile: SchedulingPauseCelebrationTests.stageProfile(.ignition),
+            catalog: minimalCatalog
+        )
         defer { f.cleanup() }
         f.vision.startErrorToThrow = .cameraPermissionDenied
         f.coordinator.startSession(kind: .anchor)

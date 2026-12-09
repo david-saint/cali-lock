@@ -9,15 +9,17 @@ import Testing
 
 @Suite("CALI clips — HEVC with alpha, frame-0 alpha posters and poster policy")
 struct CaliMascotAlphaAssetTests {
-    /// The 32 catalog exercises plus the victory celebration.
+    /// Every catalog exercise plus the victory celebration.
     private static func clipIDs() throws -> [String] {
         try CalisthenicsCatalog.loadBundled().exercises.map(\.id) + [CaliMascotAssetLocator.victoryAssetId]
     }
 
     @Test("Every catalog exercise and the victory resolve an HEVC-with-alpha (premultiplied) 16 fps .mov loop")
     func everyCatalogExerciseAndVictoryHasAlphaClip() async throws {
+        let catalog = try CalisthenicsCatalog.loadBundled()
         let ids = try Self.clipIDs()
-        #expect(ids.count == 33)
+        #expect(ids.count == catalog.exercises.count + 1)
+        #expect(Set(ids).count == ids.count)
         let loopDurations: [Double] = [1.125, 1.25, 1.5]
 
         for id in ids {

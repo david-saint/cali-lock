@@ -585,8 +585,10 @@ public final class MacBonjourStreamer: WatchTelemetryStreaming, @unchecked Senda
             return
         }
 
-        // Enforce strict inbound connection ceiling at the Network.framework layer as well.
-        newListener.newConnectionLimit = maxConcurrentPeers
+        // Keep NWListener's default infinite connection limit: `newConnectionLimit` is a decrementing
+        // lifetime budget rather than a concurrent-peer cap, so setting it to `maxConcurrentPeers` would
+        // permanently stop accepting connections after that many total peers. Concurrent peers are capped
+        // in `registerPeerChannelLocked` instead.
         newListener.service = NWListener.Service(
             name: serviceName,
             type: serviceType,

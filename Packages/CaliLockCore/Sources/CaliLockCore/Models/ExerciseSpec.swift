@@ -166,6 +166,7 @@ public struct VisionPoseSpec: Codable, Sendable, Equatable, Hashable {
     public let cadenceAmplitudeMinDeg: Double?
     public let formChecks: [FormCheckRule]
     public let minJointConfidence: Double
+    public let startsFlexed: Bool
 
     public init(
         cameraView: CameraView,
@@ -182,7 +183,8 @@ public struct VisionPoseSpec: Codable, Sendable, Equatable, Hashable {
         targetCadenceCyclesPerMin: Double? = nil,
         cadenceAmplitudeMinDeg: Double? = nil,
         formChecks: [FormCheckRule] = [],
-        minJointConfidence: Double = 0.55
+        minJointConfidence: Double = 0.55,
+        startsFlexed: Bool = false
     ) {
         self.cameraView = cameraView
         self.trackingMode = trackingMode
@@ -199,6 +201,7 @@ public struct VisionPoseSpec: Codable, Sendable, Equatable, Hashable {
         self.cadenceAmplitudeMinDeg = cadenceAmplitudeMinDeg
         self.formChecks = formChecks
         self.minJointConfidence = minJointConfidence
+        self.startsFlexed = startsFlexed
     }
 
     private enum CodingKeys: String, CodingKey {
@@ -217,6 +220,7 @@ public struct VisionPoseSpec: Codable, Sendable, Equatable, Hashable {
         case cadenceAmplitudeMinDeg
         case formChecks
         case minJointConfidence
+        case startsFlexed
     }
 
     public init(from decoder: Decoder) throws {
@@ -236,6 +240,7 @@ public struct VisionPoseSpec: Codable, Sendable, Equatable, Hashable {
         self.cadenceAmplitudeMinDeg = try container.decodeIfPresent(Double.self, forKey: .cadenceAmplitudeMinDeg)
         self.formChecks = try container.decodeIfPresent([FormCheckRule].self, forKey: .formChecks) ?? []
         self.minJointConfidence = try container.decode(Double.self, forKey: .minJointConfidence)
+        self.startsFlexed = try container.decodeIfPresent(Bool.self, forKey: .startsFlexed) ?? false
     }
 }
 

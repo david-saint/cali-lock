@@ -699,6 +699,124 @@ struct PoseAngleEvaluatorTests {
         #expect(abs(fault.measuredAngleDeg - 138.0) < 1.0)
     }
 
+    @Test("startsFlexed isotonic exercises arm at bottom, count Rep 1 without skipping, and reject bad reps")
+    func startsFlexedIsotonicStateMachine() throws {
+        let bottomStartSpec = VisionPoseSpec(
+            cameraView: .side,
+            trackingMode: .isotonicRep,
+            primaryTriplet: [.hip, .knee, .ankle],
+            sideSelection: .higherConfidence,
+            upThresholdDeg: 155,
+            downThresholdDeg: 95,
+            hysteresisDeg: 10,
+            minRepDurationSec: 1.2,
+            maxRepDurationSec: 8.0,
+            formChecks: [],
+            minJointConfidence: 0.55,
+            startsFlexed: true
+        )
+        var evaluator = PoseAngleEvaluator(spec: bottomStartSpec)
+        let fps = 12.0
+        let repPeriod = 2.0
+        let totalReps = 5
+        let totalFrames = Int(Double(totalReps) * repPeriod * fps)
+
+        var increments = 0
+        var firstRepTimestamp: TimeInterval?
+        var seenPhases: Set<RepPhase> = []
+        var qualityScores: [Double] = []
+        var lastResult: PoseFrameResult?
+
+        for i in 0...totalFrames {
+            let t = Double(i) / fps
+            // Starts flexed at 80° (<= 95°), extends to 170° (>= 155°), returns to 80°.
+            let angle = 125.0 - 45.0 * cos(2.0 * .pi * t / repPeriod)
+            let result = evaluator.evaluate(frame: Self.makeSquatFrame(timestamp: t, kneeAngleDeg: angle))
+            if result.repIncremented {
+                increments += 1
+                if firstRepTimestamp == nil {
+                    firstRepTimestamp = t
+                }
+            }
+            seenPhases.insert(result.phase)
+            qualityScores.append(result.frameQualityScore)
+            lastResult = result
+        }
+
+        #expect(increments == totalReps)
+        #expect(lastResult?.repCount == totalReps)
+        // Rep 1 must complete on the very first cycle (~2.0s), not wait until Rep 2.
+        let firstRep = try #require(firstRepTimestamp)
+        #expect(firstRep <= repPeriod + 0.1)
+        #expect(seenPhases.contains(.neutral))
+        #expect(seenPhases.contains(.ascending))
+        #expect(seenPhases.contains(.bottom))
+        #expect(seenPhases.contains(.descending))
+        let avgQuality = qualityScores.reduce(0.0, +) / Double(qualityScores.count)
+        #expect(avgQuality >= 0.85)
+
+        // Shallow half-rep (80° -> 135° < 155° -> 80°) must count 0 reps.
+        evaluator.reset()
+        for i in 0...Int(2.0 * repPeriod * fps) {
+            let t = Double(i) / fps
+            let angle = 107.5 - 27.5 * cos(2.0 * .pi * t / repPeriod)
+            let res = evaluator.evaluate(frame: Self.makeSquatFrame(timestamp: t, kneeAngleDeg: angle))
+            #expect(!res.repIncremented)
+            #expect(res.repCount == 0)
+        }
+
+        // Rapid shake (< minRepDurationSec = 1.2s) rejected.
+        evaluator.reset()
+        for i in 0...Int(3.0 * 0.6 * 24.0) {
+            let t = Double(i) / 24.0
+            let angle = 125.0 - 45.0 * cos(2.0 * .pi * t / 0.6)
+            let res = evaluator.evaluate(frame: Self.makeSquatFrame(timestamp: t, kneeAngleDeg: angle))
+            #expect(!res.repIncremented)
+            #expect(res.repCount == 0)
+        }
+
+        // Hysteresis around downThreshold (95..104) stays .neutral; around upThreshold (146..160) stays .bottom.
+        evaluator.reset()
+        for (idx, deg) in [88.0, 100.0, 92.0, 104.0, 90.0].enumerated() {
+            let res = evaluator.evaluate(frame: Self.makeSquatFrame(timestamp: Double(idx) * 0.2, kneeAngleDeg: deg))
+            #expect(res.phase == .neutral)
+            #expect(res.repCount == 0)
+        }
+        _ = evaluator.evaluate(frame: Self.makeSquatFrame(timestamp: 1.2, kneeAngleDeg: 125.0))
+        for (idx, deg) in [160.0, 150.0, 158.0, 147.0, 162.0].enumerated() {
+            let res = evaluator.evaluate(frame: Self.makeSquatFrame(timestamp: 1.6 + Double(idx) * 0.2, kneeAngleDeg: deg))
+            #expect(res.phase == .bottom)
+            #expect(res.repCount == 0)
+        }
+        let finish = evaluator.evaluate(frame: Self.makeSquatFrame(timestamp: 2.8, kneeAngleDeg: 88.0))
+        #expect(finish.repCount == 1)
+        #expect(finish.repIncremented)
+
+        // JSON decoding defaults startsFlexed to false when omitted and preserves true when present.
+        let omittedJSON = """
+        {
+          "cameraView": "side",
+          "trackingMode": "isotonicRep",
+          "primaryTriplet": ["hip", "knee", "ankle"],
+          "sideSelection": "higherConfidence",
+          "upThresholdDeg": 160,
+          "downThresholdDeg": 95,
+          "hysteresisDeg": 10,
+          "minRepDurationSec": 1.2,
+          "maxRepDurationSec": 8.0,
+          "minJointConfidence": 0.55
+        }
+        """
+        let decodedDefault = try JSONDecoder().decode(VisionPoseSpec.self, from: Data(omittedJSON.utf8))
+        #expect(decodedDefault.startsFlexed == false)
+
+        let catalog = try CalisthenicsCatalog.loadBundled()
+        for id in ["standing_wy_reach_t1", "prone_snow_angels_t1", "hinged_y_raise_t2", "step_up_chair_t3", "quadruped_hip_ext_t2"] {
+            let spec = try #require(catalog.exercise(withID: id)?.visionSpec)
+            #expect(spec.startsFlexed == true, "\(id) should decode startsFlexed == true")
+        }
+    }
+
     @Test("Reset clears accumulated reps, hold seconds, and state cleanly")
     func resetClearsEvaluatorState() {
         var evaluator = PoseAngleEvaluator(spec: Self.squatSpec)

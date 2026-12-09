@@ -138,10 +138,11 @@ struct DirectionCMascotTests {
 
     // MARK: - Target-Range Bar Normalization Math
 
-    @Test("JointAngleTargetRange produces valid ranges across all 32 catalog exercises")
+    @Test("JointAngleTargetRange produces valid ranges across all catalog exercises")
     func targetRangeValidAcrossFullCatalog() throws {
         let catalog = try CalisthenicsCatalog.loadBundled()
-        #expect(catalog.exercises.count == 32)
+        #expect(!catalog.exercises.isEmpty)
+        #expect(Set(catalog.exercises.map(\.id)).count == catalog.exercises.count)
 
         for exercise in catalog.exercises {
             let range = JointAngleTargetRange.from(spec: exercise.visionSpec)

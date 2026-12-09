@@ -1571,6 +1571,1591 @@
           "Keep your shoulders over your wrists and your core braced throughout."
         ]
       }
+    },
+    {
+      "id": "tricep_wall_ext_t1",
+      "name": "Wall Triceps Press",
+      "pattern": "push",
+      "tier": 1,
+      "equipment": ["none"],
+      "quietApartmentSafe": true,
+      "requiresFloorMat": false,
+      "minWeeksTendonPrep": 0,
+      "regressionId": null,
+      "progressionId": "dip_bench_t2",
+      "isActiveRecovery": true,
+      "visionSpec": {
+        "cameraView": "side",
+        "trackingMode": "isotonicRep",
+        "primaryTriplet": ["shoulder", "elbow", "wrist"],
+        "sideSelection": "higherConfidence",
+        "upThresholdDeg": 160,
+        "downThresholdDeg": 95,
+        "hysteresisDeg": 10,
+        "minRepDurationSec": 1.2,
+        "maxRepDurationSec": 8.0,
+        "formChecks": [
+          {
+            "id": "plank_line",
+            "triplet": ["shoulder", "hip", "ankle"],
+            "minValidDeg": 155,
+            "maxValidDeg": 185,
+            "faultCue": "Keep your body in one straight line from heels to shoulders."
+          }
+        ],
+        "minJointConfidence": 0.55
+      },
+      "watchSpec": {
+        "expectedMET": 2.8,
+        "poseWeight": 0.75,
+        "watchWeight": 0.25,
+        "targetHRDeltaOverRestingBPM": 12,
+        "wristFlexionArtifactRisk": "medium",
+        "expectedWristAccelBand": "low_cyclic"
+      },
+      "coaching": {
+        "framingCue": "Stand side-on to the camera, facing a sturdy wall with your palms flat at chest height.",
+        "cues": [
+          "Keep your elbows shoulder-width apart and lower your forearms smoothly toward the wall.",
+          "Press through your palms to straighten your elbows under triceps control.",
+          "Keep your ribs tucked and avoid flaring your elbows out to the sides."
+        ]
+      }
+    },
+    {
+      "id": "pushup_box_t1",
+      "name": "Quadruped Box Push-Up",
+      "pattern": "push",
+      "tier": 1,
+      "equipment": ["none"],
+      "quietApartmentSafe": true,
+      "requiresFloorMat": true,
+      "minWeeksTendonPrep": 0,
+      "regressionId": null,
+      "progressionId": "pushup_knee_t2",
+      "isActiveRecovery": true,
+      "visionSpec": {
+        "cameraView": "side",
+        "trackingMode": "isotonicRep",
+        "primaryTriplet": ["shoulder", "elbow", "wrist"],
+        "sideSelection": "higherConfidence",
+        "upThresholdDeg": 160,
+        "downThresholdDeg": 95,
+        "hysteresisDeg": 10,
+        "minRepDurationSec": 1.2,
+        "maxRepDurationSec": 8.0,
+        "formChecks": [
+          {
+            "id": "tabletop_hip",
+            "triplet": ["shoulder", "hip", "knee"],
+            "minValidDeg": 50,
+            "maxValidDeg": 125,
+            "faultCue": "Keep your hips stacked over your knees in a steady tabletop."
+          }
+        ],
+        "minJointConfidence": 0.55
+      },
+      "watchSpec": {
+        "expectedMET": 3.0,
+        "poseWeight": 0.75,
+        "watchWeight": 0.25,
+        "targetHRDeltaOverRestingBPM": 13,
+        "wristFlexionArtifactRisk": "high",
+        "expectedWristAccelBand": "low_cyclic"
+      },
+      "coaching": {
+        "framingCue": "Set up side-on to the camera on your hands and knees on a mat.",
+        "cues": [
+          "Stack your hips above your knees and plant your palms slightly ahead of your shoulders.",
+          "Lower your chest toward the mat with elbows angled back at 45 degrees.",
+          "Press smoothly back to straight arms while keeping your core lightly braced."
+        ]
+      }
+    },
+    {
+      "id": "pushup_knee_t2",
+      "name": "Knee Push-Up",
+      "pattern": "push",
+      "tier": 2,
+      "equipment": ["none"],
+      "quietApartmentSafe": true,
+      "requiresFloorMat": true,
+      "minWeeksTendonPrep": 1,
+      "regressionId": "pushup_box_t1",
+      "progressionId": "pushup_standard_t3",
+      "isActiveRecovery": false,
+      "visionSpec": {
+        "cameraView": "side",
+        "trackingMode": "isotonicRep",
+        "primaryTriplet": ["shoulder", "elbow", "wrist"],
+        "sideSelection": "higherConfidence",
+        "upThresholdDeg": 160,
+        "downThresholdDeg": 90,
+        "hysteresisDeg": 12,
+        "minRepDurationSec": 1.2,
+        "maxRepDurationSec": 8.0,
+        "formChecks": [
+          {
+            "id": "knee_plank",
+            "triplet": ["shoulder", "hip", "knee"],
+            "minValidDeg": 155,
+            "maxValidDeg": 185,
+            "faultCue": "Keep a straight line from your knees to your shoulders without sagging."
+          }
+        ],
+        "minJointConfidence": 0.55
+      },
+      "watchSpec": {
+        "expectedMET": 4.0,
+        "poseWeight": 0.70,
+        "watchWeight": 0.30,
+        "targetHRDeltaOverRestingBPM": 20,
+        "wristFlexionArtifactRisk": "high",
+        "expectedWristAccelBand": "low_cyclic"
+      },
+      "coaching": {
+        "framingCue": "Set up side-on to the camera on a mat in a straight-line knee plank.",
+        "cues": [
+          "Squeeze your glutes so your hips move together with your chest.",
+          "Lower smoothly until your elbows reach 90 degrees, angled at 45 degrees.",
+          "Press back to straight arms without shrugging your shoulders."
+        ]
+      }
+    },
+    {
+      "id": "dip_bench_t2",
+      "name": "Chair Bench Dip",
+      "pattern": "push",
+      "tier": 2,
+      "equipment": ["none"],
+      "quietApartmentSafe": true,
+      "requiresFloorMat": false,
+      "minWeeksTendonPrep": 1,
+      "regressionId": "tricep_wall_ext_t1",
+      "progressionId": "dip_bench_straight_t3",
+      "isActiveRecovery": false,
+      "visionSpec": {
+        "cameraView": "side",
+        "trackingMode": "isotonicRep",
+        "primaryTriplet": ["shoulder", "elbow", "wrist"],
+        "sideSelection": "higherConfidence",
+        "upThresholdDeg": 160,
+        "downThresholdDeg": 95,
+        "hysteresisDeg": 12,
+        "minRepDurationSec": 1.3,
+        "maxRepDurationSec": 8.0,
+        "formChecks": [
+          {
+            "id": "bent_knee",
+            "triplet": ["hip", "knee", "ankle"],
+            "minValidDeg": 60,
+            "maxValidDeg": 130,
+            "faultCue": "Keep your feet flat and knees bent near 90 degrees for steady support."
+          }
+        ],
+        "minJointConfidence": 0.55
+      },
+      "watchSpec": {
+        "expectedMET": 4.2,
+        "poseWeight": 0.70,
+        "watchWeight": 0.30,
+        "targetHRDeltaOverRestingBPM": 20,
+        "wristFlexionArtifactRisk": "high",
+        "expectedWristAccelBand": "low_cyclic"
+      },
+      "coaching": {
+        "framingCue": "Place your hands on the edge of a sturdy non-rolling chair, side-on to the camera.",
+        "cues": [
+          "Walk your feet forward with knees bent and slide your hips just clear of the seat.",
+          "Lower straight down until your elbows bend to 90 degrees, shoulders down away from your ears.",
+          "Press firmly through your palms to full elbow lockout."
+        ]
+      }
+    },
+    {
+      "id": "dip_bench_straight_t3",
+      "name": "Straight-Leg Bench Dip",
+      "pattern": "push",
+      "tier": 3,
+      "equipment": ["none"],
+      "quietApartmentSafe": true,
+      "requiresFloorMat": false,
+      "minWeeksTendonPrep": 3,
+      "regressionId": "dip_bench_t2",
+      "progressionId": "dip_parallette_t4",
+      "isActiveRecovery": false,
+      "visionSpec": {
+        "cameraView": "side",
+        "trackingMode": "isotonicRep",
+        "primaryTriplet": ["shoulder", "elbow", "wrist"],
+        "sideSelection": "higherConfidence",
+        "upThresholdDeg": 160,
+        "downThresholdDeg": 90,
+        "hysteresisDeg": 12,
+        "minRepDurationSec": 1.4,
+        "maxRepDurationSec": 8.5,
+        "formChecks": [
+          {
+            "id": "straight_legs",
+            "triplet": ["hip", "knee", "ankle"],
+            "minValidDeg": 150,
+            "maxValidDeg": 185,
+            "faultCue": "Keep your legs extended long in front of you on your heels."
+          }
+        ],
+        "minJointConfidence": 0.55
+      },
+      "watchSpec": {
+        "expectedMET": 5.0,
+        "poseWeight": 0.70,
+        "watchWeight": 0.30,
+        "targetHRDeltaOverRestingBPM": 26,
+        "wristFlexionArtifactRisk": "high",
+        "expectedWristAccelBand": "low_cyclic"
+      },
+      "coaching": {
+        "framingCue": "Set up side-on to the camera with your hands on a sturdy non-rolling chair and legs straight.",
+        "cues": [
+          "Rest your heels on the floor with your hips skimming close to the seat edge.",
+          "Lower under two-second control until your elbows reach 90 degrees.",
+          "Press up strongly without letting your shoulders roll forward."
+        ]
+      }
+    },
+    {
+      "id": "standing_wy_reach_t1",
+      "name": "Standing Overhead W-Y Reach",
+      "pattern": "pull",
+      "tier": 1,
+      "equipment": ["none"],
+      "quietApartmentSafe": true,
+      "requiresFloorMat": false,
+      "minWeeksTendonPrep": 0,
+      "regressionId": null,
+      "progressionId": "hinged_y_raise_t2",
+      "isActiveRecovery": true,
+      "visionSpec": {
+        "cameraView": "front",
+        "trackingMode": "isotonicRep",
+        "primaryTriplet": ["hip", "shoulder", "wrist"],
+        "sideSelection": "bilateralAverage",
+        "upThresholdDeg": 140,
+        "downThresholdDeg": 75,
+        "hysteresisDeg": 10,
+        "minRepDurationSec": 1.6,
+        "maxRepDurationSec": 8.5,
+        "formChecks": [
+          {
+            "id": "upright_torso",
+            "triplet": ["shoulder", "hip", "ankle"],
+            "minValidDeg": 160,
+            "maxValidDeg": 185,
+            "faultCue": "Stand tall with your ribs stacked over your hips."
+          }
+        ],
+        "minJointConfidence": 0.55,
+        "startsFlexed": true
+      },
+      "watchSpec": {
+        "expectedMET": 2.4,
+        "poseWeight": 0.80,
+        "watchWeight": 0.20,
+        "targetHRDeltaOverRestingBPM": 9,
+        "wristFlexionArtifactRisk": "low",
+        "expectedWristAccelBand": "low_cyclic"
+      },
+      "coaching": {
+        "framingCue": "Stand facing the camera with full room to reach both arms overhead into a Y.",
+        "cues": [
+          "Start with your elbows tucked in a wide W beside your ribs, squeezing your shoulder blades back.",
+          "Extend both arms smoothly overhead into a tall Y without shrugging your neck.",
+          "Pull your elbows slowly back down into the W and pause for a gentle squeeze."
+        ]
+      }
+    },
+    {
+      "id": "prone_snow_angels_t1",
+      "name": "Prone Floor Snow Angels",
+      "pattern": "pull",
+      "tier": 1,
+      "equipment": ["none"],
+      "quietApartmentSafe": true,
+      "requiresFloorMat": true,
+      "minWeeksTendonPrep": 0,
+      "regressionId": null,
+      "progressionId": "prone_lat_pull_t2",
+      "isActiveRecovery": true,
+      "visionSpec": {
+        "cameraView": "front",
+        "trackingMode": "isotonicRep",
+        "primaryTriplet": ["hip", "shoulder", "wrist"],
+        "sideSelection": "bilateralAverage",
+        "upThresholdDeg": 135,
+        "downThresholdDeg": 45,
+        "hysteresisDeg": 12,
+        "minRepDurationSec": 2.0,
+        "maxRepDurationSec": 10.0,
+        "formChecks": [
+          {
+            "id": "long_arms",
+            "triplet": ["shoulder", "elbow", "wrist"],
+            "minValidDeg": 135,
+            "maxValidDeg": 185,
+            "faultCue": "Keep your arms long and straight as you sweep from hips to overhead."
+          }
+        ],
+        "minJointConfidence": 0.55,
+        "startsFlexed": true
+      },
+      "watchSpec": {
+        "expectedMET": 2.6,
+        "poseWeight": 0.80,
+        "watchWeight": 0.20,
+        "targetHRDeltaOverRestingBPM": 10,
+        "wristFlexionArtifactRisk": "low",
+        "expectedWristAccelBand": "low_cyclic"
+      },
+      "coaching": {
+        "framingCue": "Lie face down on a mat facing the camera, with your full arm arc in view.",
+        "cues": [
+          "Start with straight arms hovering gently beside your hips and your gaze down at the mat.",
+          "Sweep both arms wide overhead in a smooth arc until your hands meet in front.",
+          "Return slowly back to your hips while drawing your shoulder blades down."
+        ]
+      }
+    },
+    {
+      "id": "hinged_y_raise_t2",
+      "name": "Bent-Over Y-Raise",
+      "pattern": "pull",
+      "tier": 2,
+      "equipment": ["none"],
+      "quietApartmentSafe": true,
+      "requiresFloorMat": false,
+      "minWeeksTendonPrep": 1,
+      "regressionId": "standing_wy_reach_t1",
+      "progressionId": "doorway_row_incline_t3",
+      "isActiveRecovery": true,
+      "visionSpec": {
+        "cameraView": "side",
+        "trackingMode": "isotonicRep",
+        "primaryTriplet": ["hip", "shoulder", "wrist"],
+        "sideSelection": "higherConfidence",
+        "upThresholdDeg": 145,
+        "downThresholdDeg": 75,
+        "hysteresisDeg": 12,
+        "minRepDurationSec": 1.6,
+        "maxRepDurationSec": 8.5,
+        "formChecks": [
+          {
+            "id": "hinged_torso",
+            "triplet": ["shoulder", "hip", "knee"],
+            "minValidDeg": 105,
+            "maxValidDeg": 155,
+            "faultCue": "Hold your hip hinge steady without standing upright as you lift."
+          }
+        ],
+        "minJointConfidence": 0.55,
+        "startsFlexed": true
+      },
+      "watchSpec": {
+        "expectedMET": 3.0,
+        "poseWeight": 0.75,
+        "watchWeight": 0.25,
+        "targetHRDeltaOverRestingBPM": 12,
+        "wristFlexionArtifactRisk": "low",
+        "expectedWristAccelBand": "low_cyclic"
+      },
+      "coaching": {
+        "framingCue": "Stand side-on to the camera with a light hip hinge and your arms hanging down.",
+        "cues": [
+          "Keep a long, neutral spine with your knees softly unlocked.",
+          "Raise both straight arms forward and up into a Y, thumbs pointing toward the ceiling.",
+          "Pause briefly in line with your ears, then lower smoothly back to vertical."
+        ]
+      }
+    },
+    {
+      "id": "prone_lat_pull_t2",
+      "name": "Prone Floor Lat Pull",
+      "pattern": "pull",
+      "tier": 2,
+      "equipment": ["none"],
+      "quietApartmentSafe": true,
+      "requiresFloorMat": true,
+      "minWeeksTendonPrep": 1,
+      "regressionId": "prone_snow_angels_t1",
+      "progressionId": "prone_ytw_t3",
+      "isActiveRecovery": false,
+      "visionSpec": {
+        "cameraView": "front",
+        "trackingMode": "isotonicRep",
+        "primaryTriplet": ["shoulder", "elbow", "wrist"],
+        "sideSelection": "bilateralAverage",
+        "upThresholdDeg": 150,
+        "downThresholdDeg": 90,
+        "hysteresisDeg": 12,
+        "minRepDurationSec": 1.8,
+        "maxRepDurationSec": 9.0,
+        "formChecks": [
+          {
+            "id": "arm_path",
+            "triplet": ["hip", "shoulder", "elbow"],
+            "minValidDeg": 45,
+            "maxValidDeg": 175,
+            "faultCue": "Keep your elbows skimming cleanly in line with your torso."
+          }
+        ],
+        "minJointConfidence": 0.55
+      },
+      "watchSpec": {
+        "expectedMET": 3.2,
+        "poseWeight": 0.75,
+        "watchWeight": 0.25,
+        "targetHRDeltaOverRestingBPM": 14,
+        "wristFlexionArtifactRisk": "low",
+        "expectedWristAccelBand": "low_cyclic"
+      },
+      "coaching": {
+        "framingCue": "Lie face down on a mat facing the camera, arms extended straight overhead.",
+        "cues": [
+          "Hover your chest and forearms slightly off the mat while keeping your gaze down.",
+          "Drive both elbows back toward your ribs into a tight W and squeeze your lats.",
+          "Reach smoothly back overhead to straight arms without dropping your hands to the floor."
+        ]
+      }
+    },
+    {
+      "id": "doorway_row_incline_t3",
+      "name": "Incline Doorway Row",
+      "pattern": "pull",
+      "tier": 3,
+      "equipment": ["none"],
+      "quietApartmentSafe": true,
+      "requiresFloorMat": false,
+      "minWeeksTendonPrep": 3,
+      "regressionId": "scapular_retractions_t2",
+      "progressionId": "doorway_towel_row_t4",
+      "isActiveRecovery": false,
+      "visionSpec": {
+        "cameraView": "side",
+        "trackingMode": "isotonicRep",
+        "primaryTriplet": ["shoulder", "elbow", "wrist"],
+        "sideSelection": "higherConfidence",
+        "upThresholdDeg": 155,
+        "downThresholdDeg": 95,
+        "hysteresisDeg": 12,
+        "minRepDurationSec": 1.5,
+        "maxRepDurationSec": 8.5,
+        "formChecks": [
+          {
+            "id": "body_line",
+            "triplet": ["shoulder", "hip", "ankle"],
+            "minValidDeg": 155,
+            "maxValidDeg": 185,
+            "faultCue": "Keep your body straight from ankles to shoulders as you pull."
+          }
+        ],
+        "minJointConfidence": 0.55
+      },
+      "watchSpec": {
+        "expectedMET": 4.0,
+        "poseWeight": 0.70,
+        "watchWeight": 0.30,
+        "targetHRDeltaOverRestingBPM": 19,
+        "wristFlexionArtifactRisk": "medium",
+        "expectedWristAccelBand": "low_cyclic"
+      },
+      "coaching": {
+        "framingCue": "Stand side-on to the camera, gripping the sturdy edges of a solid doorway frame.",
+        "cues": [
+          "Walk your feet slightly forward and lean back onto your heels with straight arms.",
+          "Pull your chest smoothly toward the doorway while squeezing your shoulder blades together.",
+          "Lower back to straight arms under control without letting your hips drop."
+        ]
+      }
+    },
+    {
+      "id": "squat_sumo_t1",
+      "name": "Wide Sumo Squat",
+      "pattern": "squat",
+      "tier": 1,
+      "equipment": ["none"],
+      "quietApartmentSafe": true,
+      "requiresFloorMat": false,
+      "minWeeksTendonPrep": 0,
+      "regressionId": null,
+      "progressionId": "squat_bodyweight_t2",
+      "isActiveRecovery": true,
+      "visionSpec": {
+        "cameraView": "side",
+        "trackingMode": "isotonicRep",
+        "primaryTriplet": ["hip", "knee", "ankle"],
+        "sideSelection": "higherConfidence",
+        "upThresholdDeg": 165,
+        "downThresholdDeg": 105,
+        "hysteresisDeg": 10,
+        "minRepDurationSec": 1.4,
+        "maxRepDurationSec": 8.5,
+        "formChecks": [
+          {
+            "id": "tall_torso",
+            "triplet": ["shoulder", "hip", "knee"],
+            "minValidDeg": 60,
+            "maxValidDeg": 185,
+            "faultCue": "Keep your chest proud and drop straight down between your knees."
+          }
+        ],
+        "minJointConfidence": 0.55
+      },
+      "watchSpec": {
+        "expectedMET": 3.4,
+        "poseWeight": 0.70,
+        "watchWeight": 0.30,
+        "targetHRDeltaOverRestingBPM": 16,
+        "wristFlexionArtifactRisk": "low",
+        "expectedWristAccelBand": "low_cyclic"
+      },
+      "coaching": {
+        "framingCue": "Stand side-on to the camera in a wide stance with toes turned out comfortably.",
+        "cues": [
+          "Lower your hips smoothly while pressing both knees outward in line with your toes.",
+          "Keep your torso tall and your heels planted firmly on the floor.",
+          "Drive through your feet to stand upright and squeeze your glutes gently at the top."
+        ]
+      }
+    },
+    {
+      "id": "squat_hold_t1",
+      "name": "Athletic Half-Squat Hold",
+      "pattern": "squat",
+      "tier": 1,
+      "equipment": ["none"],
+      "quietApartmentSafe": true,
+      "requiresFloorMat": false,
+      "minWeeksTendonPrep": 0,
+      "regressionId": null,
+      "progressionId": "wall_sit_t2",
+      "isActiveRecovery": true,
+      "visionSpec": {
+        "cameraView": "side",
+        "trackingMode": "isometricHold",
+        "primaryTriplet": ["hip", "knee", "ankle"],
+        "sideSelection": "higherConfidence",
+        "holdMinValidDeg": 105,
+        "holdMaxValidDeg": 145,
+        "formChecks": [
+          {
+            "id": "chest_proud",
+            "triplet": ["shoulder", "hip", "knee"],
+            "minValidDeg": 60,
+            "maxValidDeg": 155,
+            "faultCue": "Keep your chest lifted and sit your hips back into the hold."
+          }
+        ],
+        "minJointConfidence": 0.55
+      },
+      "watchSpec": {
+        "expectedMET": 3.2,
+        "poseWeight": 0.85,
+        "watchWeight": 0.15,
+        "targetHRDeltaOverRestingBPM": 14,
+        "wristFlexionArtifactRisk": "low",
+        "expectedWristAccelBand": "minimal"
+      },
+      "coaching": {
+        "framingCue": "Stand side-on to the camera so your shoulders, hips, knees, and ankles stay in view.",
+        "cues": [
+          "Sit back into a comfortable half-squat with weight balanced across your whole foot.",
+          "Keep your knees steady over your toes and your chest open.",
+          "Breathe steadily through your nose while holding the angle locked in."
+        ]
+      }
+    },
+    {
+      "id": "wall_sit_t2",
+      "name": "Wall Sit",
+      "pattern": "squat",
+      "tier": 2,
+      "equipment": ["none"],
+      "quietApartmentSafe": true,
+      "requiresFloorMat": false,
+      "minWeeksTendonPrep": 1,
+      "regressionId": "squat_hold_t1",
+      "progressionId": "squat_split_t3",
+      "isActiveRecovery": false,
+      "visionSpec": {
+        "cameraView": "side",
+        "trackingMode": "isometricHold",
+        "primaryTriplet": ["hip", "knee", "ankle"],
+        "sideSelection": "higherConfidence",
+        "holdMinValidDeg": 80,
+        "holdMaxValidDeg": 115,
+        "formChecks": [
+          {
+            "id": "back_vertical",
+            "triplet": ["shoulder", "hip", "knee"],
+            "minValidDeg": 75,
+            "maxValidDeg": 120,
+            "faultCue": "Press your back flat into the wall and keep your thighs parallel to the floor."
+          }
+        ],
+        "minJointConfidence": 0.55
+      },
+      "watchSpec": {
+        "expectedMET": 3.8,
+        "poseWeight": 0.85,
+        "watchWeight": 0.15,
+        "targetHRDeltaOverRestingBPM": 18,
+        "wristFlexionArtifactRisk": "low",
+        "expectedWristAccelBand": "minimal"
+      },
+      "coaching": {
+        "framingCue": "Sit against a sturdy flat wall, side-on to the camera, with your legs fully in view.",
+        "cues": [
+          "Slide down until your knees bend near 90 degrees directly above your ankles.",
+          "Rest your hands lightly off your thighs and press your upper back into the wall.",
+          "Hold steady with calm breathing. The timer pauses if you stand up."
+        ]
+      }
+    },
+    {
+      "id": "step_up_chair_t3",
+      "name": "Chair Step-Up",
+      "pattern": "squat",
+      "tier": 3,
+      "equipment": ["none"],
+      "quietApartmentSafe": true,
+      "requiresFloorMat": false,
+      "minWeeksTendonPrep": 3,
+      "regressionId": "squat_bodyweight_t2",
+      "progressionId": "squat_bulgarian_t4",
+      "isActiveRecovery": false,
+      "visionSpec": {
+        "cameraView": "side",
+        "trackingMode": "isotonicRep",
+        "primaryTriplet": ["hip", "knee", "ankle"],
+        "sideSelection": "higherConfidence",
+        "upThresholdDeg": 160,
+        "downThresholdDeg": 100,
+        "hysteresisDeg": 12,
+        "minRepDurationSec": 1.5,
+        "maxRepDurationSec": 8.5,
+        "formChecks": [
+          {
+            "id": "tall_drive",
+            "triplet": ["shoulder", "hip", "knee"],
+            "minValidDeg": 70,
+            "maxValidDeg": 185,
+            "faultCue": "Stay tall through your chest as you drive up onto the step."
+          }
+        ],
+        "minJointConfidence": 0.55,
+        "startsFlexed": true
+      },
+      "watchSpec": {
+        "expectedMET": 5.2,
+        "poseWeight": 0.65,
+        "watchWeight": 0.35,
+        "targetHRDeltaOverRestingBPM": 28,
+        "wristFlexionArtifactRisk": "low",
+        "expectedWristAccelBand": "moderate_cyclic"
+      },
+      "coaching": {
+        "framingCue": "Stand side-on to the camera facing a sturdy non-rolling chair or step, lead foot planted on top.",
+        "cues": [
+          "Keep your camera-facing foot planted flat on the sturdy non-rolling chair or step.",
+          "Drive straight up through the lead heel until your knee locks out cleanly.",
+          "Lower your trailing foot silently back to the floor, and turn to switch legs halfway."
+        ]
+      }
+    },
+    {
+      "id": "squat_skater_t4",
+      "name": "Skater Squat",
+      "pattern": "squat",
+      "tier": 4,
+      "equipment": ["none"],
+      "quietApartmentSafe": true,
+      "requiresFloorMat": false,
+      "minWeeksTendonPrep": 6,
+      "regressionId": "squat_bulgarian_t4",
+      "progressionId": null,
+      "isActiveRecovery": false,
+      "visionSpec": {
+        "cameraView": "side",
+        "trackingMode": "isotonicRep",
+        "primaryTriplet": ["hip", "knee", "ankle"],
+        "sideSelection": "higherConfidence",
+        "upThresholdDeg": 160,
+        "downThresholdDeg": 90,
+        "hysteresisDeg": 12,
+        "minRepDurationSec": 1.6,
+        "maxRepDurationSec": 9.5,
+        "formChecks": [
+          {
+            "id": "balanced_hinge",
+            "triplet": ["shoulder", "hip", "knee"],
+            "minValidDeg": 60,
+            "maxValidDeg": 185,
+            "faultCue": "Counterbalance with your arms forward without folding your chest onto your thigh."
+          }
+        ],
+        "minJointConfidence": 0.55
+      },
+      "watchSpec": {
+        "expectedMET": 6.2,
+        "poseWeight": 0.60,
+        "watchWeight": 0.40,
+        "targetHRDeltaOverRestingBPM": 34,
+        "wristFlexionArtifactRisk": "low",
+        "expectedWristAccelBand": "low_cyclic"
+      },
+      "coaching": {
+        "framingCue": "Stand side-on to the camera with your working stance leg closest to the camera.",
+        "cues": [
+          "Hover your back foot behind you and reach both hands forward for counterbalance.",
+          "Lower under full control until your back knee hovers just above the floor.",
+          "Drive through your planted mid-foot to stand tall, and switch sides halfway."
+        ]
+      }
+    },
+    {
+      "id": "glute_bridge_hold_t1",
+      "name": "Glute Bridge Hold",
+      "pattern": "hinge",
+      "tier": 1,
+      "equipment": ["none"],
+      "quietApartmentSafe": true,
+      "requiresFloorMat": true,
+      "minWeeksTendonPrep": 0,
+      "regressionId": null,
+      "progressionId": "glute_bridge_t2",
+      "isActiveRecovery": true,
+      "visionSpec": {
+        "cameraView": "side",
+        "trackingMode": "isometricHold",
+        "primaryTriplet": ["shoulder", "hip", "knee"],
+        "sideSelection": "higherConfidence",
+        "holdMinValidDeg": 155,
+        "holdMaxValidDeg": 185,
+        "formChecks": [
+          {
+            "id": "shin_vertical",
+            "triplet": ["hip", "knee", "ankle"],
+            "minValidDeg": 60,
+            "maxValidDeg": 125,
+            "faultCue": "Keep your feet planted beneath your knees with shins roughly vertical."
+          }
+        ],
+        "minJointConfidence": 0.55
+      },
+      "watchSpec": {
+        "expectedMET": 2.8,
+        "poseWeight": 0.85,
+        "watchWeight": 0.15,
+        "targetHRDeltaOverRestingBPM": 11,
+        "wristFlexionArtifactRisk": "low",
+        "expectedWristAccelBand": "minimal"
+      },
+      "coaching": {
+        "framingCue": "Lie on your back on a mat, side-on to the camera, knees bent and feet flat.",
+        "cues": [
+          "Drive through your heels to lift your hips into a straight line from shoulders to knees.",
+          "Squeeze your glutes gently and keep your ribs tucked rather than arching your back.",
+          "Hold your hips steady with smooth breathing until the bell."
+        ]
+      }
+    },
+    {
+      "id": "good_morning_t1",
+      "name": "Bodyweight Good Morning",
+      "pattern": "hinge",
+      "tier": 1,
+      "equipment": ["none"],
+      "quietApartmentSafe": true,
+      "requiresFloorMat": false,
+      "minWeeksTendonPrep": 0,
+      "regressionId": null,
+      "progressionId": "hinge_kickstand_t2",
+      "isActiveRecovery": true,
+      "visionSpec": {
+        "cameraView": "side",
+        "trackingMode": "isotonicRep",
+        "primaryTriplet": ["shoulder", "hip", "knee"],
+        "sideSelection": "higherConfidence",
+        "upThresholdDeg": 165,
+        "downThresholdDeg": 110,
+        "hysteresisDeg": 10,
+        "minRepDurationSec": 1.5,
+        "maxRepDurationSec": 8.5,
+        "formChecks": [
+          {
+            "id": "soft_knee",
+            "triplet": ["hip", "knee", "ankle"],
+            "minValidDeg": 145,
+            "maxValidDeg": 185,
+            "faultCue": "Keep a soft bend in your knees instead of squatting down."
+          },
+          {
+            "id": "hands_by_ears",
+            "triplet": ["shoulder", "elbow", "wrist"],
+            "minValidDeg": 35,
+            "maxValidDeg": 105,
+            "faultCue": "Keep your fingertips resting lightly by your ears with elbows wide."
+          }
+        ],
+        "minJointConfidence": 0.55
+      },
+      "watchSpec": {
+        "expectedMET": 2.9,
+        "poseWeight": 0.75,
+        "watchWeight": 0.25,
+        "targetHRDeltaOverRestingBPM": 12,
+        "wristFlexionArtifactRisk": "low",
+        "expectedWristAccelBand": "minimal"
+      },
+      "coaching": {
+        "framingCue": "Stand side-on to the camera with fingertips resting lightly beside your ears.",
+        "cues": [
+          "Unlock your knees slightly and push your hips straight back behind your heels.",
+          "Keep your elbows wide and your spine long until you feel a clean hamstring stretch.",
+          "Drive your hips forward to stand tall without pulling on your neck."
+        ]
+      }
+    },
+    {
+      "id": "hinge_kickstand_t2",
+      "name": "Kickstand Hip Hinge",
+      "pattern": "hinge",
+      "tier": 2,
+      "equipment": ["none"],
+      "quietApartmentSafe": true,
+      "requiresFloorMat": false,
+      "minWeeksTendonPrep": 1,
+      "regressionId": "good_morning_t1",
+      "progressionId": "hinge_single_leg_reach_t3",
+      "isActiveRecovery": false,
+      "visionSpec": {
+        "cameraView": "side",
+        "trackingMode": "isotonicRep",
+        "primaryTriplet": ["shoulder", "hip", "knee"],
+        "sideSelection": "higherConfidence",
+        "upThresholdDeg": 165,
+        "downThresholdDeg": 105,
+        "hysteresisDeg": 10,
+        "minRepDurationSec": 1.5,
+        "maxRepDurationSec": 8.5,
+        "formChecks": [
+          {
+            "id": "soft_lead_knee",
+            "triplet": ["hip", "knee", "ankle"],
+            "minValidDeg": 140,
+            "maxValidDeg": 185,
+            "faultCue": "Keep a gentle bend in your front knee as you hinge back."
+          }
+        ],
+        "minJointConfidence": 0.55
+      },
+      "watchSpec": {
+        "expectedMET": 3.6,
+        "poseWeight": 0.75,
+        "watchWeight": 0.25,
+        "targetHRDeltaOverRestingBPM": 16,
+        "wristFlexionArtifactRisk": "low",
+        "expectedWristAccelBand": "low_cyclic"
+      },
+      "coaching": {
+        "framingCue": "Stand side-on to the camera with your front working leg closest to the camera and back toes lightly resting behind.",
+        "cues": [
+          "Keep most of your weight over the front foot while your back toes act only as a kickstand.",
+          "Push your hips straight back with a long spine until you feel deep hamstring tension.",
+          "Drive through the front heel to stand tall, and turn to switch legs halfway."
+        ]
+      }
+    },
+    {
+      "id": "quadruped_hip_ext_t2",
+      "name": "Quadruped Donkey Kick",
+      "pattern": "hinge",
+      "tier": 2,
+      "equipment": ["none"],
+      "quietApartmentSafe": true,
+      "requiresFloorMat": true,
+      "minWeeksTendonPrep": 1,
+      "regressionId": "glute_bridge_hold_t1",
+      "progressionId": "glute_bridge_march_t3",
+      "isActiveRecovery": true,
+      "visionSpec": {
+        "cameraView": "side",
+        "trackingMode": "isotonicRep",
+        "primaryTriplet": ["shoulder", "hip", "knee"],
+        "sideSelection": "higherConfidence",
+        "upThresholdDeg": 155,
+        "downThresholdDeg": 100,
+        "hysteresisDeg": 10,
+        "minRepDurationSec": 1.4,
+        "maxRepDurationSec": 8.0,
+        "formChecks": [
+          {
+            "id": "bent_knee",
+            "triplet": ["hip", "knee", "ankle"],
+            "minValidDeg": 65,
+            "maxValidDeg": 125,
+            "faultCue": "Keep your working knee bent near 90 degrees as you press your heel up."
+          }
+        ],
+        "minJointConfidence": 0.55,
+        "startsFlexed": true
+      },
+      "watchSpec": {
+        "expectedMET": 3.4,
+        "poseWeight": 0.75,
+        "watchWeight": 0.25,
+        "targetHRDeltaOverRestingBPM": 15,
+        "wristFlexionArtifactRisk": "medium",
+        "expectedWristAccelBand": "minimal"
+      },
+      "coaching": {
+        "framingCue": "Set up side-on to the camera on your hands and knees on a mat, working leg closest to the camera.",
+        "cues": [
+          "Brace your core so your lower back stays calm and level throughout every rep.",
+          "Drive your camera-side heel up toward the ceiling while keeping the knee bent at 90 degrees.",
+          "Lower smoothly back beneath your hip, and turn to switch sides halfway."
+        ]
+      }
+    },
+    {
+      "id": "hinge_single_leg_reach_t3",
+      "name": "Supported Single-Leg RDL",
+      "pattern": "hinge",
+      "tier": 3,
+      "equipment": ["none"],
+      "quietApartmentSafe": true,
+      "requiresFloorMat": false,
+      "minWeeksTendonPrep": 3,
+      "regressionId": "hinge_kickstand_t2",
+      "progressionId": "rdl_single_leg_t4",
+      "isActiveRecovery": false,
+      "visionSpec": {
+        "cameraView": "side",
+        "trackingMode": "isotonicRep",
+        "primaryTriplet": ["shoulder", "hip", "knee"],
+        "sideSelection": "higherConfidence",
+        "upThresholdDeg": 165,
+        "downThresholdDeg": 105,
+        "hysteresisDeg": 12,
+        "minRepDurationSec": 1.8,
+        "maxRepDurationSec": 9.0,
+        "formChecks": [
+          {
+            "id": "soft_stance_knee",
+            "triplet": ["hip", "knee", "ankle"],
+            "minValidDeg": 140,
+            "maxValidDeg": 185,
+            "faultCue": "Keep a soft, steady bend in your standing knee as you hinge."
+          }
+        ],
+        "minJointConfidence": 0.55
+      },
+      "watchSpec": {
+        "expectedMET": 4.2,
+        "poseWeight": 0.70,
+        "watchWeight": 0.30,
+        "targetHRDeltaOverRestingBPM": 20,
+        "wristFlexionArtifactRisk": "low",
+        "expectedWristAccelBand": "low_cyclic"
+      },
+      "coaching": {
+        "framingCue": "Stand side-on with your standing leg closest to the camera, resting your far fingertips lightly on a wall or chair.",
+        "cues": [
+          "Keep your standing leg closest to the camera and reach your back heel straight behind you.",
+          "Hinge smoothly at the hip while keeping your hips square to the floor.",
+          "Drive through your standing heel to rise tall, and turn 180 degrees to switch legs halfway."
+        ]
+      }
+    },
+    {
+      "id": "rdl_single_leg_t4",
+      "name": "Single-Leg Romanian Deadlift",
+      "pattern": "hinge",
+      "tier": 4,
+      "equipment": ["none"],
+      "quietApartmentSafe": true,
+      "requiresFloorMat": false,
+      "minWeeksTendonPrep": 6,
+      "regressionId": "hinge_single_leg_reach_t3",
+      "progressionId": null,
+      "isActiveRecovery": false,
+      "visionSpec": {
+        "cameraView": "side",
+        "trackingMode": "isotonicRep",
+        "primaryTriplet": ["shoulder", "hip", "knee"],
+        "sideSelection": "higherConfidence",
+        "upThresholdDeg": 165,
+        "downThresholdDeg": 95,
+        "hysteresisDeg": 12,
+        "minRepDurationSec": 1.8,
+        "maxRepDurationSec": 9.5,
+        "formChecks": [
+          {
+            "id": "soft_stance_knee",
+            "triplet": ["hip", "knee", "ankle"],
+            "minValidDeg": 140,
+            "maxValidDeg": 185,
+            "faultCue": "Keep a slight, controlled bend in your standing knee throughout the hinge."
+          }
+        ],
+        "minJointConfidence": 0.55
+      },
+      "watchSpec": {
+        "expectedMET": 5.0,
+        "poseWeight": 0.65,
+        "watchWeight": 0.35,
+        "targetHRDeltaOverRestingBPM": 26,
+        "wristFlexionArtifactRisk": "low",
+        "expectedWristAccelBand": "low_cyclic"
+      },
+      "coaching": {
+        "framingCue": "Stand side-on with your standing leg closest to the camera and open space behind you.",
+        "cues": [
+          "Balance on the standing leg closest to the camera and hinge into a level T.",
+          "Keep your torso and lifted back leg moving as one crisp line without opening your hip.",
+          "Squeeze your standing glute to return upright, and turn 180 degrees to switch legs halfway."
+        ]
+      }
+    },
+    {
+      "id": "standing_overhead_knee_raise_t1",
+      "name": "Standing Overhead Knee Raise",
+      "pattern": "core",
+      "tier": 1,
+      "equipment": ["none"],
+      "quietApartmentSafe": true,
+      "requiresFloorMat": false,
+      "minWeeksTendonPrep": 0,
+      "regressionId": null,
+      "progressionId": "plank_incline_t2",
+      "isActiveRecovery": true,
+      "visionSpec": {
+        "cameraView": "side",
+        "trackingMode": "isotonicRep",
+        "primaryTriplet": ["shoulder", "hip", "knee"],
+        "sideSelection": "higherConfidence",
+        "upThresholdDeg": 160,
+        "downThresholdDeg": 100,
+        "hysteresisDeg": 12,
+        "minRepDurationSec": 1.4,
+        "maxRepDurationSec": 8.0,
+        "formChecks": [
+          {
+            "id": "arms_high",
+            "triplet": ["hip", "shoulder", "elbow"],
+            "minValidDeg": 120,
+            "maxValidDeg": 185,
+            "faultCue": "Keep both arms reached tall overhead instead of dropping your elbows."
+          }
+        ],
+        "minJointConfidence": 0.55
+      },
+      "watchSpec": {
+        "expectedMET": 2.8,
+        "poseWeight": 0.75,
+        "watchWeight": 0.25,
+        "targetHRDeltaOverRestingBPM": 12,
+        "wristFlexionArtifactRisk": "low",
+        "expectedWristAccelBand": "low_cyclic"
+      },
+      "coaching": {
+        "framingCue": "Stand side-on to the camera with both arms reached overhead and your whole body in view.",
+        "cues": [
+          "Brace your ribs down while keeping both arms tall overhead.",
+          "Exhale and lift your camera-side knee smoothly to hip height with slow core control.",
+          "Set your foot down silently, and turn to switch working legs halfway."
+        ]
+      }
+    },
+    {
+      "id": "plank_knee_t1",
+      "name": "Knee Forearm Plank",
+      "pattern": "core",
+      "tier": 1,
+      "equipment": ["none"],
+      "quietApartmentSafe": true,
+      "requiresFloorMat": true,
+      "minWeeksTendonPrep": 0,
+      "regressionId": null,
+      "progressionId": "bird_dog_t2",
+      "isActiveRecovery": true,
+      "visionSpec": {
+        "cameraView": "side",
+        "trackingMode": "isometricHold",
+        "primaryTriplet": ["shoulder", "hip", "knee"],
+        "sideSelection": "higherConfidence",
+        "holdMinValidDeg": 160,
+        "holdMaxValidDeg": 185,
+        "formChecks": [
+          {
+            "id": "elbow_stack",
+            "triplet": ["shoulder", "elbow", "wrist"],
+            "minValidDeg": 70,
+            "maxValidDeg": 115,
+            "faultCue": "Stack your shoulders directly over your elbows and brace your core."
+          }
+        ],
+        "minJointConfidence": 0.55
+      },
+      "watchSpec": {
+        "expectedMET": 2.8,
+        "poseWeight": 0.85,
+        "watchWeight": 0.15,
+        "targetHRDeltaOverRestingBPM": 12,
+        "wristFlexionArtifactRisk": "medium",
+        "expectedWristAccelBand": "minimal"
+      },
+      "coaching": {
+        "framingCue": "Set up side-on to the camera on your forearms and knees on a mat.",
+        "cues": [
+          "Form a straight line from your knees through your hips to your shoulders.",
+          "Push your forearms gently into the mat and tuck your tailbone slightly.",
+          "Breathe steadily through your nose while keeping your hips level."
+        ]
+      }
+    },
+    {
+      "id": "plank_incline_t2",
+      "name": "Incline Desk Plank",
+      "pattern": "core",
+      "tier": 2,
+      "equipment": ["none"],
+      "quietApartmentSafe": true,
+      "requiresFloorMat": false,
+      "minWeeksTendonPrep": 1,
+      "regressionId": "standing_overhead_knee_raise_t1",
+      "progressionId": "incline_knee_drive_t3",
+      "isActiveRecovery": true,
+      "visionSpec": {
+        "cameraView": "side",
+        "trackingMode": "isometricHold",
+        "primaryTriplet": ["shoulder", "hip", "ankle"],
+        "sideSelection": "higherConfidence",
+        "holdMinValidDeg": 162,
+        "holdMaxValidDeg": 185,
+        "formChecks": [
+          {
+            "id": "locked_arms",
+            "triplet": ["shoulder", "elbow", "wrist"],
+            "minValidDeg": 155,
+            "maxValidDeg": 185,
+            "faultCue": "Keep your arms strong and straight against the desk edge."
+          }
+        ],
+        "minJointConfidence": 0.55
+      },
+      "watchSpec": {
+        "expectedMET": 3.2,
+        "poseWeight": 0.85,
+        "watchWeight": 0.15,
+        "targetHRDeltaOverRestingBPM": 14,
+        "wristFlexionArtifactRisk": "high",
+        "expectedWristAccelBand": "minimal"
+      },
+      "coaching": {
+        "framingCue": "Stand side-on to the camera with your hands planted firmly on a sturdy desk edge.",
+        "cues": [
+          "Walk your feet back into a crisp straight line from heels to shoulders.",
+          "Squeeze your glutes and draw your ribs down so your lower back stays flat.",
+          "Hold still with steady breathing. The timer pauses if your hips sag."
+        ]
+      }
+    },
+    {
+      "id": "side_plank_knee_t2",
+      "name": "Knee Side Plank",
+      "pattern": "core",
+      "tier": 2,
+      "equipment": ["none"],
+      "quietApartmentSafe": true,
+      "requiresFloorMat": true,
+      "minWeeksTendonPrep": 1,
+      "regressionId": "plank_knee_t1",
+      "progressionId": "side_plank_t4",
+      "isActiveRecovery": false,
+      "visionSpec": {
+        "cameraView": "front",
+        "trackingMode": "isometricHold",
+        "primaryTriplet": ["shoulder", "hip", "knee"],
+        "sideSelection": "higherConfidence",
+        "holdMinValidDeg": 160,
+        "holdMaxValidDeg": 185,
+        "formChecks": [
+          {
+            "id": "bent_knees",
+            "triplet": ["hip", "knee", "ankle"],
+            "minValidDeg": 50,
+            "maxValidDeg": 125,
+            "faultCue": "Keep your knees stacked and bent smoothly behind you."
+          }
+        ],
+        "minJointConfidence": 0.55
+      },
+      "watchSpec": {
+        "expectedMET": 3.4,
+        "poseWeight": 0.85,
+        "watchWeight": 0.15,
+        "targetHRDeltaOverRestingBPM": 14,
+        "wristFlexionArtifactRisk": "medium",
+        "expectedWristAccelBand": "minimal"
+      },
+      "coaching": {
+        "framingCue": "Face the camera on one forearm on a mat, knees stacked and bent behind you.",
+        "cues": [
+          "Stack your supporting elbow under your shoulder and press your bottom hip high.",
+          "Hold a straight diagonal line from your knees through your hips to your shoulder.",
+          "Keep your chest open without rolling forward, and switch sides halfway."
+        ]
+      }
+    },
+    {
+      "id": "incline_knee_drive_t3",
+      "name": "Incline Plank Knee Drive",
+      "pattern": "core",
+      "tier": 3,
+      "equipment": ["none"],
+      "quietApartmentSafe": true,
+      "requiresFloorMat": false,
+      "minWeeksTendonPrep": 3,
+      "regressionId": "plank_incline_t2",
+      "progressionId": "hollow_body_hold_t4",
+      "isActiveRecovery": false,
+      "visionSpec": {
+        "cameraView": "side",
+        "trackingMode": "isotonicRep",
+        "primaryTriplet": ["shoulder", "hip", "knee"],
+        "sideSelection": "higherConfidence",
+        "upThresholdDeg": 160,
+        "downThresholdDeg": 95,
+        "hysteresisDeg": 12,
+        "minRepDurationSec": 1.4,
+        "maxRepDurationSec": 8.0,
+        "formChecks": [
+          {
+            "id": "locked_arms",
+            "triplet": ["shoulder", "elbow", "wrist"],
+            "minValidDeg": 155,
+            "maxValidDeg": 185,
+            "faultCue": "Keep your arms locked straight and shoulders steady over your hands."
+          }
+        ],
+        "minJointConfidence": 0.55
+      },
+      "watchSpec": {
+        "expectedMET": 4.4,
+        "poseWeight": 0.70,
+        "watchWeight": 0.30,
+        "targetHRDeltaOverRestingBPM": 22,
+        "wristFlexionArtifactRisk": "high",
+        "expectedWristAccelBand": "low_cyclic"
+      },
+      "coaching": {
+        "framingCue": "Set up side-on to the camera in an incline plank with hands on a sturdy desk edge.",
+        "cues": [
+          "Brace your core and draw your camera-side knee smoothly toward your chest.",
+          "Pause for a beat at the tuck without letting your hips bounce up.",
+          "Extend cleanly back to a straight plank, and turn to switch sides halfway."
+        ]
+      }
+    },
+    {
+      "id": "leg_raise_supine_t3",
+      "name": "Lying Leg Raise",
+      "pattern": "core",
+      "tier": 3,
+      "equipment": ["none"],
+      "quietApartmentSafe": true,
+      "requiresFloorMat": true,
+      "minWeeksTendonPrep": 3,
+      "regressionId": "dead_bug_t1",
+      "progressionId": "hollow_body_hold_t4",
+      "isActiveRecovery": false,
+      "visionSpec": {
+        "cameraView": "side",
+        "trackingMode": "isotonicRep",
+        "primaryTriplet": ["shoulder", "hip", "ankle"],
+        "sideSelection": "higherConfidence",
+        "upThresholdDeg": 160,
+        "downThresholdDeg": 100,
+        "hysteresisDeg": 12,
+        "minRepDurationSec": 1.8,
+        "maxRepDurationSec": 9.0,
+        "formChecks": [
+          {
+            "id": "straight_knees",
+            "triplet": ["hip", "knee", "ankle"],
+            "minValidDeg": 135,
+            "maxValidDeg": 185,
+            "faultCue": "Keep your legs long as you raise and lower them together."
+          }
+        ],
+        "minJointConfidence": 0.55
+      },
+      "watchSpec": {
+        "expectedMET": 4.2,
+        "poseWeight": 0.80,
+        "watchWeight": 0.20,
+        "targetHRDeltaOverRestingBPM": 18,
+        "wristFlexionArtifactRisk": "low",
+        "expectedWristAccelBand": "minimal"
+      },
+      "coaching": {
+        "framingCue": "Lie on your back on a mat, side-on to the camera, with your full body in frame.",
+        "cues": [
+          "Press your lower back gently into the mat and rest your palms flat beside your hips.",
+          "Raise both legs smoothly together toward vertical under calm abdominal control.",
+          "Lower slowly until your heels hover just above the mat without arching your back."
+        ]
+      }
+    },
+    {
+      "id": "standing_arm_swings_t1",
+      "name": "Overhead Arm Swings",
+      "pattern": "cardioMobility",
+      "tier": 1,
+      "equipment": ["none"],
+      "quietApartmentSafe": true,
+      "requiresFloorMat": false,
+      "minWeeksTendonPrep": 0,
+      "regressionId": null,
+      "progressionId": "shadow_boxing_t2",
+      "isActiveRecovery": true,
+      "visionSpec": {
+        "cameraView": "side",
+        "trackingMode": "rhythmicCadence",
+        "primaryTriplet": ["hip", "shoulder", "wrist"],
+        "sideSelection": "higherConfidence",
+        "targetCadenceCyclesPerMin": 40,
+        "cadenceAmplitudeMinDeg": 60,
+        "formChecks": [
+          {
+            "id": "long_arms",
+            "triplet": ["shoulder", "elbow", "wrist"],
+            "minValidDeg": 135,
+            "maxValidDeg": 185,
+            "faultCue": "Keep your arms long and relaxed as they swing overhead."
+          }
+        ],
+        "minJointConfidence": 0.55
+      },
+      "watchSpec": {
+        "expectedMET": 2.8,
+        "poseWeight": 0.55,
+        "watchWeight": 0.45,
+        "targetHRDeltaOverRestingBPM": 12,
+        "wristFlexionArtifactRisk": "low",
+        "expectedWristAccelBand": "moderate_cyclic"
+      },
+      "coaching": {
+        "framingCue": "Stand side-on to the camera with room to swing both arms smoothly overhead.",
+        "cues": [
+          "Keep your feet grounded and ribs calm while swinging straight arms overhead and back.",
+          "Move at a smooth, rhythmic pace to open your chest and loosen stiff desk shoulders.",
+          "Let your breathing match the rhythm without arching your lower back."
+        ]
+      }
+    },
+    {
+      "id": "standing_heel_kicks_t1",
+      "name": "Quiet Hamstring Curls",
+      "pattern": "cardioMobility",
+      "tier": 1,
+      "equipment": ["none"],
+      "quietApartmentSafe": true,
+      "requiresFloorMat": false,
+      "minWeeksTendonPrep": 0,
+      "regressionId": null,
+      "progressionId": "quiet_step_jacks_t2",
+      "isActiveRecovery": true,
+      "visionSpec": {
+        "cameraView": "side",
+        "trackingMode": "rhythmicCadence",
+        "primaryTriplet": ["hip", "knee", "ankle"],
+        "sideSelection": "higherConfidence",
+        "targetCadenceCyclesPerMin": 45,
+        "cadenceAmplitudeMinDeg": 45,
+        "formChecks": [
+          {
+            "id": "tall_posture",
+            "triplet": ["shoulder", "hip", "knee"],
+            "minValidDeg": 145,
+            "maxValidDeg": 185,
+            "faultCue": "Stay tall through your torso as you curl each heel back."
+          }
+        ],
+        "minJointConfidence": 0.55
+      },
+      "watchSpec": {
+        "expectedMET": 3.2,
+        "poseWeight": 0.55,
+        "watchWeight": 0.45,
+        "targetHRDeltaOverRestingBPM": 14,
+        "wristFlexionArtifactRisk": "low",
+        "expectedWristAccelBand": "low_cyclic"
+      },
+      "coaching": {
+        "framingCue": "Stand side-on to the camera so your knees, ankles, and upright posture stay in view.",
+        "cues": [
+          "Shift smoothly from foot to foot and curl alternating heels up toward your glutes.",
+          "Place each foot down softly with zero stomping or jumping.",
+          "Keep your thighs pointing down and swing your arms lightly to stay rhythmic."
+        ]
+      }
+    },
+    {
+      "id": "shadow_boxing_t2",
+      "name": "Shadow Boxing",
+      "pattern": "cardioMobility",
+      "tier": 2,
+      "equipment": ["none"],
+      "quietApartmentSafe": true,
+      "requiresFloorMat": false,
+      "minWeeksTendonPrep": 1,
+      "regressionId": "standing_arm_swings_t1",
+      "progressionId": "high_knee_march_t3",
+      "isActiveRecovery": false,
+      "visionSpec": {
+        "cameraView": "side",
+        "trackingMode": "rhythmicCadence",
+        "primaryTriplet": ["shoulder", "elbow", "wrist"],
+        "sideSelection": "higherConfidence",
+        "targetCadenceCyclesPerMin": 60,
+        "cadenceAmplitudeMinDeg": 50,
+        "formChecks": [
+          {
+            "id": "athletic_stance",
+            "triplet": ["shoulder", "hip", "knee"],
+            "minValidDeg": 135,
+            "maxValidDeg": 185,
+            "faultCue": "Stay tall in a light athletic stance without leaning forward."
+          }
+        ],
+        "minJointConfidence": 0.55
+      },
+      "watchSpec": {
+        "expectedMET": 4.6,
+        "poseWeight": 0.45,
+        "watchWeight": 0.55,
+        "targetHRDeltaOverRestingBPM": 24,
+        "wristFlexionArtifactRisk": "low",
+        "expectedWristAccelBand": "high_cyclic"
+      },
+      "coaching": {
+        "framingCue": "Stand side-on to the camera in a staggered guard stance with hands up by your chin.",
+        "cues": [
+          "Snap crisp straight jabs and crosses forward, then pull your hands right back to guard.",
+          "Keep your feet quiet and rooted while rotating lightly through your shoulders.",
+          "Exhale sharply on each punch to keep an energetic, steady pace."
+        ]
+      }
+    },
+    {
+      "id": "plank_to_pike_t3",
+      "name": "Plank-to-Pike Flow",
+      "pattern": "cardioMobility",
+      "tier": 3,
+      "equipment": ["none"],
+      "quietApartmentSafe": true,
+      "requiresFloorMat": true,
+      "minWeeksTendonPrep": 2,
+      "regressionId": "quiet_step_jacks_t2",
+      "progressionId": "mountain_climbers_quiet_t4",
+      "isActiveRecovery": true,
+      "visionSpec": {
+        "cameraView": "side",
+        "trackingMode": "isotonicRep",
+        "primaryTriplet": ["shoulder", "hip", "ankle"],
+        "sideSelection": "higherConfidence",
+        "upThresholdDeg": 160,
+        "downThresholdDeg": 105,
+        "hysteresisDeg": 12,
+        "minRepDurationSec": 1.8,
+        "maxRepDurationSec": 9.0,
+        "formChecks": [
+          {
+            "id": "straight_arms",
+            "triplet": ["shoulder", "elbow", "wrist"],
+            "minValidDeg": 150,
+            "maxValidDeg": 185,
+            "faultCue": "Keep your elbows straight and press steadily through your palms."
+          }
+        ],
+        "minJointConfidence": 0.55
+      },
+      "watchSpec": {
+        "expectedMET": 4.2,
+        "poseWeight": 0.70,
+        "watchWeight": 0.30,
+        "targetHRDeltaOverRestingBPM": 20,
+        "wristFlexionArtifactRisk": "high",
+        "expectedWristAccelBand": "minimal"
+      },
+      "coaching": {
+        "framingCue": "Set up side-on to the camera in a high plank on a mat, whole body in view.",
+        "cues": [
+          "Press through your palms and lift your hips high into an inverted-V pike.",
+          "Pause briefly to stretch your shoulders and calves, then glide smoothly back to plank.",
+          "Keep your core braced so your hips never dip below level in the plank."
+        ]
+      }
+    },
+    {
+      "id": "squat_to_knee_drive_t4",
+      "name": "Speed Squat to Knee",
+      "pattern": "cardioMobility",
+      "tier": 4,
+      "equipment": ["none"],
+      "quietApartmentSafe": true,
+      "requiresFloorMat": false,
+      "minWeeksTendonPrep": 6,
+      "regressionId": "squat_to_reach_t3",
+      "progressionId": null,
+      "isActiveRecovery": false,
+      "visionSpec": {
+        "cameraView": "side",
+        "trackingMode": "isotonicRep",
+        "primaryTriplet": ["hip", "knee", "ankle"],
+        "sideSelection": "higherConfidence",
+        "upThresholdDeg": 160,
+        "downThresholdDeg": 95,
+        "hysteresisDeg": 12,
+        "minRepDurationSec": 1.2,
+        "maxRepDurationSec": 6.0,
+        "formChecks": [
+          {
+            "id": "chest_posture",
+            "triplet": ["shoulder", "hip", "knee"],
+            "minValidDeg": 55,
+            "maxValidDeg": 185,
+            "faultCue": "Keep your chest proud as you drop into each squat."
+          }
+        ],
+        "minJointConfidence": 0.55
+      },
+      "watchSpec": {
+        "expectedMET": 6.4,
+        "poseWeight": 0.55,
+        "watchWeight": 0.45,
+        "targetHRDeltaOverRestingBPM": 36,
+        "wristFlexionArtifactRisk": "low",
+        "expectedWristAccelBand": "high_cyclic"
+      },
+      "coaching": {
+        "framingCue": "Stand side-on to the camera with space to squat briskly and drive one knee up.",
+        "cues": [
+          "Drop smoothly into a quick, controlled bodyweight squat with heels planted.",
+          "Stand up powerfully and drive one knee sharply to hip height without jumping.",
+          "Set your foot down silently and flow straight into the next rep, alternating knees."
+        ]
+      }
     }
   ]
 }

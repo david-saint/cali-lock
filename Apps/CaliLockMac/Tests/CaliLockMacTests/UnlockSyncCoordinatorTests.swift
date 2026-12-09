@@ -191,4 +191,41 @@ struct UnlockSyncCoordinatorTests {
         #expect(decoded.remoteClearedUntil == nil)
         #expect(decoded.appliedUnlockTokenIds.isEmpty)
     }
+
+    @Test("Mac merges a newer iPhone schedule and workout history from CloudKit profile sync")
+    func macMergesRemoteProfileSync() async throws {
+        let profileSync = InMemoryProfileSync()
+        let f = try CoordinatorFixture.make(profileSync: profileSync)
+        defer {
+            f.coordinator.stopUnlockSync()
+            f.cleanup()
+        }
+
+        let phoneSession = SessionLogEntry(
+            date: f.clock.now.addingTimeInterval(-600),
+            kind: .exerciseSnack,
+            stageAtSession: .ignition,
+            exerciseIds: ["wall_angels_t1"],
+            patternsWorked: [.pull],
+            durationSeconds: 60,
+            completed: true,
+            averageFormScore: 0.9,
+            averageFusedScore: 0.9
+        )
+        var phoneProfile = f.coordinator.profile
+        phoneProfile.activeHours = ActiveHoursSchedule(
+            weekdayStartMinute: 8 * 60,
+            weekdayEndMinute: 19 * 60,
+            enableWeekendLocks: false
+        )
+        phoneProfile.history.append(phoneSession)
+
+        try await profileSync.publish(
+            SyncedProfileSnapshot(from: phoneProfile, deviceName: "iPhone", updatedAt: f.clock.now)
+        )
+        await f.coordinator.catchUpUnlockSync()
+
+        #expect(f.coordinator.profile.activeHours == phoneProfile.activeHours)
+        #expect(f.coordinator.profile.history.contains(where: { $0.id == phoneSession.id }))
+    }
 }
