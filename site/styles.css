@@ -1,0 +1,478 @@
+/* CaliLock landing: Studio Black.
+   Voices: Poster (Avenir Next Condensed Heavy), Coach (Seravek), Label/UI (SF Pro).
+   Ink: warm bone. Signal: Volt for the one primary action and the big numbers. */
+
+@font-face {
+  font-family: "CaliPoster";
+  src: local("AvenirNextCondensed-Heavy"), local("Avenir Next Condensed Heavy");
+  font-weight: 800;
+  font-style: normal;
+}
+@font-face {
+  /* Fallback where Avenir Next Condensed isn't installed (Windows, Android, Linux). */
+  font-family: "CaliPosterWeb";
+  src: url("assets/fonts/barlow-condensed-latin-800-normal.woff2") format("woff2");
+  font-weight: 800;
+  font-style: normal;
+  font-display: swap;
+  size-adjust: 104%;
+}
+
+:root {
+  --ground: #0b0b0a;
+  --well: #131210;
+  --well-2: #1c1b19;
+  --bone: #f3efe6;
+  --bone-body: rgba(243, 239, 230, 0.86);
+  --bone-label: rgba(243, 239, 230, 0.72);
+  --bone-line: rgba(243, 239, 230, 0.3);
+  --hairline: rgba(243, 239, 230, 0.12);
+  --volt: #d4f04c;
+  --ember: #ffa24a;
+  --ink-on-light: #0b0b0a;
+
+  --poster: "CaliPoster", "CaliPosterWeb", "Arial Narrow", sans-serif;
+  --coach: Seravek, "Gill Sans Nova", Ubuntu, Calibri, "DejaVu Sans", "Source Sans 3", sans-serif;
+  --ui: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+
+  --pad-x: clamp(1.25rem, 6vw, 6.5rem);
+  --pad-top: clamp(1.1rem, 3.4dvh, 2.4rem);
+  --h2: clamp(2.3rem, min(4.4vw, 7.6dvh), 5.1rem);
+  --body: clamp(1.02rem, min(1.28vw, 2.25dvh), 1.32rem);
+  --ease: cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+*,
+*::before,
+*::after { box-sizing: border-box; }
+
+html { background: var(--ground); color-scheme: dark; }
+/* Deterministic QA frames: no in-flight fades. */
+html.is-shot *,
+html.is-shot *::before,
+html.is-shot *::after { transition: none !important; animation: none !important; }
+html.has-js { scrollbar-width: none; }
+html.has-js::-webkit-scrollbar { display: none; }
+
+body {
+  margin: 0;
+  background: var(--ground);
+  color: var(--bone);
+  font-family: var(--coach);
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
+}
+
+img { display: block; max-width: none; }
+a { color: inherit; }
+
+/* ---------- Stage ---------- */
+
+#stage {
+  position: fixed;
+  inset: 0;
+  overflow: hidden;
+  background: var(--ground);
+  contain: strict;
+}
+
+#track { width: 1px; height: 100dvh; pointer-events: none; }
+
+.scene {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  visibility: hidden;
+}
+.scene.is-on { visibility: visible; }
+
+/* One shared 16:9 cover-sized container per scene with 8% overscan. */
+.frame {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: max(108vw, 192dvh);
+  aspect-ratio: 16 / 9;
+  translate: -50% -50%;
+  container-type: inline-size;
+}
+
+.layer {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  user-select: none;
+  -webkit-user-drag: none;
+  pointer-events: none;
+  transform-origin: 50% 50%;
+}
+.scene.is-on .layer,
+.scene.is-on .cover-title { will-change: transform; }
+
+/* Monumental cover title: z-sandwiched between the studio and CALI. */
+.cover-title {
+  position: absolute;
+  left: var(--vcx, 50%);
+  top: 9.5%;
+  margin: -0.16em 0 0;
+  padding: 0.16em 0.12em;
+  translate: -50% 0;
+  font-family: var(--poster);
+  font-weight: 800;
+  font-size: min(17.6cqw, 21vw);
+  line-height: 0.8;
+  letter-spacing: -0.005em;
+  text-transform: uppercase;
+  white-space: nowrap;
+  color: var(--bone);
+  pointer-events: none;
+}
+
+/* Transition props live in viewport space. */
+.wipe,
+.curtains {
+  position: absolute;
+  inset: 0;
+  visibility: hidden;
+  pointer-events: none;
+}
+.wipe.is-on,
+.curtains.is-on { visibility: visible; }
+.wipe img {
+  position: absolute;
+  top: 50%;
+  left: 0;
+  height: 118dvh;
+  width: auto;
+  aspect-ratio: 16 / 9;
+  translate: 0 -50%;
+  will-change: transform;
+}
+.curtain {
+  position: absolute;
+  left: 50%;
+  top: 0;
+  width: max(112vw, 199dvh);
+  aspect-ratio: 16 / 9;
+  translate: -50% 0;
+  transform-origin: 50% 0;
+  will-change: transform;
+}
+
+.veil {
+  position: absolute;
+  inset: 0;
+  background: var(--ground);
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+}
+
+.stage-loader {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  background: var(--ground);
+  transition: opacity 0.6s var(--ease), visibility 0.6s;
+  z-index: 30;
+}
+.stage-loader img { width: 72px; height: 72px; animation: breathe 2.4s ease-in-out infinite; }
+.stage-loader.is-done { opacity: 0; visibility: hidden; }
+@keyframes breathe { 50% { opacity: 0.45; transform: scale(0.96); } }
+
+/* ---------- Copy ---------- */
+
+.copy {
+  position: absolute;
+  z-index: 10;
+  width: min(31rem, 36vw);
+  opacity: 0;
+  visibility: hidden;
+}
+.copy.is-on { visibility: visible; }
+
+.copy h2 {
+  margin: 0 0 0.42em;
+  font-family: var(--poster);
+  font-weight: 800;
+  font-size: var(--h2);
+  line-height: 0.9;
+  letter-spacing: 0.002em;
+  text-transform: uppercase;
+  text-wrap: balance;
+  color: var(--bone);
+}
+.copy p {
+  margin: 0;
+  font-size: var(--body);
+  line-height: 1.5;
+  color: var(--bone-body);
+  text-wrap: pretty;
+}
+.copy p + p { margin-top: 0.9em; }
+
+/* The one big number, with its unit set small beneath it (as on the lock screen). */
+.fact {
+  display: grid;
+  justify-items: start;
+  gap: 0.75rem;
+  margin-top: clamp(1.3rem, 3.4dvh, 2.2rem);
+}
+.fact .num {
+  font-family: var(--poster);
+  font-weight: 800;
+  font-size: clamp(2.6rem, min(4.2vw, 7dvh), 4.6rem);
+  line-height: 0.8;
+  color: var(--volt);
+  font-variant-numeric: tabular-nums;
+}
+.fact .unit {
+  font-family: var(--ui);
+  font-weight: 600;
+  font-size: clamp(0.74rem, 0.86vw, 0.84rem);
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color: var(--bone-label);
+}
+
+.note,
+.copy p.note {
+  text-wrap: balance;
+  font-family: var(--ui);
+  font-size: clamp(0.84rem, 0.95vw, 0.95rem) !important;
+  font-weight: 500;
+  color: var(--bone-label) !important;
+}
+
+/* Per-beat placement on desktop: each block sits in its scene's calm pocket. */
+.c1 { left: var(--pad-x); bottom: clamp(2.5rem, 10dvh, 7rem); width: min(29rem, 34vw); }
+.c1 .lede { font-size: clamp(1.08rem, min(1.42vw, 2.5dvh), 1.45rem); line-height: 1.45; color: var(--bone); text-wrap: balance; }
+.c1 .platforms {
+  margin-top: 1.1rem;
+  font-family: var(--ui);
+  font-weight: 600;
+  font-size: clamp(0.74rem, 0.86vw, 0.84rem);
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color: var(--bone-label);
+}
+.c2 { left: 61vw; top: 25dvh; width: min(30rem, 32vw); }
+.c3 { left: var(--pad-x); top: 22dvh; width: min(31rem, 37vw); }
+.c4 { left: var(--pad-x); top: 16dvh; width: min(30rem, 35vw); }
+.c5 { left: var(--pad-x); top: 15dvh; width: min(31rem, 36vw); }
+.c6 { left: var(--pad-x); top: 50%; translate: 0 -46%; width: min(32rem, 38vw); }
+
+/* ---------- Chrome ---------- */
+
+.chrome {
+  position: fixed;
+  z-index: 20;
+  top: 0;
+  left: 0;
+  right: 0;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: var(--pad-top) var(--pad-x) 0;
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+  transition: opacity 0.5s var(--ease), visibility 0.5s;
+}
+.chrome.is-on { opacity: 1; visibility: visible; pointer-events: auto; }
+
+.wordmark {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.6rem;
+  text-decoration: none;
+  font-family: var(--poster);
+  font-weight: 800;
+  font-size: 1.5rem;
+  letter-spacing: 0.01em;
+  text-transform: uppercase;
+  color: var(--bone);
+}
+.wordmark img { width: 30px; height: 30px; }
+
+.chrome-actions { display: flex; gap: 0.6rem; }
+
+.btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 2.75rem;
+  padding: 0 1.25rem;
+  border-radius: 999px;
+  border: 0;
+  font-family: var(--ui);
+  font-weight: 600;
+  font-size: 0.95rem;
+  letter-spacing: 0.005em;
+  text-decoration: none;
+  cursor: pointer;
+  transition: background-color 0.2s, color 0.2s, border-color 0.2s, transform 0.2s var(--ease);
+}
+.btn:active { transform: scale(0.97); }
+.btn-bone { background: var(--bone); color: var(--ink-on-light); }
+.btn-bone:hover { background: #fffaf0; }
+.btn-volt { background: var(--volt); color: var(--ink-on-light); min-height: 3.1rem; padding: 0 1.6rem; font-size: 1rem; }
+.btn-volt:hover { background: #e0f86a; }
+.btn-line {
+  /* Studio secondary: a dark well under a 30% bone outline, legible over any lit plate. */
+  background: rgba(19, 18, 16, 0.62);
+  color: var(--bone);
+  box-shadow: inset 0 0 0 1.5px var(--bone-line);
+  -webkit-backdrop-filter: blur(8px);
+  backdrop-filter: blur(8px);
+}
+.btn-line:hover { background: rgba(28, 27, 25, 0.8); box-shadow: inset 0 0 0 1.5px rgba(243, 239, 230, 0.6); }
+.c6 .btn-line { min-height: 3.1rem; padding: 0 1.4rem; font-size: 1rem; }
+:focus-visible { outline: 2px solid var(--volt); outline-offset: 3px; border-radius: 999px; }
+
+.c6 .actions { display: flex; flex-wrap: wrap; gap: 0.75rem; margin: clamp(1.4rem, 3.6dvh, 2.2rem) 0 clamp(1.2rem, 3dvh, 1.8rem); }
+
+/* ---------- Dialog ---------- */
+
+.sheet {
+  width: min(40rem, calc(100vw - 2rem));
+  max-height: calc(100dvh - 3rem);
+  padding: clamp(1.4rem, 4vw, 2.6rem);
+  border: 1px solid var(--hairline);
+  border-radius: 28px;
+  background: var(--well);
+  color: var(--bone);
+  font-family: var(--coach);
+  overflow: auto;
+}
+.sheet::backdrop { background: rgba(11, 11, 10, 0.72); backdrop-filter: blur(6px); }
+.sheet[open] { animation: sheet-in 0.45s var(--ease); }
+@keyframes sheet-in { from { opacity: 0; transform: translateY(14px); } }
+
+.sheet-close-row { position: absolute; top: 1rem; right: 1rem; margin: 0; }
+.icon-btn {
+  display: grid;
+  place-items: center;
+  width: 2.5rem;
+  height: 2.5rem;
+  border: 0;
+  border-radius: 999px;
+  background: var(--well-2);
+  color: var(--bone);
+  cursor: pointer;
+}
+.sheet h2 {
+  margin: 0 3rem 0.9rem 0;
+  font-family: var(--poster);
+  font-weight: 800;
+  font-size: clamp(2rem, 5vw, 2.8rem);
+  line-height: 0.92;
+  text-transform: uppercase;
+}
+.sheet h3 {
+  margin: 1.7rem 0 0.6rem;
+  font-family: var(--coach);
+  font-weight: 600;
+  font-size: 1.12rem;
+}
+.sheet p { margin: 0; font-size: 1.02rem; line-height: 1.55; color: var(--bone-body); text-wrap: pretty; }
+.sheet .sheet-lede { margin-top: 0.4rem; }
+.sheet code {
+  font-family: var(--ui);
+  font-size: 0.92em;
+  color: var(--bone);
+}
+.cmd {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  padding: 0.7rem 0.7rem 0.7rem 1rem;
+  border-radius: 14px;
+  background: var(--ground);
+  box-shadow: inset 0 0 0 1px var(--hairline);
+}
+.cmd code { flex: 1; overflow-x: auto; white-space: nowrap; scrollbar-width: none; font-size: 0.9rem; }
+.copy-btn {
+  flex: none;
+  min-height: 2.1rem;
+  padding: 0 0.9rem;
+  border: 0;
+  border-radius: 999px;
+  background: var(--well-2);
+  color: var(--bone);
+  font-family: var(--ui);
+  font-weight: 600;
+  font-size: 0.82rem;
+  cursor: pointer;
+}
+.copy-btn.is-copied { background: var(--volt); color: var(--ink-on-light); }
+.sheet .sheet-foot {
+  margin-top: 1.9rem;
+  padding-top: 1.2rem;
+  border-top: 1px solid var(--hairline);
+  font-family: var(--ui);
+  font-size: 0.9rem;
+  color: var(--bone-label);
+}
+.sheet-foot a { color: var(--bone); text-underline-offset: 3px; text-decoration-color: var(--bone-line); }
+
+/* ---------- Narrow landscape and square-ish screens ---------- */
+
+@media (max-width: 980px) and (min-aspect-ratio: 4/5) {
+  :root { --h2: clamp(2rem, min(5.4vw, 7dvh), 3.4rem); }
+  .copy, .c2, .c3, .c4, .c5, .c6 { width: min(28rem, 44vw); }
+  .c2 { left: 54vw; }
+  .chrome-actions .btn-line { display: none; }
+}
+
+/* ---------- Tall screens: picture on top, words below ---------- */
+
+@media (max-aspect-ratio: 4/5) {
+  :root {
+    --pad-x: 1.4rem;
+    --h2: clamp(2rem, 9.6vw, 3.1rem);
+    --body: clamp(0.98rem, 4.1vw, 1.1rem);
+  }
+  .frame {
+    top: 0;
+    translate: -50% 0;
+    width: max(108vw, 113.8dvh);
+    overflow: hidden;
+  }
+  .frame::after {
+    /* Blend the picture's floor into the ground the words sit on. */
+    content: "";
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: -1px;
+    height: 30%;
+    background: linear-gradient(to bottom, rgba(11, 11, 10, 0), rgba(11, 11, 10, 0.75) 55%, var(--ground));
+    pointer-events: none;
+  }
+  .cover-title { top: 13%; font-size: 21vw; }
+  .copy,
+  .c1, .c2, .c3, .c4, .c5, .c6 {
+    left: var(--pad-x);
+    right: var(--pad-x);
+    top: auto;
+    bottom: max(1.8rem, calc(env(safe-area-inset-bottom) + 1rem));
+    width: auto;
+    translate: none;
+  }
+  .c1 { top: 68dvh; bottom: auto; }
+  .copy h2 { margin-bottom: 0.38em; }
+  .c1 .lede { font-size: 1.08rem; }
+  .fact { margin-top: 1rem; }
+  .fact .num { font-size: 2.5rem; }
+  .c6 .actions { margin: 1.3rem 0 1.1rem; }
+  .wordmark { font-size: 1.25rem; }
+  .wordmark img { width: 26px; height: 26px; }
+  .chrome-actions .btn-line { display: none; }
+  .btn { min-height: 2.6rem; padding: 0 1.05rem; font-size: 0.9rem; }
+  .c6 .btn-volt, .c6 .btn-line { min-height: 2.9rem; }
+}
+
+.nb { white-space: nowrap; }
