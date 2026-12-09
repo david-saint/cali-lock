@@ -1,0 +1,172 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>CaliLock: screens that unlock when you move</title>
+  <meta name="description" content="CaliLock locks your Mac and iPhone on a schedule you set. A short set of squats, push-ups or planks, checked on-device by Apple Vision and Apple Watch, opens them again.">
+  <meta name="theme-color" content="#0B0B0A">
+  <meta name="color-scheme" content="dark">
+  <link rel="icon" type="image/png" sizes="32x32" href="assets/brand/favicon-32.png">
+  <link rel="icon" type="image/png" sizes="192x192" href="assets/brand/icon-192.png">
+  <link rel="apple-touch-icon" href="assets/brand/apple-touch-icon.png">
+  <meta property="og:type" content="website">
+  <meta property="og:title" content="CaliLock: screens that unlock when you move">
+  <meta property="og:description" content="Your Mac and iPhone lock on a schedule. A short set of squats, push-ups or planks opens them again.">
+  <meta property="og:image" content="https://david-saint.github.io/cali-lock/assets/brand/og-1200x630.jpg">
+  <meta name="twitter:card" content="summary_large_image">
+  <link rel="preload" as="font" type="font/woff2" href="assets/fonts/barlow-condensed-latin-800-normal.woff2" crossorigin>
+  <link rel="preload" as="image" href="assets/layers/s1-scene-3840.webp" fetchpriority="high">
+  <link rel="preload" as="image" href="assets/layers/s1-mid-3840.webp" fetchpriority="high">
+  <link rel="stylesheet" href="styles.css">
+  <script src="app.js" defer></script>
+</head>
+<body>
+  <header class="chrome" id="chrome" inert>
+    <a class="wordmark" href="#top" data-jump="0" aria-label="CaliLock, back to top">
+      <img src="assets/brand/icon-96.png" alt="" width="30" height="30">
+      <span>CaliLock</span>
+    </a>
+    <div class="chrome-actions">
+      <button class="btn btn-line" type="button" data-open="build-dialog">How to build</button>
+      <a class="btn btn-bone" href="https://github.com/david-saint/cali-lock">GitHub</a>
+    </div>
+  </header>
+
+  <main id="stage" aria-label="CaliLock story">
+    <!-- Scene 1: cover -->
+    <section class="scene" id="s1" data-scene="0" aria-labelledby="cover-title">
+      <div class="frame">
+        <img class="layer z-scene" src="assets/layers/s1-scene-3840.webp" alt="" width="3840" height="2160" fetchpriority="high">
+        <h1 class="cover-title" id="cover-title">CaliLock</h1>
+        <img class="layer z-mid" src="assets/layers/s1-mid-3840.webp" alt="CALI, the CaliLock robot, standing in a pool of warm studio light" width="3840" height="2160" fetchpriority="high">
+        <img class="layer z-near" src="assets/layers/s1-near-3840.webp" alt="" width="3840" height="2160">
+      </div>
+    </section>
+
+    <!-- Scene 2: the lock -->
+    <section class="scene" id="s2" data-scene="1">
+      <div class="frame">
+        <img class="layer z-scene" src="assets/layers/s2-scene-3840.webp" alt="" width="3840" height="2160" fetchpriority="low">
+        <img class="layer z-mid" src="assets/layers/s2-mid-3840.webp" alt="CALI facing a locked desk display" width="3840" height="2160" fetchpriority="low">
+        <img class="layer z-near" src="assets/layers/s2-near-3840.webp" alt="" width="3840" height="2160" fetchpriority="low">
+      </div>
+    </section>
+
+    <!-- Scene 3: the move -->
+    <section class="scene" id="s3" data-scene="2">
+      <div class="frame">
+        <img class="layer z-scene" src="assets/layers/s3-scene-3840.webp" alt="" width="3840" height="2160" fetchpriority="low">
+        <img class="layer z-mid" src="assets/layers/s3-mid-3840.webp" alt="CALI doing a chair-assisted box squat" width="3840" height="2160" fetchpriority="low">
+        <img class="layer z-near" src="assets/layers/s3-near-3840.webp" alt="" width="3840" height="2160" fetchpriority="low">
+      </div>
+    </section>
+
+    <!-- Scene 4: verification -->
+    <section class="scene" id="s4" data-scene="3">
+      <div class="frame">
+        <img class="layer z-scene" src="assets/layers/s4-scene-3840.webp" alt="" width="3840" height="2160" fetchpriority="low">
+        <img class="layer z-mid" src="assets/layers/s4-mid-3840.webp" alt="CALI holding a forearm plank on a mat" width="3840" height="2160" fetchpriority="low">
+        <img class="layer z-near" src="assets/layers/s4-near-3840.webp" alt="" width="3840" height="2160" fetchpriority="low">
+      </div>
+    </section>
+
+    <!-- Scene 5: progression -->
+    <section class="scene" id="s5" data-scene="4">
+      <div class="frame">
+        <img class="layer z-scene" src="assets/layers/s5-scene-3840.webp" alt="" width="3840" height="2160" fetchpriority="low">
+        <img class="layer z-mid" src="assets/layers/s5-mid-3840.webp" alt="CALI doing incline push-ups on a bench in front of four rising steps" width="3840" height="2160" fetchpriority="low">
+        <img class="layer z-near" src="assets/layers/s5-near-3840.webp" alt="" width="3840" height="2160" fetchpriority="low">
+      </div>
+    </section>
+
+    <!-- Scene 6: finale -->
+    <section class="scene" id="s6" data-scene="5">
+      <div class="frame">
+        <img class="layer z-scene" src="assets/layers/s6-scene-3840.webp" alt="" width="3840" height="2160" fetchpriority="low">
+        <img class="layer z-mid" src="assets/layers/s6-mid-3840.webp" alt="CALI celebrating with both arms up and happy eyes" width="3840" height="2160" fetchpriority="low">
+        <img class="layer z-near" src="assets/layers/s6-near-3840.webp" alt="" width="3840" height="2160" fetchpriority="low">
+      </div>
+    </section>
+
+    <!-- Physical transition props -->
+    <div class="wipe" id="w1" aria-hidden="true"><img src="assets/layers/w-vflat-3840.webp" alt="" width="3840" height="2160" fetchpriority="low"></div>
+    <div class="wipe" id="w2" aria-hidden="true"><img src="assets/layers/w-vflat-3840.webp" alt="" width="3840" height="2160" fetchpriority="low"></div>
+    <div class="curtains" id="curtains" aria-hidden="true">
+      <img class="curtain curtain-l" src="assets/layers/w-curtain-l-3840.webp" alt="" width="3840" height="2160" fetchpriority="low">
+      <img class="curtain curtain-r" src="assets/layers/w-curtain-r-3840.webp" alt="" width="3840" height="2160" fetchpriority="low">
+    </div>
+    <div class="veil" id="veil" aria-hidden="true"></div>
+
+    <!-- Copy -->
+    <div class="copy c1" id="c1">
+      <p class="lede">Your Mac and iPhone lock on a schedule you set. A short set of squats, <span class="nb">push-ups</span> or planks opens them again.</p>
+      <p class="platforms">For Mac, iPhone and Apple Watch</p>
+    </div>
+
+    <article class="copy c2" id="c2" aria-labelledby="c2-title">
+      <h2 id="c2-title">It locks on your schedule, never mid-call</h2>
+      <p>Every lock gives you a <span class="nb">two-minute</span> <span class="nb">heads-up</span> and waits out calls and calendar meetings. Then your Mac and iPhone stay locked until you move.</p>
+      <div class="fact"><span class="num" data-qa-text data-qa-label="fact num: 2:00">2:00</span><span class="unit" data-qa-text>heads-up before every lock</span></div>
+    </article>
+
+    <article class="copy c3" id="c3" aria-labelledby="c3-title">
+      <h2 id="c3-title">Unlock it with squats, not a password</h2>
+      <p>Choose from 64 bodyweight moves that need no gear and stay quiet enough for an apartment. Pick Floor or Standing Quiet when the lock lands, and CALI shows you every rep.</p>
+      <div class="fact"><span class="num" data-qa-text data-qa-label="fact num: 64">64</span><span class="unit" data-qa-text>moves, zero equipment</span></div>
+    </article>
+
+    <article class="copy c4" id="c4" aria-labelledby="c4-title">
+      <h2 id="c4-title">Your camera and watch keep count</h2>
+      <p>Apple Vision checks your joint angles on the device while your Apple Watch adds heart rate and wrist motion. If one drops out, the other carries the session.</p>
+      <p class="note">Camera frames never leave your device.</p>
+    </article>
+
+    <article class="copy c5" id="c5" aria-labelledby="c5-title">
+      <h2 id="c5-title">Start with five minutes. Earn fifteen.</h2>
+      <p>Four stages grow your sessions from 5 to 10 to 15 minutes, and you only move up after a run of good days. Sore? Swap to Active Recovery. Miss three days and it eases you back in instead of wiping your streak.</p>
+    </article>
+
+    <article class="copy c6" id="c6" aria-labelledby="c6-title" inert>
+      <h2 id="c6-title">Stand up. Move. Get back to work.</h2>
+      <p>CaliLock runs on macOS 15, iOS 18 and watchOS 11 or later. The whole project lives on GitHub, ready to build in Xcode.</p>
+      <div class="actions">
+        <a class="btn btn-volt" href="https://github.com/david-saint/cali-lock">Get it on GitHub</a>
+        <button class="btn btn-line" type="button" data-open="build-dialog">How to build</button>
+      </div>
+      <p class="note">Unlock sync rides on your private iCloud database. Nothing else leaves your devices.</p>
+    </article>
+
+    <div class="stage-loader" id="stage-loader" aria-hidden="true">
+      <img src="assets/brand/icon-192.png" alt="" width="72" height="72">
+    </div>
+  </main>
+
+  <div id="track" aria-hidden="true"></div>
+
+  <dialog class="sheet" id="build-dialog" aria-labelledby="build-title">
+    <form method="dialog" class="sheet-close-row">
+      <button class="icon-btn" aria-label="Close">
+        <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+      </button>
+    </form>
+    <h2 id="build-title">Build CaliLock</h2>
+    <p class="sheet-lede">You need a Mac with Xcode and Swift 6. The Mac app builds without a developer account; the iPhone and Watch apps need your own Apple Developer Team ID.</p>
+
+    <h3>Get the code</h3>
+    <div class="cmd"><code>git clone https://github.com/david-saint/cali-lock.git</code><button class="copy-btn" type="button">Copy</button></div>
+
+    <h3>Build the Mac app</h3>
+    <div class="cmd"><code>./Apps/CaliLockMac/Scripts/bundle-app.sh</code><button class="copy-btn" type="button">Copy</button></div>
+
+    <h3>Add iPhone and Apple Watch</h3>
+    <p>Set your Team ID and bundle prefix in <code>Apps/CaliLockiOS/project.yml</code> and <code>Apps/CaliLockWatch/project.yml</code>, then run both from Xcode on your own devices.</p>
+
+    <p class="sheet-foot">Requires macOS 15, iOS 18 and watchOS 11 or later. <a href="https://github.com/david-saint/cali-lock#building--testing">Full build notes on GitHub</a></p>
+  </dialog>
+
+  <noscript>
+    <style>.chrome{opacity:1;visibility:visible}.scene:not(#s1),.wipe,.curtains,.stage-loader{display:none}.copy{opacity:1;visibility:visible}</style>
+  </noscript>
+</body>
+</html>
