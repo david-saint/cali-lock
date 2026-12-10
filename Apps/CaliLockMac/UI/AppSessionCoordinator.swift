@@ -3,6 +3,7 @@ import AVFoundation
 import CaliLockCore
 import Foundation
 import Observation
+import os
 import SwiftUI
 
 // MARK: - Supporting UI State Types
@@ -101,6 +102,8 @@ public final class AppSessionCoordinator {
     public private(set) var activeCameraName: String?
     public private(set) var cameraThermalMode: CameraThermalMode = .nominal12FPS
     public private(set) var cameraErrorMessage: String?
+    /// User disabled the camera for the current lock session (resets on every new session and unlock).
+    public private(set) var isCameraDisabledForSession: Bool = false
     public private(set) var escapeProgress: EmergencyEscapeProgress = .idle
     public private(set) var lastCompletionToken: WorkoutCompletionToken?
     /// Non-nil only during the celebration: kiosk still up, sensors stopped, unlock pending.
@@ -162,11 +165,16 @@ public final class AppSessionCoordinator {
     private var lastObservedSensorMode: SensorMode = .degradedUnavailable
     /// How long the last sensor sample keeps driving the set: the work tick stops ingesting after this.
     private static let sensorStalenessWindow: TimeInterval = 60
+    /// `true` when the camera is either disabled for this session or unavailable due to an error.
+    public var isCameraOff: Bool {
+        isCameraDisabledForSession || cameraErrorMessage != nil
+    }
+
     /// Camera off and no live Watch: nothing can count the set, so it runs on its timer. The last observed mode
     /// carries across stations (the snapshot is nil until the next sample), but only while the last sample is
     /// inside `sensorStalenessWindow`, so a Watch that went silent hands the set to the timer.
     public var cameraOffTimerRunsSet: Bool {
-        guard cameraErrorMessage != nil else { return false }
+        guard isCameraOff else { return false }
         let isFresh = lastSensorTimestamp.map { (0...Self.sensorStalenessWindow).contains(monotonicNowProvider() - $0) } ?? false
         guard isFresh else { return true }
         if let mode = latestFusionSnapshot?.sensorMode { return mode != .watchOnly }
@@ -214,6 +222,8 @@ public final class AppSessionCoordinator {
     @ObservationIgnored private let unlockSyncListenerTask = CancellableTaskBox()
     @ObservationIgnored private let unlockSyncCatchUpTask = CancellableTaskBox()
     @ObservationIgnored private var lastUnlockSyncCatchUpAt: Date?
+
+    private static let sessionLogger = Logger(subsystem: "com.saint.calilock", category: "Session")
 
     /// While locked, fall back to polling CloudKit at this cadence in case macOS drops a silent push.
     static let lockedUnlockSyncPollSeconds: TimeInterval = 15
@@ -476,7 +486,11 @@ public final class AppSessionCoordinator {
             switch stationPhase {
             case .work:
                 if let snapshot = latestFusionSnapshot, snapshot.targetDurationSeconds > 0 {
-                    currentProgress = min(1.0, max(0.0, snapshot.elapsedValidSeconds / snapshot.targetDurationSeconds)) * 0.85
+                    let elapsed = snapshot.elapsedValidSeconds + Double(timedWorkSeconds)
+                    currentProgress = min(1.0, max(0.0, elapsed / snapshot.targetDurationSeconds)) * 0.85
+                } else if timedWorkSeconds > 0 {
+                    let total = max(1, station.workSeconds)
+                    currentProgress = min(1.0, max(0.0, Double(total - phaseRemainingSeconds) / Double(total))) * 0.85
                 } else {
                     currentProgress = 0
                 }
@@ -496,7 +510,8 @@ public final class AppSessionCoordinator {
         switch stationPhase {
         case .work:
             if let snapshot = latestFusionSnapshot, snapshot.targetDurationSeconds > 0 {
-                return min(1.0, max(0.0, snapshot.elapsedValidSeconds / snapshot.targetDurationSeconds))
+                let elapsed = snapshot.elapsedValidSeconds + Double(timedWorkSeconds)
+                return min(1.0, max(0.0, elapsed / snapshot.targetDurationSeconds))
             }
             let total = max(1, station.workSeconds)
             return min(1.0, max(0.0, Double(total - phaseRemainingSeconds) / Double(total)))
@@ -829,6 +844,7 @@ public final class AppSessionCoordinator {
         latestWatchSample = nil
         latestFusionSnapshot = nil
         cameraErrorMessage = nil
+        isCameraDisabledForSession = false
         lastAnnouncedRepCount = 0
         lastAnnouncedCountdownSecond = nil
         lastObservedSensorMode = .degradedUnavailable
@@ -884,8 +900,8 @@ public final class AppSessionCoordinator {
 
     /// Starts the Vision pose pipeline for the active exercise (idempotent and callable directly in tests).
     public func startVisionForCurrentStation() async {
-        // Never during the celebration: the camera is released when the celebration starts.
-        guard isLocked, celebration == nil, !visionPipeline.isRunning, let exercise = currentExercise else { return }
+        // Never during the celebration or while the user has disabled the camera for this session.
+        guard isLocked, celebration == nil, !isCameraDisabledForSession, !visionPipeline.isRunning, let exercise = currentExercise else { return }
         do {
             try await visionPipeline.start(
                 spec: exercise.visionSpec,
@@ -894,11 +910,16 @@ public final class AppSessionCoordinator {
                     self?.ingestVisionFrame(frame)
                 }
             )
+            guard isLocked, celebration == nil, !isCameraDisabledForSession else {
+                visionPipeline.stop()
+                return
+            }
             cameraSession = visionPipeline.captureSession
             activeCameraName = visionPipeline.activeCameraName
             cameraThermalMode = visionPipeline.thermalMode
             cameraErrorMessage = nil
         } catch {
+            guard !isCameraDisabledForSession else { return }
             cameraSession = nil
             cameraErrorMessage = error.localizedDescription
         }
@@ -956,7 +977,7 @@ public final class AppSessionCoordinator {
     /// Feeds a live `VisionOverlayFrame` from `VisionPosePipeline` into `HybridFusionEngine`
     /// and drives rep count / debounced form-fault voice coaching.
     public func ingestVisionFrame(_ frame: VisionOverlayFrame) {
-        guard isLocked, celebration == nil else { return }
+        guard isLocked, celebration == nil, !isCameraDisabledForSession else { return }
 
         latestVisionFrame = frame
         activeCameraName = frame.activeCameraName ?? visionPipeline.activeCameraName
@@ -1012,6 +1033,54 @@ public final class AppSessionCoordinator {
     }
 
     // MARK: - Autonomous Agency Controls (Floor/Standing, Active Recovery, Snooze, Escape)
+
+    /// Disables or re-enables the camera for the current lock session only.
+    /// When disabled, Vision capture stops immediately and the set falls back to Apple Watch or the work timer.
+    public func setCameraDisabledForSession(_ disabled: Bool) {
+        guard isLocked, celebration == nil, isCameraDisabledForSession != disabled else { return }
+        isCameraDisabledForSession = disabled
+        Self.sessionLogger.notice("Camera disabled for session set to \(disabled, privacy: .public)")
+
+        if disabled {
+            visionStartTask?.cancel()
+            visionStartTask = nil
+            visionPipeline.stop()
+            cameraSession = nil
+            activeCameraName = nil
+            latestVisionFrame = nil
+            faultLatch.reset()
+            updatePresentedFormFault(nil)
+
+            if stationPhase == .work, fusionEngine != nil {
+                let monoNow = monotonicNowProvider()
+                let trackingMode = currentExercise?.visionSpec.trackingMode ?? .isotonicRep
+                let occludedPose = PoseFrameResult(
+                    timestamp: monoNow,
+                    trackingMode: trackingMode,
+                    phase: .occluded,
+                    repCount: currentRepCount,
+                    frameQualityScore: 0,
+                    isPoseVisible: false,
+                    averageConfidence: 0
+                )
+                if let snapshot = fusionEngine?.ingest(pose: occludedPose, watch: nil, at: monoNow) {
+                    applyFusionSnapshot(snapshot, poseQuality: nil)
+                }
+            }
+            publishWatchCue(at: nowProvider())
+        } else {
+            cameraErrorMessage = nil
+            visionStartTask?.cancel()
+            visionStartTask = Task { [weak self] in
+                await self?.startVisionForCurrentStation()
+            }
+        }
+    }
+
+    /// Toggles the camera on or off for the current lock session only.
+    public func toggleCameraForCurrentSession() {
+        setCameraDisabledForSession(!isCameraDisabledForSession)
+    }
 
     /// Instantly toggles between Floor and Standing quiet, rebuilding active stations cleanly.
     public func selectEnvironmentMode(_ mode: WorkoutEnvironmentMode) {
@@ -2138,6 +2207,7 @@ public final class AppSessionCoordinator {
         latestVisionFrame = nil
         latestFusionSnapshot = nil
         cameraSession = nil
+        isCameraDisabledForSession = false
         escapeProgress = .idle
         fusionEngine = nil
         lastSensorTimestamp = nil

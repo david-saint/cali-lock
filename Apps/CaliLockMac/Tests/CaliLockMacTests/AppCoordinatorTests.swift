@@ -716,6 +716,111 @@ struct AppCoordinatorTests {
         #expect(fixture.coordinator.phaseRemainingSeconds == first.workSeconds)
     }
 
+    @Test("Disabling camera from lock screen stops capture, starts work timer, and resets on next session")
+    func disableCameraForSessionStartsTimerAndResetsNextSession() async throws {
+        let fixture = try CoordinatorFixture.make()
+        defer { fixture.cleanup() }
+
+        fixture.coordinator.startSession(kind: .anchor)
+        await fixture.coordinator.startVisionForCurrentStation()
+        #expect(fixture.vision.isRunning == true)
+        #expect(fixture.coordinator.isCameraDisabledForSession == false)
+        #expect(fixture.coordinator.cameraOffTimerRunsSet == false)
+
+        let plan = try #require(fixture.coordinator.activePlan)
+        let first = try #require(plan.stations.first)
+
+        // Camera is connected and streaming an occluded frame (user not in full view): timer stays frozen.
+        fixture.clock.monotonic = 1.0
+        let occludedFrame = VisionOverlayFrame(
+            poseFrame: PoseFrame(timestamp: 1.0, joints: [:]),
+            poseResult: PoseFrameResult(
+                timestamp: 1.0,
+                trackingMode: .isotonicRep,
+                phase: .occluded,
+                frameQualityScore: 0,
+                isPoseVisible: false,
+                averageConfidence: 0
+            ),
+            primaryTripletPoints: [],
+            primaryAngleDeg: nil,
+            activeFaults: [],
+            currentFPS: 12,
+            thermalMode: .nominal12FPS,
+            activeCameraName: "Test Webcam"
+        )
+        fixture.coordinator.ingestVisionFrame(occludedFrame)
+        fixture.coordinator.advanceWorkoutTick()
+        #expect(fixture.coordinator.phaseRemainingSeconds == first.workSeconds)
+
+        // User disables camera for this session: capture stops, timer runs immediately, and ring progress advances.
+        fixture.clock.monotonic = 2.0
+        fixture.coordinator.setCameraDisabledForSession(true)
+        #expect(fixture.coordinator.isCameraDisabledForSession == true)
+        #expect(fixture.coordinator.isCameraOff == true)
+        #expect(fixture.vision.isRunning == false)
+        #expect(fixture.coordinator.cameraSession == nil)
+        #expect(fixture.coordinator.latestVisionFrame == nil)
+        #expect(fixture.coordinator.cameraOffTimerRunsSet == true)
+
+        fixture.clock.monotonic = 3.0
+        fixture.coordinator.advanceWorkoutTick()
+        #expect(fixture.coordinator.phaseRemainingSeconds == first.workSeconds - 1)
+        #expect(fixture.coordinator.currentRingProgressFraction > 0)
+
+        // In-flight vision frames arriving after disable are ignored.
+        fixture.coordinator.ingestVisionFrame(occludedFrame)
+        #expect(fixture.coordinator.latestVisionFrame == nil)
+
+        // Complete the entire circuit on the timer and unlock.
+        var ticks = 0
+        while fixture.coordinator.isLocked, ticks < plan.totalDurationSeconds + 60 {
+            ticks += 1
+            fixture.clock.monotonic += 1.0
+            fixture.coordinator.advanceWorkoutTick()
+        }
+        #expect(fixture.coordinator.isLocked == false)
+        #expect(fixture.coordinator.isCameraDisabledForSession == false)
+        #expect(fixture.kiosk.unlockCallCount == 1)
+
+        // Next session starts with camera enabled again.
+        fixture.coordinator.startSession(kind: .exerciseSnack)
+        await fixture.coordinator.startVisionForCurrentStation()
+        #expect(fixture.coordinator.isCameraDisabledForSession == false)
+        #expect(fixture.vision.isRunning == true)
+    }
+
+    @Test("Disabling camera with live Watch hands timing straight to Watch without starting fallback timer")
+    func disableCameraForSessionWithLiveWatchHandsToWatch() async throws {
+        let fixture = try CoordinatorFixture.make()
+        defer { fixture.cleanup() }
+
+        fixture.coordinator.startSession(kind: .exerciseSnack)
+        await fixture.coordinator.startVisionForCurrentStation()
+        #expect(fixture.vision.isRunning == true)
+
+        fixture.clock.monotonic = 1.0
+        fixture.coordinator.ingestWatchSample(WatchTelemetrySample(
+            timestamp: 1.0,
+            heartRateBPM: 112,
+            restingHeartRateBPM: 62,
+            wristAccelRMS: 0.35,
+            activeKcal: 0.2
+        ))
+
+        fixture.clock.monotonic = 2.0
+        fixture.coordinator.setCameraDisabledForSession(true)
+        #expect(fixture.vision.isRunning == false)
+        #expect(fixture.coordinator.latestFusionSnapshot?.sensorMode == .watchOnly)
+        #expect(fixture.coordinator.cameraOffTimerRunsSet == false)
+
+        // Re-enabling camera mid-session restarts vision.
+        fixture.coordinator.setCameraDisabledForSession(false)
+        try await Task.sleep(for: .milliseconds(50))
+        #expect(fixture.coordinator.isCameraDisabledForSession == false)
+        #expect(fixture.vision.isRunning == true)
+    }
+
     @Test("Cross-device clock domains normalize onto monotonic host clock and stay bothActive until unlock")
     func crossDeviceClockDomainsNormalizeAndUnlock() async throws {
         let fixture = try CoordinatorFixture.make()

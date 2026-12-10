@@ -105,6 +105,58 @@ struct ActiveRecoverySwapButton: View {
     }
 }
 
+struct CameraSessionToggleButton: View {
+    let isCameraDisabled: Bool
+    let short: Bool
+    let onToggle: () -> Void
+    @State private var isHovering = false
+
+    var body: some View {
+        Button(action: onToggle) {
+            HStack(spacing: 7) {
+                Image(systemName: isCameraDisabled ? "video.slash.fill" : "video.slash")
+                    .font(.system(size: 12.5, weight: .semibold))
+                if isCameraDisabled {
+                    (
+                        Text(short ? "Camera off" : "Camera off · ")
+                            .fontWeight(.semibold)
+                            .foregroundStyle(DirectionCTheme.ember)
+                        + Text(short ? "" : "Turn on")
+                            .fontWeight(.medium)
+                            .foregroundStyle(DirectionCTheme.bone)
+                    )
+                    .font(DirectionCTheme.body(13.5, weight: .medium))
+                } else {
+                    Text(short ? "No camera" : "Disable camera")
+                        .font(DirectionCTheme.body(13.5, weight: .semibold))
+                        .foregroundStyle(DirectionCTheme.bone)
+                }
+            }
+            .foregroundStyle(isCameraDisabled ? DirectionCTheme.ember : DirectionCTheme.bone)
+            .padding(.horizontal, 14)
+            .padding(.vertical, 9)
+            .background(
+                isCameraDisabled
+                    ? DirectionCTheme.ember.opacity(isHovering ? 0.22 : 0.14)
+                    : DirectionCTheme.controlFill.opacity(isHovering ? 1.0 : 0.85),
+                in: RoundedRectangle(cornerRadius: 10)
+            )
+            .overlay {
+                RoundedRectangle(cornerRadius: 10)
+                    .strokeBorder(
+                        isCameraDisabled ? DirectionCTheme.ember.opacity(0.45) : DirectionCTheme.hairline,
+                        lineWidth: 1
+                    )
+            }
+            .contentShape(RoundedRectangle(cornerRadius: 10))
+            .fixedSize()
+        }
+        .buttonStyle(.plain)
+        .onHover { isHovering = $0 }
+        .help(isCameraDisabled ? "Re-enable camera tracking for this session" : "Disable camera for this session and run on the timer")
+    }
+}
+
 struct EmergencySafetyCluster: View {
     let escapeProgress: EmergencyEscapeProgress
     let isPhraseDrawerOpen: Bool

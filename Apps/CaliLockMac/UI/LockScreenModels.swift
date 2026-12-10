@@ -672,8 +672,18 @@ public enum UncountedCopy {
 /// (camera permission vs no camera) and the fix; who runs the set is the counter note's job (`UncountedCopy`).
 /// Reps are counted only from the camera, so the Watch "times" a set and never "counts" it.
 public enum SensorNoticeCopy {
-    public static func resolve(cameraError: String?, sensorMode: SensorMode?) -> (title: String, detail: String, isDegraded: Bool)? {
+    public static func resolve(
+        cameraError: String?,
+        sensorMode: SensorMode?,
+        cameraDisabledForSession: Bool = false
+    ) -> (title: String, detail: String, isDegraded: Bool)? {
         let watch = sensorMode == .watchOnly
+        if cameraDisabledForSession {
+            let detail = watch
+                ? "Disabled for this session. Your Watch is timing for now."
+                : "Disabled for this session. Turn it back on anytime below."
+            return ("Camera off", detail, false)
+        }
         if let cameraError, !cameraError.isEmpty {
             let denied = cameraError == VisionPipelineError.cameraPermissionDenied.errorDescription
             let detail = denied

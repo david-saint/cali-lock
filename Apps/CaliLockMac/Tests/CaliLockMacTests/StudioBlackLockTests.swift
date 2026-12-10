@@ -554,6 +554,14 @@ struct StudioBlackLockTests {
         #expect(SensorNoticeCopy.resolve(cameraError: nil, sensorMode: .degradedUnavailable)?.title == "Sensors on standby")
         #expect(SensorNoticeCopy.resolve(cameraError: nil, sensorMode: .bothActive) == nil)
         #expect(SensorNoticeCopy.resolve(cameraError: "", sensorMode: nil) == nil)
+        let sessionDisabled = try #require(SensorNoticeCopy.resolve(cameraError: nil, sensorMode: .degradedUnavailable, cameraDisabledForSession: true))
+        #expect(sessionDisabled.title == "Camera off")
+        #expect(!sessionDisabled.isDegraded)
+        #expect(sessionDisabled.detail.contains("Disabled for this session"))
+        let sessionDisabledWatch = try #require(SensorNoticeCopy.resolve(cameraError: nil, sensorMode: .watchOnly, cameraDisabledForSession: true))
+        #expect(sessionDisabledWatch.title == "Camera off")
+        #expect(!sessionDisabledWatch.isDegraded)
+        #expect(sessionDisabledWatch.detail.contains("Watch is timing"))
         for mode in [nil] + SensorMode.allCases.map(Optional.some) {
             for error in [denied, missing, nil] {
                 let detail = SensorNoticeCopy.resolve(cameraError: error, sensorMode: mode)?.detail ?? ""

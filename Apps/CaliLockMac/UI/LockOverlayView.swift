@@ -271,9 +271,11 @@ public struct LockOverlayView: View {
 
                 // Full labels when they fit on one line, then shorter ones: a label never wraps mid-phrase.
                 ViewThatFits(in: .horizontal) {
-                    agencyButtons(swapShort: false, snoozeShort: false, motion: motion)
-                    agencyButtons(swapShort: true, snoozeShort: false, motion: motion)
-                    agencyButtons(swapShort: true, snoozeShort: true, motion: motion)
+                    agencyButtons(swapShort: false, snoozeShort: false, cameraShort: false, includeCamera: true, motion: motion)
+                    agencyButtons(swapShort: true, snoozeShort: false, cameraShort: false, includeCamera: true, motion: motion)
+                    agencyButtons(swapShort: true, snoozeShort: true, cameraShort: false, includeCamera: true, motion: motion)
+                    agencyButtons(swapShort: true, snoozeShort: true, cameraShort: true, includeCamera: true, motion: motion)
+                    agencyButtons(swapShort: true, snoozeShort: true, cameraShort: true, includeCamera: false, motion: motion)
                 }
                 .layoutPriority(1)
 
@@ -294,8 +296,15 @@ public struct LockOverlayView: View {
         }
     }
 
-    private func agencyButtons(swapShort: Bool, snoozeShort: Bool, motion: ResolvedStudioMotion) -> some View {
+    private func agencyButtons(swapShort: Bool, snoozeShort: Bool, cameraShort: Bool, includeCamera: Bool, motion: ResolvedStudioMotion) -> some View {
         HStack(alignment: .center, spacing: 14) {
+            if includeCamera && (coordinator.cameraErrorMessage == nil || coordinator.isCameraDisabledForSession) {
+                CameraSessionToggleButton(
+                    isCameraDisabled: coordinator.isCameraDisabledForSession,
+                    short: cameraShort,
+                    onToggle: { coordinator.toggleCameraForCurrentSession() }
+                )
+            }
             ActiveRecoverySwapButton(
                 isAlreadyActive: coordinator.usedActiveRecoverySwapInCurrentSession,
                 short: swapShort,
@@ -474,11 +483,13 @@ struct LockStageColumn: View {
             activeCameraName: coordinator.activeCameraName,
             thermalMode: coordinator.cameraThermalMode,
             errorMessage: coordinator.cameraErrorMessage,
+            isCameraDisabled: coordinator.isCameraDisabledForSession,
             exerciseId: coordinator.currentStation?.exerciseId ?? lastExerciseId,
             exerciseSpec: coordinator.currentExercise,
             isResting: isResting,
             isFormFaultPresented: coordinator.presentedFormFault != nil && coordinator.stationPhase == .work,
-            isMascotPlaybackEnabled: isPlaybackEnabled
+            isMascotPlaybackEnabled: isPlaybackEnabled,
+            onToggleCamera: { coordinator.toggleCameraForCurrentSession() }
         )
         .onChange(of: coordinator.currentStation?.exerciseId, initial: true) { _, id in
             if let id { lastExerciseId = id }

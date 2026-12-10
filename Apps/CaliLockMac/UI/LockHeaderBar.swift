@@ -213,7 +213,7 @@ struct LockSensorDiagnosticsBlock: View {
         let blend = SensorBlendRatio.compute(snapshot: fusion, exercise: coordinator.currentExercise)
         let thermal = frame?.thermalMode ?? coordinator.cameraThermalMode
         let fps = Int((frame?.currentFPS ?? thermal.targetFPS).rounded())
-        let cameraOff = coordinator.cameraErrorMessage != nil
+        let cameraOff = coordinator.isCameraOff
 
         VStack(alignment: .leading, spacing: 0) {
             Text("Sensor blend")

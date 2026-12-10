@@ -237,7 +237,7 @@ struct LockHeroCounter: View {
         let mode = coordinator.currentExercise?.visionSpec.trackingMode ?? .isotonicRep
         let workSeconds = coordinator.currentStation?.workSeconds ?? 30
         // Reps, holds and rhythm are counted only from camera frames: with the camera off the slot says so.
-        let uncounted = coordinator.cameraErrorMessage != nil
+        let uncounted = coordinator.isCameraOff
 
         VStack(alignment: .leading, spacing: 0) {
             if uncounted {

@@ -88,6 +88,7 @@ public struct CameraSkeletonPreviewView: View {
     public let activeCameraName: String?
     public let thermalMode: CameraThermalMode
     public let errorMessage: String?
+    public let isCameraDisabled: Bool
     public let exerciseId: String?
     public let exerciseSpec: ExerciseSpec?
     /// Rest phase: CALI dims under the Ember light and the breathing ring paces 4 s in / 6 s out.
@@ -96,6 +97,8 @@ public struct CameraSkeletonPreviewView: View {
     public let isFormFaultPresented: Bool?
     /// False parks CALI on its poster and releases the player (the hidden stage during the celebration).
     public let isMascotPlaybackEnabled: Bool
+    /// Optional per-session camera toggle wired from the lock overlay.
+    public let onToggleCamera: (() -> Void)?
 
     @State private var stageMode: MirrorStageMode = .caliCoach
     @Environment(\.studioMotionPolicy) private var motionPolicy
@@ -128,11 +131,13 @@ public struct CameraSkeletonPreviewView: View {
         activeCameraName: String? = nil,
         thermalMode: CameraThermalMode = .nominal12FPS,
         errorMessage: String? = nil,
+        isCameraDisabled: Bool = false,
         exerciseId: String? = nil,
         exerciseSpec: ExerciseSpec? = nil,
         isResting: Bool = false,
         isFormFaultPresented: Bool? = nil,
-        isMascotPlaybackEnabled: Bool = true
+        isMascotPlaybackEnabled: Bool = true,
+        onToggleCamera: (() -> Void)? = nil
     ) {
         self.captureSession = captureSession
         self.overlayFrame = overlayFrame
@@ -141,11 +146,13 @@ public struct CameraSkeletonPreviewView: View {
         self.activeCameraName = activeCameraName
         self.thermalMode = thermalMode
         self.errorMessage = errorMessage
+        self.isCameraDisabled = isCameraDisabled
         self.exerciseId = exerciseId
         self.exerciseSpec = exerciseSpec
         self.isResting = isResting
         self.isFormFaultPresented = isFormFaultPresented
         self.isMascotPlaybackEnabled = isMascotPlaybackEnabled
+        self.onToggleCamera = onToggleCamera
     }
 
     public var body: some View {
@@ -163,9 +170,24 @@ public struct CameraSkeletonPreviewView: View {
         .overlay(alignment: .topTrailing) {
             // The 30 pt pill centres on the eyebrow row (8 pt below the content row, which sits the k-scaled
             // stageOverlapTop below the stage top), 24 pt clear of the form column the stage runs under.
-            StageModeTogglePill(selectedMode: $stageMode, motion: motion)
-                .padding(.top, pillTop)
-                .padding(.trailing, LockStageLayout.stageOverlapTrailing * layoutScale + 24)
+            HStack(spacing: 8) {
+                if let onToggleCamera, errorMessage == nil || isCameraDisabled {
+                    StageCameraTogglePill(
+                        isCameraDisabled: isCameraDisabled,
+                        onToggle: onToggleCamera
+                    )
+                }
+                StageModeTogglePill(selectedMode: $stageMode, motion: motion)
+            }
+            .padding(.top, pillTop)
+            .padding(.trailing, LockStageLayout.stageOverlapTrailing * layoutScale + 24)
+        }
+        .onChange(of: isCameraDisabled) { _, disabled in
+            if disabled && stageMode == .liveMirror {
+                withAnimation(motion.animates ? .easeInOut(duration: 0.2) : nil) {
+                    stageMode = .caliCoach
+                }
+            }
         }
     }
 
@@ -278,6 +300,7 @@ public struct CameraSkeletonPreviewView: View {
                 LiveMirrorStandbyBackdrop(
                     showLivePreview: showLivePreview,
                     errorMessage: errorMessage,
+                    isCameraDisabled: isCameraDisabled,
                     hasPoseOverlay: overlayFrame != nil
                 )
             }
@@ -292,12 +315,21 @@ public struct CameraSkeletonPreviewView: View {
             }
 
             HStack(alignment: .bottom) {
-                LiveMirrorCameraChip(
-                    cameraName: overlayFrame?.activeCameraName ?? activeCameraName,
-                    currentFPS: overlayFrame?.currentFPS ?? thermalMode.targetFPS,
-                    thermalMode: overlayFrame?.thermalMode ?? thermalMode,
-                    isCameraActive: captureSession != nil && errorMessage == nil
-                )
+                HStack(spacing: 8) {
+                    LiveMirrorCameraChip(
+                        cameraName: overlayFrame?.activeCameraName ?? activeCameraName,
+                        currentFPS: overlayFrame?.currentFPS ?? thermalMode.targetFPS,
+                        thermalMode: overlayFrame?.thermalMode ?? thermalMode,
+                        isCameraActive: captureSession != nil && errorMessage == nil && !isCameraDisabled
+                    )
+
+                    if let onToggleCamera, errorMessage == nil || isCameraDisabled {
+                        StageCameraTogglePill(
+                            isCameraDisabled: isCameraDisabled,
+                            onToggle: onToggleCamera
+                        )
+                    }
+                }
 
                 Spacer(minLength: 8)
 
@@ -448,6 +480,43 @@ private struct LockBreathingLayer: View {
 
 // MARK: - Minimal Stage Mode Switch
 
+private struct StageCameraTogglePill: View {
+    let isCameraDisabled: Bool
+    let onToggle: () -> Void
+    @State private var isHovering = false
+
+    var body: some View {
+        Button(action: onToggle) {
+            HStack(spacing: 6) {
+                Image(systemName: isCameraDisabled ? "video.slash.fill" : "video.slash")
+                    .font(.system(size: 11, weight: .semibold))
+                Text(isCameraDisabled ? "Camera off · Turn on" : "Disable camera")
+                    .font(DirectionCTheme.body(11.5, weight: .semibold))
+            }
+            .foregroundStyle(isCameraDisabled ? DirectionCTheme.ember : DirectionCTheme.bone)
+            .padding(.horizontal, 11)
+            .padding(.vertical, 8)
+            .background(
+                isCameraDisabled
+                    ? DirectionCTheme.ember.opacity(isHovering ? 0.22 : 0.14)
+                    : DirectionCTheme.controlFill.opacity(isHovering ? 1.0 : 0.9),
+                in: RoundedRectangle(cornerRadius: 8)
+            )
+            .overlay {
+                RoundedRectangle(cornerRadius: 8)
+                    .strokeBorder(
+                        isCameraDisabled ? DirectionCTheme.ember.opacity(0.45) : DirectionCTheme.hairline,
+                        lineWidth: 1
+                    )
+            }
+            .contentShape(RoundedRectangle(cornerRadius: 8))
+        }
+        .buttonStyle(.plain)
+        .onHover { isHovering = $0 }
+        .help(isCameraDisabled ? "Re-enable camera tracking for this session" : "Disable camera for this session and run on the timer")
+    }
+}
+
 private struct StageModeTogglePill: View {
     @Binding var selectedMode: MirrorStageMode
     let motion: ResolvedStudioMotion
@@ -548,6 +617,7 @@ private struct LiveCameraPiPView: View {
 private struct LiveMirrorStandbyBackdrop: View {
     let showLivePreview: Bool
     let errorMessage: String?
+    let isCameraDisabled: Bool
     let hasPoseOverlay: Bool
 
     var body: some View {
@@ -571,7 +641,7 @@ private struct LiveMirrorStandbyBackdrop: View {
                 VStack(spacing: 10) {
                     Image(systemName: iconName)
                         .font(.system(size: 26, weight: .light))
-                        .foregroundStyle(errorMessage == nil ? DirectionCTheme.boneSecondary : DirectionCTheme.coral)
+                        .foregroundStyle(isCameraDisabled || errorMessage == nil ? DirectionCTheme.boneSecondary : DirectionCTheme.coral)
 
                     Text(headlineText)
                         .font(DirectionCTheme.body(17, weight: .semibold))
@@ -589,16 +659,18 @@ private struct LiveMirrorStandbyBackdrop: View {
     }
 
     private var iconName: String {
-        if errorMessage != nil { return "video.slash" }
+        if isCameraDisabled || errorMessage != nil { return "video.slash" }
         return showLivePreview ? "figure.stand" : "eye.slash"
     }
 
     private var headlineText: String {
+        if isCameraDisabled { return "Camera off for this session" }
         if errorMessage != nil { return "Camera unavailable" }
         return showLivePreview ? "Preparing on-device vision" : "Live video hidden"
     }
 
     private var detailText: String {
+        if isCameraDisabled { return "The timer runs this session. Turn the camera back on anytime below." }
         if let errorMessage { return errorMessage }
         return showLivePreview
             ? "Position yourself in frame. Processing runs locally at 12 fps."

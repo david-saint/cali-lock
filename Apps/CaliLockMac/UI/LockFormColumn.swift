@@ -145,7 +145,16 @@ struct LockFormColumn: View {
             let banner = sensorNotice
             Spacer(minLength: banner == nil ? 0 : 14 * k)
             if let banner {
-                LockSensorNotice(title: banner.title, detail: giveWay < 1 ? banner.detail : nil, isDegraded: banner.isDegraded)
+                let canToggleCamera = coordinator.cameraErrorMessage == nil || coordinator.isCameraDisabledForSession
+                LockSensorNotice(
+                    title: banner.title,
+                    detail: giveWay < 1 ? banner.detail : nil,
+                    isDegraded: banner.isDegraded,
+                    actionTitle: canToggleCamera
+                        ? (coordinator.isCameraDisabledForSession ? "Turn camera back on" : "Disable camera for this session")
+                        : nil,
+                    onAction: canToggleCamera ? { coordinator.toggleCameraForCurrentSession() } : nil
+                )
             }
         }
     }
@@ -153,7 +162,8 @@ struct LockFormColumn: View {
     private var sensorNotice: (title: String, detail: String, isDegraded: Bool)? {
         SensorNoticeCopy.resolve(
             cameraError: coordinator.cameraErrorMessage,
-            sensorMode: coordinator.latestFusionSnapshot?.sensorMode
+            sensorMode: coordinator.latestFusionSnapshot?.sensorMode,
+            cameraDisabledForSession: coordinator.isCameraDisabledForSession
         )
     }
 
@@ -175,7 +185,8 @@ struct LockFormColumn: View {
             guard let banner = sensorNotice else { return 0 }
             let title = LockTextHeight.of(banner.title, font: .systemFont(ofSize: 12.5, weight: .semibold), width: width - 24 - 13)
             let detail = LockTextHeight.of(banner.detail, font: .systemFont(ofSize: 12), lineSpacing: 2, width: width - 24)
-            return 14 * k + 20 + max(6, title) + (withDetail ? 4 + detail : 0)
+            let hasAction = coordinator.cameraErrorMessage == nil || coordinator.isCameraDisabledForSession
+            return 14 * k + 20 + max(6, title) + (withDetail ? 4 + detail : 0) + (hasAction ? 36 : 0)
         }
         func needed(_ step: Int) -> CGFloat {
             (step < 2 ? caption : 0) + 14 * k + (step < 5 ? gauge : 60) + 22 * k
@@ -190,7 +201,7 @@ struct LockFormColumn: View {
         let exercise = coordinator.currentExercise
         let base = CueContent.resolve(fault: nil, spoofSuspected: false, exercise: exercise)
         // No framing cue with the camera off (nothing to frame).
-        let framing = giveWay < 3 && coordinator.cameraErrorMessage == nil ? exercise?.coaching.framingCue : nil
+        let framing = giveWay < 3 && !coordinator.isCameraOff ? exercise?.coaching.framingCue : nil
         let texts = [base.text, CueContent.spoofText] + (exercise?.visionSpec.formChecks ?? []).map(\.faultCue)
         let height = texts.enumerated().map { index, text in
             LockCoachCueBlock.height(
@@ -431,6 +442,8 @@ struct LockSensorNotice: View {
     let title: String
     let detail: String?
     let isDegraded: Bool
+    var actionTitle: String? = nil
+    var onAction: (() -> Void)? = nil
 
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
@@ -448,6 +461,22 @@ struct LockSensorNotice: View {
                     .foregroundStyle(DirectionCTheme.boneSecondary)
                     .lineSpacing(2)
                     .fixedSize(horizontal: false, vertical: true)
+            }
+            if let actionTitle, let onAction {
+                Button(action: onAction) {
+                    Text(actionTitle)
+                        .font(DirectionCTheme.body(12, weight: .semibold))
+                        .foregroundStyle(DirectionCTheme.bone)
+                        .padding(.horizontal, 10)
+                        .padding(.vertical, 5)
+                        .background(DirectionCTheme.controlFill, in: RoundedRectangle(cornerRadius: 6))
+                        .overlay {
+                            RoundedRectangle(cornerRadius: 6)
+                                .strokeBorder(DirectionCTheme.hairline, lineWidth: 1)
+                        }
+                }
+                .buttonStyle(.plain)
+                .padding(.top, 6)
             }
         }
         .padding(.horizontal, 12)
